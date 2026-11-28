@@ -1143,3 +1143,34 @@ transport/startup, not a second game client, Radmin link or remote avatar.
 Full-campaign readiness remains approximately 10% (subjective). Physical stop,
 AI arbitration, verified loaded-world production, combat/vehicles/NPC authority,
 two-PC mission failure/reload and host-save acceptance remain incomplete.
+# 2026-11-29: integrated adaptive source, default remains fixed
+
+Local merge of PR22 head663f5f8 plus corrected legacy clock fixture: complete
+adaptive runner O0/O2 PASS (legacy17/17, clock,16 adaptive groups), six replay
+traces generated. Expanded actor/foundation regressions PASS; full runtime
+rebuild in build/integrated-20261129 PASS with Werror/provenance. This is separate
+from the earlier real worker game sessions below, which used local4b2f387.
+Adaptive remains disabled in game consumers. See docs/PR22_REVIEW.md.
+Integrated test-probe and full test-network PASS. The network runner now clears
+the expected invalid-endpoint native exit3 after all assertions succeed; the
+complete rerun returned LASTEXITCODE0. Failure throws remain unchanged.
+Integrated fixed100 runtime then passed one real host worker session with a
+35s synthetic guest, state expiry/reconnect, pause5s/resume and normal exit:
+4/4 model lifetimes, child/launcher0, profile changes0, audio/worker errors0,
+DISPLAY2/windowed1280x720 and mute confirmed. No adaptive game mode tested.
+
+# 2026-11-29: real launcher workers and passive story sampling
+
+Both roles ran sequentially through the real portable launcher-session worker,
+one pinned Mafia II process at a time: DISPLAY2, windowed1280x720, owned audio
+watchdog sessions1, zero watcher errors. Host6/6 and guest2/2 model lifetimes;
+both worker results finished, child/launcher exit0, original profile changes0.
+Pause/reconnect used synthetic peers, not two Mafia clients. Normal task reload
+and clean exits passed; reload withdraws visual scene approval and does not
+automatically restore the avatar. This is a known boundary, not campaign proof.
+
+`python tests/test_story_trace.py`:10 synthetic cases PASS; existing
+test_story_audit.py and test_script_progress_audit.py PASS. Real guest trace45s,
+50ms:891 observations/5 retained; request visible before game_open and while open,
+then absent. Identity remains unverified. See docs/STORY_IDENTITY.md; raw traces
+stay private. Updated inspect_runtime affects diagnostics only, not DLL/package.
