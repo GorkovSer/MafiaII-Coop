@@ -1,5 +1,29 @@
 # Проверки
 
+## 2026-11-29 — приёмка mission core и реальный loopback UDP
+
+После нового разрешения пользователя pinned clang23.1.5/Werror собрал и выполнил
+все10 mission fixtures при O0/O2: journal, codec, replica, inbox, two-thread
+stress, pump, outbox, baseline correlation, pacing policy и retirement fence.
+SPSC O0: received20000/full0; O2: received19992/full1. Последующий common run:
+received19968/full4. Это намеренные drops с явным overflow, не результат игры.
+Runtime build/acceptance-20261129 и frontend build/launcher-acceptance-20261129
+для c7f989b прошли. test-probe завершился успешно, включая x86 loader/early load,
+negative image, profile redirect и user-token. Timeline17/17 O0/O2 и actor/
+foundation PASS. PS5.1 launcher files/status/game/guard/reattach/worker/provenance
+PASS; PS7 files/status/provenance/reattach PASS.
+
+Новый tests/test-mission-enet.ps1 O0/O2 PASS: реальные ENet hosts, loopback-only
+bind127.0.0.1 с динамическим портом; 596-byte snapshot32goals, revision43,
+inbound full1 -> correlated baseline repair. Default/physical/visual/version/
+ticket/role/legacy-two-channel/wrong-peer/unreliable gates отказали как ожидалось.
+Gate declarations и objectives — синтетические. Игровых процессов, shared
+campaign или two-PC acceptance нет. Live protocol3 и его packet limit64 не
+расширялись; новая передача пока только отдельный opt-in adapter/fixture.
+После добавления adapter runtime заново собран с Werror/provenance. Обновлённый
+test-network PASS: mission UDP и прежние retry/handshake/world/expiry/
+compatibility/reconnect/producer-stall проверки. Игра в этом пакете не запускалась.
+
 ## 2026-11-29 — повтор запуска с исправленным audio watcher
 
 ZIP e7ea02a SHA256 d9c2d6cde0fbddcb46accbebb1269f7f28d6effd8fe7b67bb1fe1319abf2941b.
