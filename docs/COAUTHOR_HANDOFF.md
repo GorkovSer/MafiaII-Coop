@@ -1,5 +1,49 @@
 # Следующие действия для Codex — 2026-11-28
 
+## 2026-11-29: PR22 включён в локальную интеграцию с исправлением R1
+
+Remote head663f5f8 слит локально, source conflict отсутствует. Исправлен legacy
+alias/clock fixture без ослабления production rollback guard. В объединённых
+исходниках run-adaptive-interpolation -ReplayTraces PASS: legacy17/17 + clock
++16 adaptive groups O0/O2, все6 traces; expanded actor/foundation PASS.
+Полная runtime сборка Werror/provenance в build/integrated-20261129 PASS.
+Общий test-probe PASS. test-network выполнил все assertions/PASS, но внешний
+caller увидел старый LASTEXITCODE=3 от намеренно неверного IPv4. Это bookkeeping
+исправлено: только после всех assertions suite выставляет0; throws сохранены.
+Повторный полный test-network завершён с LASTEXITCODE0, все assertions PASS.
+Adaptive OFF: consumers продолжают fixed100ms, memset lifecycle не меняли.
+PR22 на GitHub всё ещё old head/R1, не нажимать merge отдельно без переноса
+fixture fix. Публикация нашей ветки содержит и код соавтора, и этот follow-up.
+Метрики replay/ограничения — docs/PR22_REVIEW.md. Новый ZIP ещё не release.
+После пересборки выполнен реальный host worker с fixed100ms, session
+20261129-020710-462: synthetic guest35s с expiry/reconnect, pause5s/resume,
+4 создания/4 подтверждённых удаления; child/launcher0, profile changes0,
+audio/worker errors0, DISPLAY2/windowed1280x720, audio sessions1. Выход1563ms.
+Это проверка default режима после интеграции, не adaptive gameplay acceptance.
+
+## 2026-11-29: оба реальных worker запуска и passive story trace
+
+Код mission core опубликован в Draft PR24, stacked на PR23; remote tree
+79663c9eb5f49c5b882b2df130f1e6cf984a6e5d совпадает с tested local4b2f387.
+Не merge/release как готовые совместные миссии. Обе роли отдельно прошли
+реальный launcher-session worker через portable пакет: DISPLAY2/windowed1280x720,
+audio watchdog sessions1 без ошибок, native same-account child, Continue,
+synthetic peer, pause, штатный reload и выход. Host6/6 моделей, guest2/2;
+оба child/launcher0, profile changed0, worker results finished, active-run
+reattach во время работы PASS, после host exit ссылка не открывает мёртвый worker.
+Это по одной Mafia за раз, не два физических клиента и не campaign acceptance.
+Private host session20261129-015311-512, guest20261129-015836-118.
+
+Reload намеренно отозвал visual scene approval; сам по себе load_finished не
+разрешает вновь показать аватар. Не заявлять восстановление аватара после reload.
+Следующий шаг кампании: доказанный loaded checkpoint и lifecycle, не ослабление
+этого gate. Read-only story_trace добавлен в inspect_runtime: bounded60s,
+20..1000ms, no catch-up, retained handle, история private, stdout sanitized.
+10 synthetic cases + существующие story/progress audits PASS. Реальная45s
+трасса891 observations/5 retained поймала request до game_open, затем open с
+живым request и последующее no_operation. Подробнее STORY_IDENTITY.md.
+Новый module не попадает в game DLL и не требует её пересборки.
+
 ## 2026-11-29: тесты вновь разрешены, накопленный mission core проверен
 
 tests/test-mission-state.ps1 PASS все10 groups при O0/O2 с Werror. Полная
