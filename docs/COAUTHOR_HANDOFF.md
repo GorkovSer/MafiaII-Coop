@@ -1,5 +1,31 @@
 # Следующие действия для Codex — 2026-11-28
 
+## 2026-11-29: повтор аудиоконтроля и production visual consumer
+
+Исходники e7ea02a опубликованы Draft PR23, branch codex/launcher-safety-20261129,
+первоначальный remote head b3e2f6c, дерево полностью совпало с локальным e7ea02a.
+PR22 не включён, development не изменён, release не обновлялся.
+
+Session20261129-003232-995 из локального ZIP e7ea02a: DISPLAY2, 1280x720,
+window_contained1. Исправленный watcher был ready до запуска, audio-muted.txt
+подтвердил PID25040/sessions1, watcher оставался жив в игре, error file0bytes,
+после выхода завершился сам (last_sessions1). Это подтверждает работу mute API;
+запись аудио не велась, абсолютное отсутствие короткого стартового звука не измерено.
+Два Escape, stock Continue, контрольная сцена визуально подтверждена.
+Synthetic visual_peer: первый60s, connections2 (включая штатный restart), затем
+отдельный8s, connections1. Проверены expiry, reconnect, короткая pause/resume,
+пауза5.5s; модели отзывались по registry и создавались заново. Итог5created/
+5removed, balanced=true, visual_samples119. Положение/поворот применялись по
+журналу consumer; визуальная плавность с реальным вторым клиентом не принята.
+Normal exit1609ms, child/launcher0, original_profile_changed_files0.
+Это одна Mafia + синтетический отправитель, НЕ два клиента/два ПК.
+
+test-launcher-worker.ps1 PS5.1 PASS шесть случаев: clean, invalid_request,
+unsupported_game, report_failed, session_busy, clean_after_failures. Исполняется
+production worker в disposable root; только launch/report заменены fixture stubs.
+Подтверждены result/progress/error files, fixed port и release guard после ошибок.
+Настоящие GUI reattach и полный real worker+game lifecycle ещё требуют приёмки.
+
 ## 2026-11-29: статусы отказа, reattach и consumer regressions
 
 Исправлен UI reader: retry_refused -> disconnected больше не теряет запрет
