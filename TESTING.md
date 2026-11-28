@@ -1,5 +1,27 @@
 # Проверки
 
+## 2026-11-29 — повтор запуска с исправленным audio watcher
+
+ZIP e7ea02a SHA256 d9c2d6cde0fbddcb46accbebb1269f7f28d6effd8fe7b67bb1fe1319abf2941b.
+Session20261129-003232-995: DISPLAY2 x2877 y141, client1280x720, contained1.
+Watcher PID15936 готов до игры; audio-muted.txt pid25040 sessions1;
+error file0bytes. Watcher жив во время игры и сам завершился после неё,
+last_sessions1. Измерения аудиовыхода нет: подтверждено применение mute API,
+не доказано отсутствие любого короткого звука до первого обнаружения сессии.
+Два Escape, stock Continue, визуальная сцена подтверждены.
+Первый synthetic visual_peer60s: connections2, sent794/received772;
+второй8s: connections1, sent102/received155. Expiry/reconnect и pause/resume
+отозвали модели; registry5create/5remove, balanced_after_exit=true, samples119.
+Normal quit1609ms, child_exit0, launcher_exit0, original_profile_changed_files0.
+Только один игровой процесс и синтетическая траектория. Плавность с реальным
+вторым игроком, two-PC и full campaign этим не подтверждены.
+
+test-launcher-worker.ps1 Windows PowerShell5.1: 6/6 PASS (clean,
+invalid_request, unsupported_game, report_failed, session_busy, clean_after_failures).
+Production worker с stub game entry/report, без запуска игр. Проверены
+result/phase/error files, обязательный порт28960 вопреки request.port1234,
+освобождение общей блокировки после каждого пути ошибки. GUI не проверялся.
+
 ## 2026-11-29 — launcher recovery и проверки consumers
 
 test-launcher-status PS5.1/PS7 PASS после воспроизведённого отказа:
