@@ -106,3 +106,6 @@ for($i=0;$i -lt 2;$i++) {
 }
 Write-Output 'PASS network worker maintains session while producer stalls and expires stale position'
 Write-Output 'These are loopback transport fixtures, not two-PC Radmin or gameplay acceptance.'
+# Negative endpoint cases intentionally return3. All checks above have passed;
+# do not leak that expected native status to callers/CI as a suite failure.
+$global:LASTEXITCODE=0
