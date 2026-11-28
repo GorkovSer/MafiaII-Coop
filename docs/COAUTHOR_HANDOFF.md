@@ -1,5 +1,176 @@
 # Следующие действия для Codex — 2026-11-28
 
+## 2026-11-29: тесты вновь разрешены, накопленный mission core проверен
+
+tests/test-mission-state.ps1 PASS все10 groups при O0/O2 с Werror. Полная
+runtime/frontend сборка исходного c7f989b прошла; test-probe выполнил mission
+fixtures, прежние production fixtures и x86 loader/profile/user-token проверки.
+Timeline PR21 17/17 O0/O2 + actor/foundation PASS. Launcher files/status/game/
+guard/reattach/worker/provenance PASS в PS5.1; files/status/provenance/reattach
+также PS7. Это закрывает code-only hold; игра по-прежнему только DISPLAY2,
+windowed и без звука, original profile сохранять.
+
+Добавлен mission_enet adapter с отдельным M2MJv2 reliable channel2: NULL/default
+gate закрыт, нужны physical proof/approved peer/format/local ticket и3 channels.
+Текущий live Session protocol3/two channels/max64 не изменялся и adapter не
+вызывает. Нет production negotiation или verified checkpoint reader.
+Standalone ENet fixture PASS O0/O2 через настоящий loopback UDP: payload596,
+32objectives, revision43, inbound_full1 и восстановление snapshot. Gate в fixture
+синтетический, это не кампания/два ПК. Дополнены common build/network checks;
+после добавления adapter runtime пересобран с новым provenance/Werror.
+Общий test-network PASS: mission UDP, обычный handshake, world withdrawal,
+receiver expiry, compatibility refusal, reconnect и worker producer stalls.
+PR22 всё ещё head663f5f8 с прежним R1, не объединён. PR23 остаётся draft.
+
+Коротко соавтору: забрать ветку codex/mission-core-20261129 после публикации,
+читать текущий раздел MISSION_STATE_HANDOFF.md. Не включать physical gate по
+missionPart. Исправить R1 PR22 отдельно и повторить его runner. Следующий
+campaign шаг — подтверждённый loaded checkpoint и одна настоящая цель, затем
+интеграция negotiated channel, не маскировка синтетической модели под gameplay.
+
+## Текущий кодовый этап: retirement fence и local ticket allocator
+
+mission_fence.c/h передаёт network policy fault на game owner через monotonic
+atomic32 floor без записи сети в mission state. Fenced network wrapper публикует
+STALLED/CLOCK/HALTED. Fenced game wrapper применяет retirement до/после pump;
+guest Ready закрывается, host ledger сохраняется. Повторный floor идемпотентен,
+старый fault не закрывает более новый gate. Сами reason остаются на network side.
+CoopMissionPumpRetire — отдельный game-owner API. Ticket allocator выдаёт число
+выше observed floor/last, не wrap; это local authorization, не world identity.
+
+Добавлен source test_mission_fence и future runners. Ни compilation, ни tests,
+ни игра/UI не запускались. Новый код не включён в observer/live transport.
+Нужны прежние verified physical producer, negotiated mission protocol и
+проверенный engine adapter; gate/token allocator не подменяет эти доказательства.
+Контракты и очередность будущей проверки: MISSION_STATE_HANDOFF.md.
+
+## Текущий кодовый этап: optional retry policy
+
+mission_send_policy.c/h: явная конфигурация retry/max-blocked времени, без
+runtime defaults и без включения в live transport. Deferred retry без sleep,
+deadline для текущего retained packet и uint64 clock rollback закрывают send
+gate; новый verified ticket выше retired floor нужен для recovery. Policy
+не меняет game-thread state и не заменяет общий peer freshness gate; caller
+обязан передать fault game-thread owner. Overflow имеет приоритет над backoff.
+
+Pump/гарантированная очередь отправки принимают только callback result1;
+negative/error/прочие коды не считаются enqueue success. Написаны policy
+scenarios и negative pump sink, будущие runners дополнены. Никаких прогонов,
+компиляции, игры или Computer Use. Всё локально, code-only до разрешения тестов.
+Новые mission файлы всё ещё не вызываются observer/game_bridge; physical
+checkpoint producer, protocol negotiation и engine event/apply adapters не готовы.
+
+## Следующий кодовый этап: baseline correlation (M2MJ v2)
+
+Guest выделяет nonzero64-bit baseline_id на Bind/RequireSnapshot; retry
+RequestSnapshot повторяет текущий ID. Host resync reply обязан его echo.
+Пока Ready закрыт, старый reply или snapshot0 не открывает его независимо от
+revision. При принятии reply nonce не сохраняется как objective-state identity.
+Serial не сбрасывается Withdraw/Bind, exhaustion закрывает gate без wrap.
+Pump host refresh/coalescing сохраняет nonce исходного запроса.
+
+Draft mission codec теперь version2/max596, snapshot84+16count, delta96,
+control80; ACKnonce0/resyncNonceNonzero. Старый draft v1 больше не принимается.
+Live protocol3/version6/observer по-прежнему не подключены. Исторические записи
+ниже про M2MJv1/max588 описывают прежний локальный draft, не текущий формат.
+Добавлен baseline fixture, исходники остальных сценариев адаптированы под
+request/reply barrier. НИ ОДНА проверка/сборка/игра не запускалась; режим только код.
+
+## Текущий кодовый этап: двусторонний mission pipeline
+
+mission_pump.c/h соединяет game-thread Inbox->replica с одним удерживаемым
+ответом ACK/resync/snapshot. До принятия ответа outgoing sink не забирает
+следующий packet; Tick ограничен8 шагами. Inbound overflow закрывает guest
+Ready до resync и заменяет старый ACK. PumpSet объединяет накопленные host
+изменения, а при любом backpressure сохраняет полный snapshot вместо delta tail.
+mission_outbox.c/h — обратная SPSC очередь и network-owner sender: повтор busy
+send без потери собственного pending, один callback за Tick, scope/ticket/overflow
+recheck. Enqueue не считается peer ACK. Callback обязан копировать bytes.
+
+Pump/Sender привязаны к своим owner objects и закрыты для reentry. Ticket_floor
+сохраняется при закрытии gate: прежний/меньший ticket не открывает её заново.
+HostRebind сохраняет host goals/revision для нового подключения в том же
+verified physical checkpoint, сбрасывая только delivery bookkeeping. Ticket0
+не стирает host ledger; physical unload требует отдельного PumpWithdraw.
+
+Написаны pump/outbox fixtures для полного model-only обмена в обе стороны,
+busy/retry, coalescing, overflow, ACK accounting, смены подключения и owner gate.
+Будущие build/test runners обновлены, длинные build invocations сведены в цикл.
+НИЧЕГО не запускалось: нет compilation/fixtures/game/UI. Live protocol3/version6
+и observer DLL пока эти модули не используют. Подробный контракт в
+MISSION_STATE_HANDOFF.md. Дальше: bounded retry/freshness rules и baseline
+correlation, затем проверенный physical checkpoint/game-event adapter.
+
+## Продолжение только кодом: inbound mission queue
+
+Добавлен mission_inbox.c/h: фиксированная8-slot SPSC очередь между одним network
+producer и одним game-thread consumer, C11 release/acquire. Полный decode и
+role/type validation до enqueue, copy ownership, отдельный local authorization
+ticket и physical scope check при Pop. Смена checkpoint не сбрасывает индексы;
+старые queued сообщения отсеиваются по ticket/scope. FULL оставляет overflow
+signal; consumer получает OVERFLOW вместо молчаливой потери и должен запросить
+baseline, закрыв guest Ready через новый CoopMissionRequireSnapshot.
+
+Добавлены исходники sequential и Win32 two-thread fixtures, включая FIFO/wrap,
+20k consistency stress, no-vacuous-pass handshake, stale scope и overflow.
+Standalone/common runners дополнены, НИЧЕГО не запускалось/не компилировалось.
+Модуль пока не подключён к game_bridge/observer и не вызывает game API; runtime
+protocol3/version6 прежние. Полный контракт: MISSION_STATE_HANDOFF.md.
+Следом требуется game-thread ingress adapter с удержанием outbound ACK/resync
+при backpressure и отдельное подтверждение physical checkpoint producer.
+
+## Новая задача пользователя: код для совместных миссий
+
+Добавлен isolated draft src/coop/mission_state.c/h: host-authoritative цели,
+snapshot baseline, последовательные delta, отказ replay/mutation/регрессу,
+ограниченные32 цели, revision exhaustion, cumulative ACK и withdrawal.
+mission_wire.c/h задаёт отдельный M2MJ/version1 codec(max588bytes), не меняя
+live protocol3/version6. mission_replica.c/h обрабатывает authenticated roles,
+snapshot/ACK и gap->resync; guest Ready закрыт до полного согласованного baseline.
+
+НИ ОДИН новый файл не собирался/не тестировался. Написаны state/wire/replica
+fixtures и standalone runner tests/test-mission-state.ps1, будущая сборка/запуск
+добавлены в build-probe/test-probe. DLL/observer/session их ещё не вызывают.
+Старые build provenance теперь не соответствуют исходникам; не упаковывать.
+Ключевая интеграционная преграда остаётся: проверенного loaded-checkpoint
+producer и game-thread adapter для mission event нет. Не выдумывать world ID
+по missionPart и не отправлять >64bytes через существующий visual wire.
+Полный контракт и следующие задачи: docs/MISSION_STATE_HANDOFF.md.
+Пользователь по-прежнему разрешает только код, компьютер/аудио не трогать.
+
+Для последнего log catch-up draft добавлены исходники регрессий в
+test-launcher-status.ps1: backlog >64KiB с поздним disconnect, line4096/4097,
+незавершённый oversized carry и повторный отказ без продвижения cursor.
+Новые сценарии написаны, НЕ запускались в режиме «только кодом».
+
+## Локальный draft после перехода к работе только кодом: log catch-up
+
+Live reader отмечает catching_up, если после порции64KiB остались непрочитанные
+bytes. До дочитывания UI показывает reading_log, а не старое avatar_visible из
+начала журнала. Проверка длины4096 теперь применяется и к завершённым строкам;
+offset/carry обновляются только после проверки всей порции, чтобы ошибочная
+строка не исчезала из последующих попыток чтения. No tests/compile/UI execution
+после этой правки по текущему режиму пользователя. Будущие сценарии: длинный
+журнал с ранним network_bound и поздним disconnect; line4096/4097, разрезанный
+на границе порций line, сохранение offset/carry/network при malformed batch.
+
+## Последняя команда: работа только кодом, компьютер свободен пользователю
+
+После проверки session20261129-003232-995 игра и audio watcher завершились
+штатно. Пользователь играет в другие игры и разрешил продолжать только кодом:
+не запускать Mafia, не трогать окна/ввод/аудио, не возобновлять Computer Use.
+PR23 дополнен результатами и test-launcher-worker, remote head85bd559;
+tree71a6657c5866fe44ff95e209d76add2c101b18ad совпал с локальным acb309c.
+
+Новый локальный draft: UI читает preferences через bounded JSON reader,
+request записывается атомарно. Невозможность сохранить preferences больше
+не должна прерывать корректный запуск: ошибка сохраняется в crashlogs,
+worker получает обязательный request независимо от optional settings write.
+Сам обязательный request при ошибке по-прежнему блокирует запуск.
+После последней команды новые tests/сборка/игра не запускались. Будущая
+проверка: locked/readonly settings, повреждённые/oversized preferences,
+недоступный request directory и восстановление исходного файла при отказе.
+
 ## 2026-11-29: повтор аудиоконтроля и production visual consumer
 
 Исходники e7ea02a опубликованы Draft PR23, branch codex/launcher-safety-20261129,
