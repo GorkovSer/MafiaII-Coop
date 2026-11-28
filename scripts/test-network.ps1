@@ -1,6 +1,8 @@
 param([string]$BuildDirectory='build/network')
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
+& (Join-Path (Join-Path $root $BuildDirectory) 'test_mission_enet.exe')
+if($LASTEXITCODE -ne 0){throw 'Mission loopback UDP fixture failed'}
 $exe=Join-Path (Join-Path $root $BuildDirectory) 'session_peer.exe'
 & (Join-Path (Join-Path $root $BuildDirectory) 'test_wire.exe')
 if($LASTEXITCODE -ne 0) {throw 'Wire tests failed'}

@@ -3,7 +3,7 @@
 . (Join-Path $PSScriptRoot 'launcher-files.ps1')
 function New-CoopLiveState {
     return @{session_id=$null;offset=[long]0;carry='';network='starting';loaded=$false;
-        paused=$false;scene_ended=$false;avatar=$false;retry_blocked=$false}
+        paused=$false;scene_ended=$false;avatar=$false;retry_blocked=$false;catching_up=$false}
 }
 function Read-CoopLiveState([string]$Root,[string]$RunDirectory,[hashtable]$State) {
     $link=Join-Path $RunDirectory 'session-info.json'
@@ -21,14 +21,26 @@ function Read-CoopLiveState([string]$Root,[string]$RunDirectory,[hashtable]$Stat
         [void]$stream.Seek($State.offset,[IO.SeekOrigin]::Begin)
         $bytes=New-Object byte[] 65536
         $count=$stream.Read($bytes,0,$bytes.Length)
-        $State.offset+=$count
+        $nextOffset=$State.offset+$count
+        $catchingUp=$stream.Length -gt $nextOffset
     } finally {$stream.Dispose()}
     $text=$State.carry+[Text.Encoding]::ASCII.GetString($bytes,0,$count)
     $end=$text.LastIndexOf("`n")
-    if($end -lt 0){$State.carry=$text;if($text.Length -gt 4096){throw 'Session line exceeds limit'};return}
-    $State.carry=$text.Substring($end+1)
-    if($State.carry.Length -gt 4096){throw 'Session line exceeds limit'}
-    foreach($line in ($text.Substring(0,$end) -split "`n")) {
+    if($end -lt 0){
+        if($text.Length -gt 4096){throw 'Session line exceeds limit'}
+        $State.carry=$text;$State.offset=$nextOffset;$State.catching_up=$catchingUp
+        return
+    }
+    $carry=$text.Substring($end+1)
+    $lines=$text.Substring(0,$end) -split "`n"
+    if($carry.Length -gt 4096){throw 'Session line exceeds limit'}
+    foreach($line in $lines) {
+        if($line.Length -gt 4096){throw 'Session line exceeds limit'}
+    }
+    # Commit the read cursor only after the entire batch passes validation.
+    # A malformed line must not be skipped on the next timer tick.
+    $State.carry=$carry;$State.offset=$nextOffset;$State.catching_up=$catchingUp
+    foreach($line in $lines) {
         if($line -match '^network=(\w+) ') {
             $event=$Matches[1]
             # Guest refusal is immediately followed by disconnected in session.c.
@@ -53,6 +65,8 @@ function Read-CoopLiveState([string]$Root,[string]$RunDirectory,[hashtable]$Stat
     }
 }
 function Get-CoopLiveCode([hashtable]$State) {
+    # While reopening a long session, older events are not its current status.
+    if($State.catching_up){return 'reading_log'}
     if($State.scene_ended){return 'scene_ended'}
     if($State.network -eq 'stopped'){return 'stopped'}
     if($State.retry_blocked){return 'refused'}

@@ -194,7 +194,7 @@ $closeNote.ForeColor=$muted;$closeNote.MaximumSize=New-Object Drawing.Size(620,0
 $layout.Controls.Add($closeNote,0,8)
 
 $saved=$null
-try {if(Test-Path -LiteralPath $settingsPath){$saved=Get-Content -LiteralPath $settingsPath -Raw -Encoding UTF8 | ConvertFrom-Json}} catch {$saved=$null}
+try {if(Test-Path -LiteralPath $settingsPath){$saved=Read-CoopRunJson $settingsPath}} catch {$saved=$null}
 $script:hostAddress='';$script:guestAddress=''
 if($saved -and $saved.schema -eq 1) {
     if($saved.game_directory){$gamePath.Text=[string]$saved.game_directory}
@@ -295,8 +295,11 @@ $start.add_Click({
         $request=@{schema=1;role=$roleName;address=$ipText;
             game_directory=$directory;build_directory=$build}
         $requestPath=Join-Path $script:runDirectory 'request.json'
-        $request | ConvertTo-Json | Set-Content -LiteralPath $requestPath -Encoding UTF8
-        $request | ConvertTo-Json | Set-Content -LiteralPath $settingsPath -Encoding UTF8
+        # The worker must see a complete request. Remembering preferences is
+        # optional: a locked settings file must not prevent a valid session.
+        Write-CoopRunJson $requestPath $request
+        try {Write-CoopRunJson $settingsPath $request}
+        catch {[void](Write-CoopFailureReport -Root $root -Failure $_ -Kind 'launcher-settings-save' -SessionDirectory $script:runDirectory)}
         $powerShell=Join-Path $env:SystemRoot 'System32/WindowsPowerShell/v1.0/powershell.exe'
         $info=New-Object Diagnostics.ProcessStartInfo
         $info.FileName=$powerShell;$info.UseShellExecute=$false;$info.CreateNoWindow=$true
@@ -333,6 +336,7 @@ $timer.add_Tick({
                 if($phase -in @('verifying_profile','verifying_result')) {$liveCode='verifying'}
                 elseif($liveCode -eq 'starting' -and $phase -in @('preparing','preparing_profile','acquiring_session')) {$liveCode='preparing'}
                 $status.Text=switch($liveCode) {
+                    'reading_log' {'Читаем свежие события текущей сессии…'}
                     'preparing' {'Проверяем файлы preview и готовим отдельное контрольное сохранение…'}
                     'verifying' {'Игра завершилась. Проверяем исходные сейвы и освобождение аватара…'}
                     'waiting_guest' {'Хост открыт — ожидаем друга. В игре выбери «Продолжить».'}

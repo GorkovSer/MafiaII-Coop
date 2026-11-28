@@ -12,6 +12,13 @@ New-Item -ItemType Directory -Path $out -Force | Out-Null
 . (Join-Path $PSScriptRoot 'build-provenance.ps1')
 $buildRecord=Start-CoopBuildProvenance -Root $root -OutputDirectory $out -Kind runtime
 $common = @('-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-static')
+$missionSources=@(foreach($name in @('mission_state','mission_wire','mission_replica','mission_inbox','mission_pump','mission_outbox','mission_send_policy','mission_fence')) {
+    Join-Path $root ('src/coop/'+$name+'.c')
+})
+foreach($name in @('test_mission_state','test_mission_wire','test_mission_replica','test_mission_inbox','test_mission_inbox_threads','test_mission_pump','test_mission_outbox','test_mission_baseline','test_mission_send_policy','test_mission_fence')) {
+    & $cc @common (Join-Path $root ('tests/'+$name+'.c')) @missionSources -o (Join-Path $out ($name+'.exe'))
+    if($LASTEXITCODE -ne 0){throw "$name fixture build failed"}
+}
 & (Join-Path $PSScriptRoot 'build-enet.ps1') -Toolchain $Toolchain -OutputDirectory $OutputDirectory
 $worldSource=Join-Path $root 'src/net/world_sync.c'
 $netSources=@((Join-Path $root 'src/net/wire.c'),(Join-Path $root 'src/net/session.c'),$worldSource)
@@ -28,6 +35,8 @@ $playerControlSource=Join-Path $root 'src/game/player_control.c'
 $scriptMoveSource=Join-Path $root 'src/game/script_move.c'
 $scriptStateSource=Join-Path $root 'src/game/script_move_state.c'
 $netLink=@('-I',(Join-Path $root 'third_party/enet/include'),(Join-Path $out 'enet.a'),'-lws2_32','-lwinmm','-lbcrypt')
+& $cc @common (Join-Path $root 'tests/test_mission_enet.c') @missionSources (Join-Path $root 'src/coop/mission_enet.c') -o (Join-Path $out 'test_mission_enet.exe') @netLink
+if($LASTEXITCODE -ne 0){throw 'Mission ENet adapter fixture build failed'}
 & $cc @common -shared (Join-Path $root 'src/probe/probe.c') '-Wl,--kill-at' -o (Join-Path $out 'coop_probe.dll')
 if ($LASTEXITCODE -ne 0) { throw 'Probe DLL build failed' }
 & $cc @common -DCOOP_OBSERVER -shared (Join-Path $root 'src/probe/probe.c') (Join-Path $root 'src/probe/observer.c') (Join-Path $root 'src/probe/instance_test.c') (Join-Path $root 'src/probe/background_test.c') (Join-Path $root 'src/probe/profile.c') (Join-Path $root 'src/game/telemetry.c') (Join-Path $root 'src/game/story_test.c') (Join-Path $root 'src/game/model_test.c') (Join-Path $root 'src/game/human_test.c') (Join-Path $root 'src/game/visual_test.c') $registrySource $entityMapSource $commandSource $progressSource $actorSource $timelineSource $moveSource $aiSource $playerControlSource $scriptMoveSource $scriptStateSource (Join-Path $root 'src/net/game_bridge.c') $remoteSource @netSources '-Wl,--kill-at' -o (Join-Path $out 'coop_observer.dll') -ladvapi32 @netLink
