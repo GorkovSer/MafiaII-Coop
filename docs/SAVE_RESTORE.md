@@ -348,3 +348,13 @@ two instances with the same text and different states. See SCRIPT_CHECKPOINTS.md
 for static M02 coordinates. These fields do not establish lifecycle ownership,
 network identity, restore completion or a safe apply API. Passive diagnostics
 only; production mission transport remains disconnected from game state.
+
+The child writer0xa3e260 writes prefix1/8bits, text-derived word/32bits,
+compact enum state and the two name-token words through0x46a870. Reader
+0xa3e2c0 reads the corresponding fields, allocates32bytes, calls ctor0xa22840
+with the new parent/text-derived word, then restores state+0xc and token
++0x18/+0x1c through0x46aa10. Parent reader0xa99690 calls it at0xa99789 and
+appends the returned pointer. These spans are pinned exact-byte checks.
+Object addresses therefore cannot survive restoration as instance identities.
+Prefix validation, full stream error propagation and cross-client apply remain
+unaudited; a completed child reader does not prove completed world restoration.

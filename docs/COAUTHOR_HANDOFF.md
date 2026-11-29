@@ -1,5 +1,33 @@
 # Следующие действия для Codex — 2026-11-28
 
+## 2026-11-29: restore history и позднее создание активной задачи
+
+Новый read-only native audit закрепляет child save0xa3e260/restore0xa3e2c0:
+restore выделяет новый32-byte child, восстанавливает state и opaque name token
++0x18/+0x1c, parent reader добавляет его в vector. FindObjectiveByName0xa53f00
+через0xa4de50/0xa3e000 ищет с конца vector и сравнивает оба слова токена.
+`--story-objectives` теперь включает эти opaque words; они тоже не уникальны.
+20 synthetic groups PASS; pinned native audit PASS.
+
+Session20261129-095136-458: initial45s/50ms trace883 observations/7 retained:
+empty tree ->3 quests/13 FINISHED children ->3/14 (13 FINISHED+1 IN_PROGRESS).
+Load request исчез раньше добавления активного child. Reload60s/50ms trace:
+1176 observations/7 retained,14 ->0 ->13 ->14, снова активный child позже
+no_operation. Name token текущего goToJoe повторяет старый finished child.
+Вход в подъезд выполнен обычным E; завершение goToJoe ещё НЕ подтверждено.
+Diagnostic input utility получил только E с теми же PID/creation/hash/focus
+guards, Werror build PASS и реальное door interaction PASS; DLL не менялась.
+Normal exit1656ms, child/launcher0, original profile changes0, audio errors0,
+DISPLAY2/windowed/muted, без peer/avatar; watchdog/worker после выхода завершены.
+
+Дополнительная статическая M02 находка: RemoveObjective prototype0/2
+(offset5987, lines324–331) снимает script registrations и очищает objectiveID
+(PC16). В его теле нет прямого erase native child; side effects всех callees
+ещё не доказаны. Нельзя считать отсутствие Lua-ссылки удалением истории.
+Следующее: локальный счётчик load_started для различения повторных загрузок
+(диагностика, НЕ canonical world identity), затем естественное завершение цели
+и проверенный game-thread event producer. Не расширять физические permissions.
+
 ## 2026-11-29: вложенные цели и разные enum проверены
 
 Новый opt-in `inspect_runtime.py --story-objectives` включает private quest tree

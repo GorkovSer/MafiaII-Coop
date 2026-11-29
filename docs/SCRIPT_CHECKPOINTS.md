@@ -80,6 +80,18 @@ There is no text uniqueness lookup before that allocation. Child+8 is parent,
 +0xc state, +0x10 text-derived value. Exact-byte audit covers these spans.
 Do not promote text, slot or a process pointer to a cross-client objective ID.
 
+Prototype `0/2`, offset5987, lines324–331 is the script RemoveObjective body:
+PCs0–15 invoke removal of owner/map/VIP registrations; PC16 clears objectiveID.
+There is no direct native child erase call in this function body. Side effects
+of all called helpers are not established. Combined with observed retained
+finished children, this means a cleared script reference is not deletion proof.
+
+FindObjectiveByName binding0x1aa9980 ->0xa53f00 ->0xa4de50 converts the supplied
+name to a two-word token through0x181d0d0, then0xa3e000 walks the vector from
+the end, calling0xa22910 to compare child+0x18/+0x1c. The conversion algorithm
+is not claimed here. Both old and active goToJoe children had the same token
+in the later real snapshot; even a complete token cannot identify the attempt.
+
 ## Static reader
 
 `scripts/read_lua51.py` accepts an already extracted raw chunk. For example:

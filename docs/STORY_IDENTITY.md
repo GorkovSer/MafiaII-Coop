@@ -159,6 +159,23 @@ identity_verified. В консоль выводятся только флаги 
 
 ## 2026-11-29 — состояния и вложенные цели
 
+Позднее расширение: opaque name token words child+0x18/+0x1c читаются в том же
+32-byte блоке. Native SetName0xa22900 записывает эту пару через0x181d0d0;
+FindObjectiveByName сканирует children с конца и сравнивает оба слова.
+Алгоритм преобразования текста не воспроизводится и уникальность не обещается.
+20 synthetic groups PASS, включая одинаковые unsigned64-bit пары у разных
+instances и неизвестный child state без выдуманного label.
+
+В session20261129-095136-458 initial trace45s/50ms883 observations/7 retained
+показала13 FINISHED restored children, затем14th IN_PROGRESS. Reload trace
+60s/50ms1176 observations/7 retained:14 ->0 ->13 ->14. В обоих случаях
+no_operation у load request наступил раньше появления новой активной задачи.
+Её name token совпадает со старым finished child. Это аргумент против ранней
+готовности по load request и против identity по тексту/токену. Не checkpoint
+proof и не atomic lifecycle trace: короткие состояния могли быть пропущены.
+Native entry в подъезд проверен; goToJoe completion остаётся непроверенным.
+Оба exit codes0, profile changes0, audio errors0; без peer/avatar.
+
 Более поздний pinned native audit установил различие двух enum. Quest state
 `0..5` означает IN_PROGRESS, TIMEOUT, FINISHED, UNCOMPLETED, FAILED, CANCELED.
 Objective state `0..2` означает IN_PROGRESS, FINISHED, FAILED. Неизвестные
