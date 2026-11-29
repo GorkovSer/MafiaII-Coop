@@ -1,11 +1,12 @@
-# Аватары и adaptive consumers — compile-only, 2026-11-29
+# Аватары и adaptive consumers — build-only, 2026-11-29
 
 Ветка `codex/avatar-adaptive-consumers`, основа `f8d2021` из PR25 (чистка
 поверх PR24/23). Отдельный Draft PR в ветку PR25, без самостоятельного merge.
 Пользователь назначил сетевые аватары и adaptive interpolation, затем прямо
 указал **«ПОКА БЕЗ ТЕСТОВ»**. Три изменённых production units скомпилированы
-отдельно, полный runtime **не скомпонован и не тестирован**. Fixtures, replay,
-network/UI/game tests не запускались. Готовая установленная сборка и
+отдельно, затем текущий native runtime собран через build-probe.ps1.
+Fixtures скомпилированы, но **ни один не запускался**; replay/network/UI/game
+tests не выполнялись. Готовая установленная сборка и
 игра/профиль пользователя не изменялись.
 
 ## Компиляция без выполнения, 2026-11-29
@@ -25,6 +26,31 @@ Source checkpoint `0710dc079dc9c89e7001c99906d1df2c06205edc`: отдельно
 нет проверки link/runtime ABI, fixture execution, игровой нагрузки или
 плавности, нет DLL/ZIP/release/provenance полной сборки. Source fixtures и
 новый animation audit helper остаются не выполненными; тестовая пауза действует.
+
+## Компоновка текущего runtime без запуска, 2026-11-29
+
+Source checkpoint `560dbab42cd7ddcb235b551b8167d248438fbd7a`, тот же production
+код, что0710dc0: `scripts/build-probe.ps1` завершился успешно с закреплённым
+Toolchain, OutputDirectory `work/build-only-20261129-560dbab`. Сценарий и его
+build-enet/build-provenance зависимости прочитаны до запуска: они компилируют,
+компонуют и хешируют, но не запускают полученные DLL/EXE. Ничего не установлено,
+не инжектировано, не запаковано; GUI frontend и релиз не собирались.
+
+Build-provenance фиксирует94 inputs, complete=true и хеши observer/нативного
+probe launcher. Это завершение сборки, не прохождение tests. Observer DLL
+статически прочитан llvm-readobj: COFF-i386/Machine0x14c. Его SHA256:
+`06b1125474cc3bce1261d42db6f599ea4d0a78948bf8a9bf77542e7b329893a3`.
+Probe launcher SHA256:
+`e65e9ae4d462404a83c453ba350e0f54f04a292f16915a120cfedfd5c4812bca`.
+
+Дополнительно вручную скомпилированы test_remote_timeline,
+test_interpolation_clock и test_adaptive_interpolation при O0/O2, C11,
+Wall/Wextra/Werror/static с production timeline/snapshot/wire/world_sync.
+Итого6 дополнительных EXE, exit0 при компиляции; **execution отсутствует**.
+Runner с `& $exe` не запускался. Хеши fixture sources до/после совпали;
+локальные отчёты: build.log, build-provenance.json и build-only-summary.json
+в указанном ignored каталоге. Все runtime/gameplay/freshness/stop/плавность
+утверждения требуют отдельного выполнения после снятия тестового запрета.
 
 ## Выявленные причины по исходникам
 
@@ -184,8 +210,8 @@ lock; простой loopback PASS не доказывает отсутстви�
 
 ## Что проверить после отдельного разрешения
 
-Выполнены чтение/diff, проверка состава и compilation-only трёх production
-units, описанная выше. В исходнике
+Выполнены чтение/diff, проверка состава, compilation-only трёх production
+units и последующий build/link текущего runtime, описанные выше. В исходнике
 существующего render_clock сценария граница для dt10ms согласована с новой
 целочисленной фазой (13ms вместо12), а суммарное продвижение за два таких
 интервала ограничено25ms, чтобы не разрешать13ms на каждом callback.
@@ -211,10 +237,11 @@ units, описанная выше. В исходнике
    бонуса. Проверить отдельно age-cap override и UINT64 saturation.
    Malformed/future/expired → old-sequence refusal, повторный отказ без новых
    reset events, valid recovery и неизменённое true withdrawal поведение.
-4. Все прежние timeline/actor/foundation/visual event regressions; полная
-   runtime сборка с pinned Toolchain и Werror. Команды — существующие
+4. Все прежние timeline/actor/foundation/visual event regressions. Текущий
+   runtime уже build/link с pinned Toolchain и Werror, но не выполнен;
+   после изменений потребуется повторная сборка. Test runners — существующие
    tests/run-adaptive-interpolation.ps1, tests/test-remote-timeline.ps1,
-   scripts/build-probe.ps1/test-probe.ps1; **не запускать до снятия запрета**.
+   scripts/test-probe.ps1; **не запускать до снятия запрета**.
 5. Затем fixed/adaptive на одном согласованном ZIP: movement/turn±pi,
    jitter/stall/stop, pause/reload/disconnect/rejoin без дублей и старых поз.
    Замерить callback cadence, нагрузку/frametime и добавочную задержку;

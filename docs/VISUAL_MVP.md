@@ -1,6 +1,6 @@
 # Visual-only MVP
 
-Current follow-up (three production units compiled only; no runtime link/tests):
+Current follow-up (native runtime compiled/linked; no test/game execution):
 [avatar/adaptive consumer handoff](AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md).
 It separates model/stream lifetime, adds local adaptive opt-in and removes the
 network renderer's 50ms pose throttle. Fixed100 remains default; earlier game
