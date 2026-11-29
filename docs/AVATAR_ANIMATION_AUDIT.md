@@ -54,7 +54,7 @@ Native reset target0x99d830 проверяет controller/owner virtual state, �
 
 ## Артефакт и следующий шаг
 
-Новый scripts/audit_avatar_animation.py содержит19 точечных fingerprints,
+Новый scripts/audit_avatar_animation.py содержит24 точечных fingerprints,
 полный EXE hash, PE32/base/executable-section bounds и вывод static evidence
 с runtime_calls_allowed=false. **Новый скрипт не запускался**: fingerprints
 записаны по прочитанному objdump, не выдаются за его успешный прогон.
@@ -99,3 +99,31 @@ Human entry points. Наличие factory не доказывает animation A
 controller по native callers/RTTI/script bindings, затем выбирать backend.
 Не подключать Human API лишь по похожему имени SDK. Четыре дополнительные
 fingerprints внесены в исходник audit helper; сам helper по-прежнему не запускался.
+
+## Adapter vtable: путь к анимации не найден
+
+В этом EXE прочитаны все 12 entries между `0x196d6b0` и следующей известной
+таблицей `0x196d6e0`; targets разобраны отдельно:
+
+| Slot | Target | Наблюдаемые инструкции |
+| --- | --- | --- |
+| +0x00 | 0xac7990 | Вернуть owner из this+4 |
+| +0x04..+0x14 | 0x4426a0..0x4426e0, шаг0x10 | Только ret4; результат EAX не установлен |
+| +0x18 | 0x4426f0 | Вернуть константу0x1ac5420; тип/назначение не установлены |
+| +0x1c..+0x24 | 0x442700..0x442720, шаг0x10 | Только ret4; результат EAX не установлен |
+| +0x28 | 0xad0490 | this=owner из+4, tail jump в0xac7a60 |
+| +0x2c | 0xad04a0 | Замена vtable на0x18f2404, условный free по bit0 аргумента; ret4 |
+
+Путь `0xac7a60` вызывает adapter slot+0x2c с аргументом1, затем обнуляет
+`owner+0x80`. Это engine-owned teardown, не разрешение вызывать его вручную
+для заимствованного указателя. Нельзя вызывать slot+0x28, затем ещё раз
+освобождать тот же adapter: первый путь уже может его освободить.
+
+В этой таблице нет наблюдаемого запуска/остановки анимации. Поэтому именно
+этот adapter исключён как прямой animation backend; это не доказательство,
+что FrameWrapper/model вообще нельзя анимировать другим интерфейсом.
+Проверка SDK CFrame/CModel/CSingleMesh также не дала play/update API: там
+есть clone/notifications и skinned-visual field, но не контракт анимации.
+Следующий поиск должен идти по владельцу skinned model/controller и реальным
+play callers; возврат константы или пустой callback не заменяет такой контракт.
+Добавлены пять fingerprints, helper не выполнялся; live lifetime не проверен.

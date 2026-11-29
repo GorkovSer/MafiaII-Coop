@@ -80,6 +80,9 @@ read-only audit script не запускался. Animation calls/backend не �
 owner+4, vtable0x196d6b0, field+0x80; Human proxy требует owner+8.
 Этот adapter тоже нельзя передавать в Human stop/reset. Его animation interface
 ещё не установлен; в audit helper добавлены четыре не запущенных fingerprints.
+Все12 entries adapter vtable разобраны статически: owner getter, восемь
+ret4 stubs, constant getter и два teardown пути. Прямого play/stop здесь нет;
+этот adapter исключён как animation backend. См. audit document, helper не запущен.
 
 После назначения соответствующей задачи:
 
