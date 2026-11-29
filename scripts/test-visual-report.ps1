@@ -23,4 +23,33 @@ if($bounded.network_events.retry_connecting -ne 300 -or $bounded.network_timelin
     @($bounded.network_timeline).Count -ne 256 -or $bounded.network_timeline[0].tick_ms -ne 45 -or
     $bounded.network_timeline[-1].tick_ms -ne 300) {throw 'Bounded timeline lost counts or ordering'}
 Write-Output 'PASS empty/legacy/timed/bounded network timeline; no invented exit or timestamp evidence'
+$absent=$empty.load_cycle_diagnostics
+if($null -ne $absent.last_valid_starts -or $null -ne $absent.observed_counter_nondecreasing -or
+   $absent.world_identity_verified -or $absent.proves_script_ready) {throw 'Absent load diagnostics invented authority or a counter'}
+$cycle=Report loadcycles "script_progress ms=1 event=32 epoch=0 load_starts=1 load_phase=1 world_verified=0`nscript_progress ms=2 event=33 epoch=1 load_starts=1 load_phase=2 world_verified=0`nscript_progress ms=3 event=32 epoch=1 load_starts=2 load_phase=1 world_verified=0`nscript_progress ms=4 event=33 epoch=1 load_starts=2 load_phase=2 world_verified=0`n"
+$d=$cycle.load_cycle_diagnostics
+if($d.rows_with_cycle_fields -ne 4 -or $d.first_valid_starts -ne 1 -or $d.last_valid_starts -ne 2 -or
+   $d.last_valid_phase -ne 2 -or $d.observed_counter_nondecreasing -ne $true -or
+   $d.world_identity_verified -or $d.proves_script_ready) {throw 'Load-cycle summary confused local evidence with readiness'}
+$legacy=Report legacycycle "script_progress ms=1 event=33 epoch=1 loaded=1`n"
+if($legacy.load_cycle_diagnostics.rows_without_cycle_fields -ne 1 -or
+   $null -ne $legacy.load_cycle_diagnostics.last_valid_starts) {throw 'Legacy load counter was invented'}
+$rewind=Report rewind "script_progress load_starts=2 load_phase=1`nscript_progress load_starts=1 load_phase=2`n"
+if($rewind.load_cycle_diagnostics.observed_counter_nondecreasing -ne $false) {throw 'Rewinding counter accepted'}
+$mixed=Report mixed "script_progress load_starts=1 load_phase=1`nscript_progress old_format=1`nscript_progress load_starts=2 load_phase=2`n"
+if($null -ne $mixed.load_cycle_diagnostics.observed_counter_nondecreasing) {throw 'Incomplete history was declared consistent'}
+$invalid=Report invalidcycle "script_progress load_starts=4294967296 load_phase=1`nscript_progress load_starts=1 load_phase=5`nscript_progress load_starts=1`nscript_progress load_starts=oops load_phase=1`n"
+if($invalid.load_cycle_diagnostics.invalid_cycle_rows -ne 4 -or
+   $null -ne $invalid.load_cycle_diagnostics.last_valid_starts) {throw 'Malformed load diagnostics accepted'}
+$maximum=Report maxcycle "script_progress load_starts=4294967295 load_phase=2`nscript_progress load_starts=4294967295 load_phase=4`n"
+if($maximum.load_cycle_diagnostics.last_valid_starts -ne [uint32]::MaxValue -or
+   $maximum.load_cycle_diagnostics.last_valid_phase -ne 4) {throw 'Exhausted counter was truncated'}
+$duplicate=Report duplicatecycle "script_progress load_starts=1 load_starts=2 load_phase=1`nscript_progress load_starts=1 load_phase=1 load_phase=2`n"
+if($duplicate.load_cycle_diagnostics.invalid_cycle_rows -ne 2 -or
+   $null -ne $duplicate.load_cycle_diagnostics.last_valid_starts) {throw 'Ambiguous duplicate cycle fields accepted'}
+$blank=Report blankcycle "script_progress load_starts= load_phase=`nscript_progress load_starts=1 load_starts= load_phase=1`n"
+if($blank.load_cycle_diagnostics.invalid_cycle_rows -ne 2 -or
+   $blank.load_cycle_diagnostics.rows_without_cycle_fields -ne 0 -or
+   $null -ne $blank.load_cycle_diagnostics.last_valid_starts) {throw 'Empty or empty-duplicate fields accepted as legacy/valid'}
+Write-Output 'PASS absent/legacy/reload/rewind/mixed/malformed/exhausted load diagnostics; no readiness authority'
 Write-Output "Fixtures=$cases"
