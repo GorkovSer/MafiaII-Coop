@@ -74,6 +74,10 @@ Physical-stop/AI arbitration остаются отдельной незавер�
 иначе NULL/inactive/unagreed сохраняли уже отозванный watermark/clock floor.
 Invalid/expired всё ещё сохраняют защиту; исходник clock fixture дополнен
 четырьмя вариантами withdrawal/rejoin, но не запускался. Новая сборка не сделана.
+Actor: stopped acknowledgement теперь снимается перед move. При частично
+отправленной команде с отказом retire требует новый успешный stop до удаления;
+при stop refusal владение сохраняется. Partial-failure actor fixture дополнен
+в исходнике, не запускался. Физический backend по-прежнему не подключён.
 
 Статический animation audit: в pinned EXE ScriptAnimPlay работает через
 HumanScript/AI scheduler, а SDK stop/reset addresses — proxy-this entry,

@@ -22,6 +22,7 @@
 | Snapshot/clock order | now захвачен до receiver read; worker может опубликовать уже следующий tick | Visual consumer получает snapshot перед своим GetTickCount64; future-time guard не ослабляется |
 | Invalid/expired candidate | Отказ стирает newest и last_now; старый sequence может заново заполнить пустую историю | Presentation очищается, accepted watermark и clock floor сохраняются до реального withdrawal/нового valid scope |
 | Withdrawal при clock rollback | Clock guard срабатывает раньше явного NULL/inactive/unagreed, оставляя identity и прежний clock floor | Явный отзыв потока обрабатывается первым, сбрасывает identity/floor без позы; malformed/expired сохраняют защиту |
+| Standing→move refusal | При move=false старый stopped=1 позволял retire сразу вызвать begin_remove, хотя частичная отправка могла запустить движение | Подтверждение остановки снимается до move; отказ требует нового успешного stop, иначе handle остаётся retiring без удаления |
 
 Это причинные связи, видимые чтением кода, не измеренные рывки/FPS или
 результаты игровых проверок. Увеличение частоты game calls может повлиять на
@@ -208,6 +209,13 @@ balance. Пока остаётся Draft/source-only, без merge, release и �
 До исправления первый вызов учитывался как CLOCK и сохранял newest/last_now1100;
 после правки ветка WITHDRAWAL явно очищает их до clock guard. Это сравнение
 исходного control flow, не результат запуска. Fixture/сборка не выполнялись.
+
+В исходник существующего actor fixture добавлены partial move failure после
+standing, успешный stop и повторные stop refusals: begin_remove запрещён до
+подтверждённого stop, move не повторяется при retirement, registry absence
+завершает владение. Backend fixture моделирует начало движения до возврата
+ошибки. Сценарии не запускались. Это исправление абстрактного controller;
+physical Human backend по-прежнему не подключён и physical-stop не принят.
 
 ## Следующий функциональный пробел — анимация
 

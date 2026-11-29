@@ -118,6 +118,10 @@ CoopRemoteActorStatus CoopRemoteActorTick(CoopRemoteActor *a, const CoopRemoteSn
     }
     float speed = fminf(4.0f, distance * 4.0f);
     float velocity[2] = {dx / distance * speed, dy / distance * speed};
+    /* A failed submission can still have reached the engine. The old stopped
+       acknowledgement predates this attempt and cannot authorize removal.
+       retire() must confirm stop again, including after a standing->move error. */
+    a->stopped = 0;
     if (!a->ops.move(a->context, a->handle, velocity)) return retire(a);
-    a->stopped = 0; return a->status = COOP_ACTOR_MOVING;
+    return a->status = COOP_ACTOR_MOVING;
 }

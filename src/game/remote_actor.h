@@ -9,8 +9,10 @@ typedef struct {
     /* Zero means no retained resources; nonzero transfers exactly one handle. */
     uint32_t (*create)(void *context, const float position[3]);
     int (*position)(void *context, uint32_t handle, float out[3]);
+    /* Failure does not prove no engine effect: controller requests stop before
+       retiring even when a submission failed after a previous standing state. */
     int (*move)(void *context, uint32_t handle, const float velocity_xy[2]);
-    int (*stop)(void *context, uint32_t handle);
+    int (*stop)(void *context, uint32_t handle); /* Success confirms physical stop. */
     int (*begin_remove)(void *context, uint32_t handle);
     int (*removed)(void *context, uint32_t handle); /* registry absence, not queued release */
     /* Needed when the current snapshot supplies visual XY heading in radians.

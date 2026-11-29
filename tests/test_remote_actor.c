@@ -6,7 +6,7 @@
 #include <string.h>
 typedef struct {
     unsigned int created, moved, stopped, removed;
-    int gone, refuse_stop, fail_create;
+    int gone, refuse_stop, fail_create, refuse_move, motion_active;
     float position[3], velocity[2];
     unsigned int faced;
     int refuse_face;
@@ -23,13 +23,18 @@ static int position(void *context, uint32_t handle, float p[3]) {
 }
 static int move(void *context, uint32_t handle, const float v[2]) {
     Backend *b = context; assert(handle == 123); ++b->moved;
-    memcpy(b->velocity, v, sizeof(b->velocity)); return 1;
+    memcpy(b->velocity, v, sizeof(b->velocity));
+    b->motion_active=1; /* Submission may take effect before an error is reported. */
+    return !b->refuse_move;
 }
 static int stop(void *context, uint32_t handle) {
-    Backend *b = context; assert(handle == 123); ++b->stopped; return !b->refuse_stop;
+    Backend *b = context; assert(handle == 123); ++b->stopped;
+    if (b->refuse_stop) return 0;
+    b->motion_active=0; return 1;
 }
 static int remove_actor(void *context, uint32_t handle) {
-    Backend *b = context; assert(handle == 123); ++b->removed; return 1;
+    Backend *b = context; assert(handle == 123); assert(!b->motion_active);
+    ++b->removed; return 1;
 }
 static int gone(void *context, uint32_t handle) {
     Backend *b = context; assert(handle == 123); return b->gone;
@@ -155,6 +160,33 @@ int main(void) {
         assert(rejected.created==1 && rejected.removed==1);
         assert(actor.timeline.have_newest && actor.timeline.newest.received_sequence==3);
     }
-    puts("PASS actor retirement, raw authority guards, delayed heading, unknown pose and rejected mailbox replay");
+    for (unsigned int stop_refused=0;stop_refused<2;++stop_refused) {
+        Backend partial={0}; CoopRemoteActor actor;
+        CoopRemoteActorInit(&actor,&ops,&partial);
+        s=snapshot();
+        assert(CoopRemoteActorTick(&actor,&s,1000)==COOP_ACTOR_CREATING);
+        assert(CoopRemoteActorTick(&actor,&s,1001)==COOP_ACTOR_STANDING);
+        assert(actor.stopped && partial.stopped==1);
+        partial.refuse_move=1; partial.refuse_stop=(int)stop_refused;
+        s.position[0]=1;
+        CoopRemoteActorStatus status=CoopRemoteActorTick(&actor,&s,1002);
+        assert(partial.moved==1 && partial.stopped==2 && actor.retiring && actor.handle);
+        if (stop_refused) {
+            assert(status==COOP_ACTOR_BACKEND_REFUSED && !partial.removed);
+            assert(partial.motion_active && !actor.stopped);
+            assert(CoopRemoteActorTick(&actor,NULL,1003)==COOP_ACTOR_BACKEND_REFUSED);
+            assert(partial.stopped==3 && partial.moved==1 && !partial.removed);
+            partial.refuse_stop=0;
+            assert(CoopRemoteActorTick(&actor,NULL,1004)==COOP_ACTOR_REMOVING);
+            assert(partial.stopped==4);
+        } else assert(status==COOP_ACTOR_REMOVING && partial.stopped==2);
+        assert(!partial.motion_active && partial.removed==1 && actor.stopped);
+        assert(CoopRemoteActorTick(&actor,NULL,1005)==COOP_ACTOR_REMOVING);
+        assert(partial.moved==1 && partial.removed==1);
+        partial.gone=1;
+        assert(CoopRemoteActorTick(&actor,NULL,1006)==COOP_ACTOR_WAIT_WORLD);
+        assert(!actor.handle && !actor.retiring);
+    }
+    puts("PASS actor retirement, partial move refusal, raw authority guards, delayed heading, unknown pose and rejected mailbox replay");
     return 0;
 }
