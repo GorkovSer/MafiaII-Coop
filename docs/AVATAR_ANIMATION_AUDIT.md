@@ -54,7 +54,7 @@ Native reset target0x99d830 проверяет controller/owner virtual state, �
 
 ## Артефакт и следующий шаг
 
-Новый scripts/audit_avatar_animation.py содержит15 точечных fingerprints,
+Новый scripts/audit_avatar_animation.py содержит19 точечных fingerprints,
 полный EXE hash, PE32/base/executable-section bounds и вывод static evidence
 с runtime_calls_allowed=false. **Новый скрипт не запускался**: fingerprints
 записаны по прочитанному objdump, не выдаются за его успешный прогон.
@@ -71,3 +71,31 @@ backend; visual-only модель требует отдельного model anim
 затем два реальных клиента. coop-anything animcheck применим только к реально
 наблюдаемым полям; bones/playing sequences пока неизвестны, полной animation
 acceptance нет. Вся основная кампания остаётся незавершённой целью.
+
+## FrameWrapper: отдельный адаптер, не Human proxy
+
+Дополнительное чтение того же EXE установило: `0xac7a00` записывает
+vtable `0x196d6e0`; slot `+0x5c` этой таблицы указывает на getter `0xac79f0`
+поля `this+0x80`, а slot `+0x60` — на lazy factory `0xac7a20`.
+Factory выделяет **8 bytes**, записывает owner в `adapter+4`, vtable
+`0x196d6b0` в первый word и сохраняет результат в `FrameWrapper+0x80`.
+Это наблюдение инструкций файла, не вызов factory или наблюдение live object.
+
+Human stop/reset proxy из предыдущего раздела читает owner из `this+8`.
+Чтение по этому смещению выходит за выделенные 8 bytes FrameWrapper adapter.
+Ни указатель FrameWrapper, ни его отдельный adapter нельзя передавать в эти
+Human entry points. Наличие factory не доказывает animation API: имена методов,
+полный vtable contract и ownership этого adapter пока не установлены.
+
+Также прочитаны отдельные методы таблицы: slot `+0x08` (`0x11920e0`) сохраняет
+аргумент в `+0x30` и вызывает manager; slot `+0x10` (`0x1197810`) обходит
+диапазон указателей `+0x6c..+0x70`, вызывает их virtual methods и меняет flags.
+По этим инструкциям нельзя объявлять их animation tick/start/stop. Slot `+0x54`
+(`0xac7a10`) передаёт аргумент в `0x119e050` и возвращает AL=0; slot `+0x58`
+(`0x11a8050`) передаёт аргумент и два нуля в `0x11a7900`. Прочитанные начала
+этих targets работают с контейнерами, но их полное назначение не доказано.
+
+Следующее направление — установить методы adapter vtable и связи с model
+controller по native callers/RTTI/script bindings, затем выбирать backend.
+Не подключать Human API лишь по похожему имени SDK. Четыре дополнительные
+fingerprints внесены в исходник audit helper; сам helper по-прежнему не запускался.

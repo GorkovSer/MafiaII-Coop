@@ -76,6 +76,10 @@ HumanScript/AI scheduler, а SDK stop/reset addresses — proxy-this entry,
 не HumanScript-this. См. [AVATAR_ANIMATION_AUDIT.md](AVATAR_ANIMATION_AUDIT.md).
 Полный EXE hash повторно прочитан, native ranges дизассемблированы; новый
 read-only audit script не запускался. Animation calls/backend не подключены.
+Дополнительно установлен отдельный FrameWrapper adapter: allocation8,
+owner+4, vtable0x196d6b0, field+0x80; Human proxy требует owner+8.
+Этот adapter тоже нельзя передавать в Human stop/reset. Его animation interface
+ещё не установлен; в audit helper добавлены четыре не запущенных fingerprints.
 
 После назначения соответствующей задачи:
 

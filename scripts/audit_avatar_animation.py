@@ -27,6 +27,10 @@ FINGERPRINTS = (
     ("reset_native_controller", 0x99d833, "8b0e83b9a800000000"),
     ("reset_controller_subobject", 0x99d84b, "8b88a800000083c144"),
     ("reset_tail_jump", 0x99d855, "e9e6faffff"),
+    ("framewrapper_vtable_install", 0xac7a00, "c701e0d69601"),
+    ("framewrapper_adapter_allocation", 0xac7a2c, "6a08e8fd9d93ff"),
+    ("framewrapper_adapter_owner", 0xac7a3a, "897004c700b0d69601"),
+    ("framewrapper_adapter_store", 0xac7a43, "898680000000"),
 )
 
 
@@ -59,6 +63,10 @@ def audit(path):
                  "native_target_candidate": "0x009947b0"},
         "reset": {"sdk_address": "0x00d6f380", "is_humanscript_entry": False,
                   "native_target_candidate": "0x0099d830"},
+        "framewrapper": {"vtable": "0x0196d6e0", "adapter_getter": "0x00ac7a20",
+                         "adapter_allocation_bytes": 8, "adapter_vtable": "0x0196d6b0",
+                         "adapter_owner_offset": 4, "adapter_field_offset": 128,
+                         "animation_interface_verified": False},
         "limitations": ["No animation-name catalogue", "No animation Sync lifetime acceptance",
                         "No AI arbitration/physical-stop proof", "No FrameWrapper animation API"],
     }
