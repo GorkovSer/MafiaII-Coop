@@ -4,7 +4,7 @@ import struct
 import sys
 import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from quest_audit import inspect_selected_quest, inspect_quest_tree, MAIN, MAIN_TABLE, SAVE_TABLE, OBJECT_TABLE
+from quest_audit import inspect_selected_quest, inspect_quest_tree, MAIN, MAIN_TABLE, SAVE_TABLE, OBJECT_TABLE, OBJECTIVE_TABLE
 
 
 def node(left, parent, right, key, value, nil=0):
@@ -41,6 +41,68 @@ class Memory:
 
 
 class QuestTests(unittest.TestCase):
+    def objective_memory(self):
+        memory = Memory()
+        memory.blocks[memory.obj+0x38] = struct.pack('<3I', 0x7000, 0x7004, 0x7004)
+        memory.blocks[0x7000] = struct.pack('<I', 0x8000)
+        memory.blocks[0x8000] = struct.pack('<8I', OBJECTIVE_TABLE, 0, memory.obj, 1, 9, 0, 0, 0)
+        return memory
+
+    def test_objective_enum_differs_from_quest_enum(self):
+        memory = self.objective_memory()
+        result = inspect_quest_tree(memory.read, True)
+        self.assertEqual(result['status'], 'observed_tree_candidates')
+        objective = result['objects'][0]['objective_candidates'][0]
+        self.assertEqual(objective['text_id_candidate'], 9)
+        self.assertEqual(objective['state_label_candidate'], 'FINISHED')
+        self.assertEqual(result['objects'][0]['state_label_candidate'], 'FINISHED')
+        memory.word(0x8000, 12, 2)
+        self.assertEqual(inspect_quest_tree(memory.read, True)['objects'][0]
+                         ['objective_candidates'][0]['state_label_candidate'], 'FAILED')
+
+    def test_objective_vector_and_parent_refuse_partial_output(self):
+        for mode, expected in (('order', 'invalid_objective_vector'),
+                               ('budget', 'objective_budget'), ('owner', 'unknown_objective'),
+                               ('duplicate', 'unknown_objective')):
+            memory = self.objective_memory()
+            if mode == 'order':
+                memory.word(memory.obj+0x38, 4, 0x6ffc)
+            elif mode == 'budget':
+                memory.word(memory.obj+0x38, 8, 0x7100)
+            elif mode == 'owner':
+                memory.word(0x8000, 8, 0)
+            else:
+                memory.blocks[memory.obj+0x38] = struct.pack('<3I', 0x7000, 0x7008, 0x7008)
+                memory.blocks[0x7000] = struct.pack('<2I', 0x8000, 0x8000)
+            result = inspect_quest_tree(memory.read, True)
+            self.assertEqual(result['status'], expected, mode)
+            self.assertEqual(result['objects'], [])
+
+    def test_objective_reread_rejects_changed_state(self):
+        memory = self.objective_memory()
+        objective_reads = 0
+        def read(at, size):
+            nonlocal objective_reads
+            if at == 0x8000:
+                objective_reads += 1
+                if objective_reads == 2:
+                    memory.word(0x8000, 12, 2)
+            return memory.read(at, size)
+        result = inspect_quest_tree(read, True)
+        self.assertEqual(result['status'], 'changed')
+        self.assertEqual(result['objects'], [])
+
+    def test_repeated_objective_text_id_is_not_a_unique_identity(self):
+        memory = self.objective_memory()
+        memory.blocks[memory.obj+0x38] = struct.pack('<3I', 0x7000, 0x7008, 0x7008)
+        memory.blocks[0x7000] = struct.pack('<2I', 0x8000, 0x9000)
+        memory.blocks[0x9000] = memory.blocks[0x8000]
+        result = inspect_quest_tree(memory.read, True)
+        self.assertEqual(result['status'], 'observed_tree_candidates')
+        objectives = result['objects'][0]['objective_candidates']
+        self.assertEqual([x['text_id_candidate'] for x in objectives], [9, 9])
+        self.assertEqual([x['slot_candidate'] for x in objectives], [0, 1])
+
     def test_full_tree_without_selected_object(self):
         memory = Memory()
         memory.word(MAIN, 32, 0)
@@ -84,6 +146,18 @@ class QuestTests(unittest.TestCase):
         self.assertEqual(result['selected_state_word_candidate'], 2)
         self.assertFalse(result['identity_verified'])
         self.assertFalse(result['checkpoint_mapping_verified'])
+
+    def test_state_labels_do_not_invent_unknown_meanings(self):
+        for state, label in enumerate(('IN_PROGRESS', 'TIMEOUT', 'FINISHED',
+                                       'UNCOMPLETED', 'FAILED', 'CANCELED')):
+            memory = Memory()
+            memory.word(memory.obj, 20, state)
+            self.assertEqual(memory.inspect()['selected_state_label_candidate'], label)
+        memory = Memory()
+        memory.word(memory.obj, 20, 0xffffffff)
+        self.assertIsNone(memory.inspect()['selected_state_label_candidate'])
+        result = inspect_quest_tree(memory.read)
+        self.assertIsNone(result['objects'][0]['state_label_candidate'])
 
     def test_manager_and_owner_are_verified_before_following(self):
         for offset in (0, 4, 12, 16):
