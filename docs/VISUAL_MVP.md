@@ -1,10 +1,13 @@
 # Visual-only MVP
 
-Current follow-up (native runtime compiled/linked; no test/game execution):
+Current follow-up (tests resumed by user, 2026-11-29):
 [avatar/adaptive consumer handoff](AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md).
 It separates model/stream lifetime, adds local adaptive opt-in and removes the
 network renderer's 50ms pose throttle. Fixed100 remains default; earlier game
-results below do not validate this new code. Tests are currently paused by user.
+results below do not validate this new code. Current timeline/adaptive/actor,
+loader/profile and visual loopback checks pass. One fixed-mode game displayed a
+synthetic peer; final exit/profile evidence is pending. Adaptive two-PC gameplay
+remains unverified. See the handoff for exact source, results and limitations.
 
 ## Local real-client checkpoint — 2026-11-27
 

@@ -1,12 +1,17 @@
 # Текущее состояние и передача работы
 
-Сверено 2026-11-29. Текущая задача: сетевые аватары и adaptive consumers,
-**пока без тестов** по прямому указанию пользователя. На checkpoint560dbab
-текущий runtime build/link через build-probe.ps1 завершён, provenance complete;
-дополнительные timeline/clock/adaptive EXE скомпилированы O0/O2. Ранее три
-production .c прошли отдельный x86/Werror compile. Собранные DLL/EXE и игра
-не запускались, тесты не выполнялись, ничего не установлено. Отчёты/хеши — в consumer
-handoff; прежние PASS не подтверждают новый runtime.
+Сверено 2026-11-29. Пользователь возобновил тесты: «Мы готовы делать тесты».
+Timeline17/17, clock и adaptive19 groups O0/O2, actor/foundation, test-probe
+и visual loopback прошли; первый loopback в песочнице не соединился,
+повтор вне ограничения прошёл. Все6 replay, rewind0; актуальные числа — в
+consumer handoff. Runtime560dbab выполнен в одной игре fixed100 с synthetic
+peer: модель видна, три model lifetimes; итог exit/profile пока отсутствует,
+пауза не проверена из-за потери фокуса. Adaptive/two-PC gameplay не приняты.
+Установленная игра/исходный профиль не изменялись, релиз не создавался.
+Static Analyzer Clang23.1.5 на7d0f9d4: три изменённых production units,
+default checkers, diagnostics0/exit0. Это не runtime/ABI/lifetime acceptance;
+отчёты и границы анализа описаны в consumer handoff. Animation audit50/50
+на pinned EXE прошёл только как чтение файла, не разрешение native animation.
 Это рабочая сводка, а не журнал разрешений. Текущая задача
 и границы файлов в чате имеют приоритет. Старые запреты/разрешения тестов
 не переносить из исторических отчётов.
@@ -22,11 +27,14 @@ handoff; прежние PASS не подтверждают новый runtime.
 | Чистка | codex/repository-cleanup-20261129, [PR25](https://github.com/GorkovSer/MafiaII-Coop/pull/25) → ветка PR24 | Draft; документы и временные файлы |
 | Avatar/adaptive consumers | codex/avatar-adaptive-consumers, [PR26](https://github.com/GorkovSer/MafiaII-Coop/pull/26) → ветка PR25 | Runtime build/link завершён; выполнение тестов/игры отсутствует |
 
-Основной разработчик владеет launcher/session/mission integration. Новое
+Этот Codex отвечает за подготовку интеграции как основной разработчик; чужие
+launcher/session/mission файлы сохраняют прежние границы владения. Новое
 поручение timeline-соавтору включает remote_actor и visual consumer; launcher,
 session/game_bridge, protocol, миссии и packaging не затрагиваются. Код PR22 и R1
 fixture уже есть в PR24: сверять дерево, переносить только недостающий follow-up,
-не объединять повторно по названию PR. Решение о merge остаётся за владельцем.
+не объединять повторно по названию PR. Порядок #23→#24→#25→#26→#27 и текущий
+конфликт #27 описаны в AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md. Самостоятельный
+merge запрещён пользователем; тесты разрешены, подготовка интеграции продолжается.
 
 ## Подтверждённые результаты
 

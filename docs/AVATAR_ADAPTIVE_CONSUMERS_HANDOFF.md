@@ -1,13 +1,66 @@
-# Аватары и adaptive consumers — build-only, 2026-11-29
+# Аватары и adaptive consumers — проверки возобновлены, 2026-11-29
 
 Ветка `codex/avatar-adaptive-consumers`, основа `f8d2021` из PR25 (чистка
 поверх PR24/23). Отдельный Draft PR в ветку PR25, без самостоятельного merge.
-Пользователь назначил сетевые аватары и adaptive interpolation, затем прямо
-указал **«ПОКА БЕЗ ТЕСТОВ»**. Три изменённых production units скомпилированы
-отдельно, затем текущий native runtime собран через build-probe.ps1.
-Fixtures скомпилированы, но **ни один не запускался**; replay/network/UI/game
-tests не выполнялись. Готовая установленная сборка и
-игра/профиль пользователя не изменялись.
+Пользователь снял тестовую паузу сообщением **«Мы готовы делать тесты»**.
+Ниже отдельно приведены новые результаты выполнения и исторические этапы
+build-only до этого разрешения. Установленная игра и исходный профиль
+не изменяются. Самостоятельный merge по-прежнему не разрешён.
+
+## Выполненные проверки после возобновления
+
+Production source остаётся `0710dc0`, HEAD `7d0f9d4`; незакоммиченные изменения
+затрагивают только документацию. Закреплённый Clang23.1.5, C11/Wall/Wextra/Werror.
+
+- `tests/run-adaptive-interpolation.ps1 -ReplayTraces`: exit0; timeline17/17,
+  clock regression и все19 adaptive groups PASS при O0 и O2. Проверены новые
+  короткие диапазоны delay, receive-clock floor, cadence1/2/3ms и equal-now.
+- `tests/test-remote-timeline.ps1`: exit0; timeline17/17 при O0/O2,
+  actor и replication foundation PASS. В том числе callback reentry,
+  partial move refusal, stop-before-removal и отложенный withdrawal.
+- `scripts/test-probe.ps1` на runtime `work/build-only-20261129-560dbab`:
+  exit0. Выполнены существующие module fixtures, реальная x86-загрузка DLL
+  в тестовый host, early export, отказ неизвестному image, изолированный
+  LocalAppData и same-account user-token launch. Это не игровые миссии.
+- `scripts/test-visual-network.ps1`: первый запуск в песочнице failed matching,
+  оба peer ready0/received0. Повтор вне сетевых ограничений: exit0, matching
+  ready1/seen1/withdrawn1, mismatching ready1/seen0 у обоих, physical refusal
+  и stopped-zero PASS. Причина первого отказа согласуется с ограничением
+  локальной сети; это не измерение Radmin и не доказательство исправления кода.
+- `scripts/audit_avatar_animation.py` на pinned Mafia EXE: exit0, все50
+  fingerprints совпали. Только чтение файла; runtime animation/AI/physics
+  contracts и физическая остановка этим не приняты.
+
+Локальные output directories: `work/validation-20261129-resumed/adaptive`,
+`actor`, `game-fixed`; loopback evidence в `work/visual-network-tests`.
+Generated binaries/CSV/private logs в Git не добавлять.
+
+Все6 replay traces завершились exit0, presentation rewinds=0 в fixed/adaptive.
+Holding во время доставки, milliseconds:
+
+| Сценарий | Fixed100 | Adaptive |
+| --- | ---: | ---: |
+| stable | 0 | 0 |
+| jitter | 2750 | 420 |
+| gap-burst | 3960 | 2650 |
+| recovery | 2200 | 420 |
+| stop-turn | 0 | 0 |
+| relocation | 0 | 0 |
+
+Это сравнение режимов на синтетической доставке, не before/after игрового FPS
+и не приёмка в двух ПК. Прежние PR22 adaptive значения400/2620/400 отличались;
+новые420/2650/420 записаны без подмены историческими метриками.
+
+Одна реальная игра, fixed100: session `20261129-210918-660`, изолированный
+bundled save, окно DISPLAY2 1280x720, audio watcher запущен до игры, scoped mute
+подтверждён. Enter13, loading7139ms, первый player sample8895ms; сцена с HUD
+подтверждена снимком. Синтетический peer60s сообщил connections2; модель видна,
+журнал фиксирует expiry/recovery/reconnect и три полных model lifetimes.
+Отправка Escape остановлена foreground guard без ввода; computer-use сообщил
+активность пользователя. Пауза и завершение не приняты. На момент записи
+launch_result отсутствует, итоговый lifetime balance=null: живую/незавершённую
+сессию не считать успешно закрытой. Adaptive в игре и два реальных ПК ещё
+не проверены на этой версии.
 
 ## Компиляция без выполнения, 2026-11-29
 
@@ -51,6 +104,24 @@ Runner с `& $exe` не запускался. Хеши fixture sources до/по
 локальные отчёты: build.log, build-provenance.json и build-only-summary.json
 в указанном ignored каталоге. Все runtime/gameplay/freshness/stop/плавность
 утверждения требуют отдельного выполнения после снятия тестового запрета.
+
+## Статический анализ без выполнения
+
+На checkpoint `7d0f9d44a18958021eaca11abb859d9085ea0c1c` production код
+не изменён относительно собранного560dbab. Clang23.1.5 Static Analyzer
+проверил remote_timeline.c, remote_actor.c и visual_test.c отдельно с default
+checkers, `--analyze -std=c11 -DCOOP_OBSERVER -Wall -Wextra -Werror`,
+plist output. Все три analysis invocation завершились exit0, diagnostics0
+в каждом отчёте. Локальный каталог `work/static-analysis-7d0f9d4` содержит
+три plist и summary.json с source/report SHA256 и полными flags.
+
+Это ограниченный анализ отдельных translation units: native callbacks,
+полный межмодульный call graph, lifetime чужих движковых объектов, потоки,
+пакетные последовательности и физическая остановка им не доказаны.
+Default checker diagnostics0 не заменяет source fixtures, replay или две
+реальные игры. Исполняемые файлы тестов/мода и игра не запускались;
+animation audit helper по-прежнему не выполнялся. Изменений production кода
+по результатам этого анализа не потребовалось.
 
 ## Выявленные причины по исходникам
 
@@ -304,3 +375,42 @@ coop-anything coop-reverse-engineer. SDK stop/reset wrappers использую�
 this layout; их нельзя перенести на HumanScript/FrameWrapper. Новый
 scripts/audit_avatar_animation.py не запускался, runtime код анимации не добавлен.
 Этот этап уточняет путь к анимированному аватару, не повышает игровую приёмку.
+
+## Подготовка интеграции в development
+
+Сверено с GitHub и origin 2026-11-29. Этот Codex отвечает за подготовку
+интеграции как основной разработчик; границы чужих файлов сохраняются.
+Тесты разрешены новым сообщением пользователя. Самостоятельный merge запрещён.
+
+| Порядок | PR | Текущая база | Head при сверке |
+| --- | --- | --- | --- |
+| 1 | #23 | development | 85bd559 |
+| 2 | #24 | codex/launcher-safety-20261129 | 32e9d54 |
+| 3 | #25 | codex/mission-core-20261129 | f8d2021 |
+| 4 | #26 | codex/repository-cleanup-20261129 | 7d0f9d4 (до этой документации) |
+| 5 | #27 | codex/avatar-adaptive-consumers | 6a4f316 |
+
+Все PR открыты и Draft. GitHub сообщает mergeable=false для #27 после
+обновления родительской ветки; остальные mergeable=true. Это состояние
+слияния Git, а не результат проверки поведения. Перед интеграцией #27
+потребуется согласовать пересечения документов с текущим #26 без потери
+новых результатов и полного требования сюжетной кампании. Историю не переписывать.
+
+PR #22 не переносить повторно вслепую: его production timeline и исправленная
+clock fixture уже включены в #24. При интеграции сверить содержимое и сохранить
+последующие изменения #26; старые описания #23/#24 о первоначальном R1 mismatch
+не отражают исправленный head #22.
+
+Для завершения проверки: выполнить оставшиеся перечисленные выше
+существующие проверки на согласованном кандидате, затем сравнить fixed/adaptive
+в двух клиентах через Radmin. Отдельно проверить optional coop-anything adapter
+из #27: он пока ни разу не выполнялся. Синтетический результат не считать
+приёмкой кампании. Перед каждым объединением сверить актуальные heads, diff,
+результаты и ограничения; после включения родителя проверить базу следующего PR,
+при необходимости перенаправить её на development и повторно оценить остаточный
+incremental diff. Не сливать всю цепочку только по признаку mergeable.
+
+До разрешения merge изменений в development не производится. Срок приёмки
+не установлен: синтетические PASS не заменяют ещё отсутствующие игровые
+проверки adaptive consumers на двух ПК. Счётчик Contributors не является критерием публикации;
+её подтверждают remote head и конкретные commits открытого PR.
