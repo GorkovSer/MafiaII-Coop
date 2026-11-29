@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "repository": "https://github.com/cranebeaker/coop-anything.git",
+  "commit": "836ec31f0926ee64f52b4699ae7aa5c613d1a1f7",
+  "reviewed_date": "2026-11-29",
+  "purpose": "Optional diagnostic UDP impairment relay; not a game/runtime dependency",
+  "license": "MIT",
+  "files": {
+    "LICENSE": "62567d1cba1c47b7ce9455dbe028342b15a363f21482658b76744fed49968381",
+    "tools/chaos/chaos.py": "5caadb634cb06678bcfec32de285497dc384225756378ca07814b1c49ab53db9",
+    "tools/chaos/relay.py": "1be86b1a51fc1aff526003dd982d2838493f8c8bc725de8b4ddcb82a8e9cadc7",
+    "tools/chaos/impair.py": "eb3f48d8cda353a9e70ff1440fee70056d3780a27264a9ad1d61b4b97564ee8e",
+    "tools/chaos/profiles.json": "08a0a1ae8e67598f8186bea348c927f038a3bb8393430af30620aae960ef7a0f"
+  }
+}

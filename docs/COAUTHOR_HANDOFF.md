@@ -1,6 +1,7 @@
 # Текущее состояние и передача работы
 
-Сверено 2026-11-29. Текущая задача: сетевые аватары и adaptive consumers,
+Сверено 2026-11-29. Текущая задача: сетевые аватары/adaptive и применение
+coop-anything по обновлённой цели пользователя,
 **пока без тестов** по прямому указанию пользователя. Новый follow-up не собран
 и не запущен; прежние PASS не распространяются на него.
 Это рабочая сводка, а не журнал разрешений. Текущая задача
@@ -17,6 +18,7 @@
 | Adaptive timeline | codex/adaptive-interpolation, [PR22](https://github.com/GorkovSer/MafiaII-Coop/pull/22) → development | Draft, head `5c8e85c`, R1 исправлен |
 | Чистка | codex/repository-cleanup-20261129, [PR25](https://github.com/GorkovSer/MafiaII-Coop/pull/25) → ветка PR24 | Draft; документы и временные файлы |
 | Avatar/adaptive consumers | codex/avatar-adaptive-consumers, [PR26](https://github.com/GorkovSer/MafiaII-Coop/pull/26) → ветка PR25 | Code-only; lifecycle/cadence/config, сохранение clock floor и bounded growth |
+| coop-anything adapter | codex/coop-anything-adapters → ветка PR26 | Pin836ec31f, source-only chaos wrapper/runbook; не запускались |
 
 Основной разработчик владеет launcher/session/mission integration. Новое
 поручение timeline-соавтору включает remote_actor и visual consumer; launcher,
@@ -93,6 +95,7 @@ Physical-stop/AI arbitration остаются отдельной незавер�
 | Сборка / Git | [BUILD_PACKAGING.md](BUILD_PACKAGING.md), [GITHUB.md](GITHUB.md) |
 | Timeline | [ADAPTIVE_INTERPOLATION_HANDOFF.md](ADAPTIVE_INTERPOLATION_HANDOFF.md), [PR22_REVIEW.md](PR22_REVIEW.md) |
 | Avatar/adaptive consumers | [AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md](AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md) — новый код, не собран/не тестирован |
+| coop-anything | [COOP_ANYTHING_INTEGRATION.md](COOP_ANYTHING_INTEGRATION.md) — pinned chaos adapter, будущий Radmin маршрут и story-effect constraints |
 | Mission foundation | [MISSION_STATE_HANDOFF.md](MISSION_STATE_HANDOFF.md) |
 | Quest / restore / identity | [STORY_IDENTITY.md](STORY_IDENTITY.md), [SAVE_RESTORE.md](SAVE_RESTORE.md), [SCRIPT_CHECKPOINTS.md](SCRIPT_CHECKPOINTS.md) |
 | Human / ownership | [HUMAN_CONTROL.md](HUMAN_CONTROL.md), [SCRIPT_MOVE.md](SCRIPT_MOVE.md) |

@@ -5,6 +5,11 @@
 [COAUTHOR_HANDOFF.md](COAUTHOR_HANDOFF.md), этапы — в [ROADMAP.md](../ROADMAP.md).
 Сжатие исходного задания не сокращает объём основной кампании.
 
+По обновлённой цели использовать [coop-anything](https://github.com/cranebeaker/coop-anything)
+как playbook и источник совместимых инструментов. Pinned adapter и ограничения:
+[COOP_ANYTHING_INTEGRATION.md](COOP_ANYTHING_INTEGRATION.md). Это не меняет
+Radmin/Classic target и не отменяет текущий запрет тестов.
+
 ## Результат и совместимость
 
 Два игрока на разных ПК через Radmin VPN совместно проходят основную кампанию:

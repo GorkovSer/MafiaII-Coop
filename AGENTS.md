@@ -15,6 +15,9 @@
 - Goal: two-player MAIN STORY co-op in Mafia II Classic through Radmin VPN,
   with host progression, combat, vehicles, transitions and saves. Requirements:
   `docs/REQUIREMENTS.md`; stage criteria: `ROADMAP.md`.
+- User requires coop-anything: use the pinned tools/playbook described in
+  `docs/COOP_ANYTHING_INTEGRATION.md`. Its default QA/Steam/public-contribution
+  workflow does not override the current task, test hold or Radmin target.
 - Distinguish source inspection, compilation, synthetic/loopback tests, one game,
   two real clients and two-PC Radmin gameplay. A visual avatar is not campaign
   support. Record failures and unverified behavior as well as passes.
