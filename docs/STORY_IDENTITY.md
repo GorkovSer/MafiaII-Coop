@@ -157,6 +157,29 @@ identity_verified. В консоль выводятся только флаги 
 Тест story_audit использует искусственную память только для
 проверки границ чтения; он не является вторым клиентом или приёмкой миссии.
 
+## 2026-11-29 — состояния и вложенные цели
+
+Более поздний pinned native audit установил различие двух enum. Quest state
+`0..5` означает IN_PROGRESS, TIMEOUT, FINISHED, UNCOMPLETED, FAILED, CANCELED.
+Objective state `0..2` означает IN_PROGRESS, FINISHED, FAILED. Неизвестные
+значения остаются без label. Это семантика полей, не checkpoint identity.
+
+`--story-objectives` подразумевает `--story-quest` и включает private nested
+vector snapshot. Проверяются begin/end/capacity/alignment, бюджеты32 per parent
+и128 children total, table/parent и повтор pointer. Затем повторяются child,
+array, vector, tree и manager bytes. Видимый conflict возвращает пустые objects.
+Это не atomic snapshot/ABA protection. Public stdout не содержит nested IDs.
+
+В session20261129-093744-547 наблюдались 3 quests/14 children; у quest2 были
+две разные child instances с одинаковым text ID251010003, одна FINISHED,
+другая IN_PROGRESS. Native/script evidence — SCRIPT_CHECKPOINTS.md.
+Text ID не уникален; slot не является стабильной identity между snapshots.
+18 synthetic groups PASS, включая duplicate text с разными pointers,
+duplicate pointer refusal, owner/vector bounds и child reread mutation.
+Реальная trace60s/100ms:595 observations/2 retained, завершение цели не
+наблюдалось. Normal exit0/profile changes0/audio errors0, без peer/avatar.
+Game writes/calls0; authority flags остаются false.
+
 ## 2026-11-29 — ограниченная история кандидатов
 
 Опция `--story-quest` добавляет два независимых private наблюдения: выбранный

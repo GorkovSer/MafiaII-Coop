@@ -47,6 +47,39 @@ external code could change the pair before these calls, and reachability has
 not been established. Uniqueness of the pair remains unproven. Do not authorize
 remote actors or checkpoint restoration from that pair alone.
 
+## M02 quest objectives: text identity repeats (2026-11-29)
+
+Local Russian override `pc/sds_ru/missionscript/m02_main.sds`, SHA256
+`cb96b1821c1c4a6daa7a96e53d0844f18c6024c80f2b5b0693b0b8bb26308ade`.
+Third decoded Lua header in the inspected payload (not a claimed SDS resource
+index), raw chunk SHA256
+`51b79c932fdfcf690021ef0c68b28657b6ea185f8f119a5a5c886ffa957fefb5`:
+
+- Prototype `0/0`, offset5244, debug lines300–310, PCs6–14 constructs
+  NewQuest with key2/kind12; PCs16–19 sets name QUEST_MAIN_02 and PCs20–24
+  adds it to the quest manager.
+- `0/1`, offset5676, lines312–322, PCs3–7 calls AddObjective with nameText;
+  PCs8–11 sets its name. A later instance can reuse the same text.
+- `0/3`, offset6219, lines333–344, PCs3–8 sets the child to the objective
+  FINISHED enum, then handles optional next-objective/removal work.
+- `0/21`, offset14424, lines712–714 sets the parent quest FAILED enum.
+- Root PC70 assigns nameText0251010003; PC91 stores the table under goToJoe.
+  It contains map target82.3615/888.55/-13.3226 and GPS target123.118/884.786.
+
+This is static reference evidence, not control-flow/reachability proof. Local
+asset bytes/full disassembly remain private; no extractor or asset is shipped.
+The real loaded tree in session20261129-093744-547 had quest2/kind12 and two
+different children with numeric text251010003: one FINISHED, one IN_PROGRESS.
+The goToJoe completion transition was not reached during this acceptance.
+
+Pinned EXE AddObjective binding0xaa07c0 reaches0xa99660, which calls0xe754c2
+with text/base10/null secondary argument, then0xa995c0 with its result and
+original string. The latter allocates a fresh32-byte child via0xa22840 and
+appends its pointer to parent vector begin/end/capacity+0x38/0x3c/0x40.
+There is no text uniqueness lookup before that allocation. Child+8 is parent,
++0xc state, +0x10 text-derived value. Exact-byte audit covers these spans.
+Do not promote text, slot or a process pointer to a cross-client objective ID.
+
 ## Static reader
 
 `scripts/read_lua51.py` accepts an already extracted raw chunk. For example:

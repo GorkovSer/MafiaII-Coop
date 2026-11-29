@@ -331,3 +331,20 @@ The static audit matched after correcting one evidence span's start to an
 instruction boundary; no production behavior changed. No test suite or game
 was run. Next static work: concrete filesystem implementation behind 0x695b70,
 stream/close slot+0xb4, fallback error operation and final listener result.
+
+## Quest and objective state are separate (2026-11-29)
+
+Pinned Lua binding tables0x1aa9658 and0x1aa9620 expose different enums:
+Quest0..5 = IN_PROGRESS/TIMEOUT/FINISHED/UNCOMPLETED/FAILED/CANCELED;
+Objective0..2 = IN_PROGRESS/FINISHED/FAILED. Quest getter0xa46f10 reads+0x14,
+setter0xa46f40 reaches0xa3dfa0, which also invokes manager paths for states4/2.
+Objective getter0xa46eb0 reads+0xc; setter0xa46ee0 stores that child field.
+Directly writing the parent field would skip manager behavior.
+
+Child ctor0xa22840 installs table0x196aed8, parent+8, state+0xc and text-derived
+word+0x10. Parent vector has begin/end/capacity+0x38/+0x3c/+0x40. AddObjective
+allocates another child even when the text repeats. A loaded snapshot confirmed
+two instances with the same text and different states. See SCRIPT_CHECKPOINTS.md
+for static M02 coordinates. These fields do not establish lifecycle ownership,
+network identity, restore completion or a safe apply API. Passive diagnostics
+only; production mission transport remains disconnected from game state.

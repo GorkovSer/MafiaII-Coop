@@ -1,5 +1,31 @@
 # Следующие действия для Codex — 2026-11-28
 
+## 2026-11-29: вложенные цели и разные enum проверены
+
+Новый opt-in `inspect_runtime.py --story-objectives` включает private quest tree
+и ограниченные child vectors: 32 capacity на parent/128 children всего,
+table/parent/duplicate-pointer checks, byte rereads, затем owner metadata.
+Это диагностические бюджеты, не capacity движка. 18 synthetic groups PASS.
+Pinned native audit PASS: QuestStates 0 IN_PROGRESS/1 TIMEOUT/2 FINISHED/
+3 UNCOMPLETED/4 FAILED/5 CANCELED; ObjectiveStates 0 IN_PROGRESS/1 FINISHED/
+2 FAILED. Не смешивать enum. Quest setter имеет manager callbacks.
+
+Реальный session20261129-093744-547 прочитал 3 quests и 14 children. У quest2
+одновременно две разные child instances с text ID251010003: старая FINISHED,
+текущая IN_PROGRESS. Это НЕ уникальный objective ID. Native AddObjective
+создаёт новый child и добавляет pointer, а не ищет по тексту. Slot только
+координата snapshot, после remove/reload не постоянная identity.
+Статический M02 chunk связывает этот текст с goToJoe; подробные hashes/PCs
+в SCRIPT_CHECKPOINTS.md. Достижение Joe и смена цели НЕ подтверждены:
+60s/100ms trace595 observations/2 retained без изменения quest state.
+Штатный exit1578ms; child/launcher0, profile changes0, audio errors0,
+DISPLAY2/windowed/muted; без peer/avatar. Runtime DLL прежний d6631a9.
+
+Дальше: проследить child serialization/removal/recreation и естественный
+переход одной цели, определить host-issued instance identity/lifecycle.
+Не подавать text ID/slot/quest key в mission journal или physical world gate.
+Чтения неатомарны, ABA не исключён. Game API calls/writes0.
+
 ## 2026-11-29: passive quest tree проверен, семантика ещё не разрешена
 
 quest_audit.py + optional --story-quest: selected membership и полное bounded
