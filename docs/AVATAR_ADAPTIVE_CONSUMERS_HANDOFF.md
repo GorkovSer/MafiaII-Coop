@@ -201,3 +201,12 @@ lock; простой loopback PASS не доказывает отсутстви�
 Mafia до старта, отдельный профиль, не закрывать пользовательскую игру;
 после штатного выхода child/launcher exits, original profile diff и lifetime
 balance. Пока остаётся Draft/source-only, без merge, release и установки.
+
+## Следующий функциональный пробел — анимация
+
+Статические findings и новые fingerprints сохранены в
+[AVATAR_ANIMATION_AUDIT.md](AVATAR_ANIMATION_AUDIT.md). Применена методика
+coop-anything coop-reverse-engineer. SDK stop/reset wrappers используют другой
+this layout; их нельзя перенести на HumanScript/FrameWrapper. Новый
+scripts/audit_avatar_animation.py не запускался, runtime код анимации не добавлен.
+Этот этап уточняет путь к анимированному аватару, не повышает игровую приёмку.

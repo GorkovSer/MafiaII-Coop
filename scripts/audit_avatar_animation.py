@@ -1,0 +1,75 @@
+"""Read-only animation ABI evidence; never loads/calls the target EXE.
+
+New, unexecuted source during the user's test hold. Static matches cannot
+authorize an animation backend or establish game-thread/lifetime safety.
+"""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+
+from audit_game import PE, PEError
+
+EXPECTED = "16c79a3be483e582719e43d7b451e887e89414be81ca7ecfc0536dd8185e6c2f"
+FINGERPRINTS = (
+    ("play_owner_dispatch", 0x994647, "8b0e8b118b4220ffd0"),
+    ("play_controller_guard", 0x99468e, "8b0e83b9a800000000"),
+    ("play_allocation_c8", 0x9946f9, "68c8000000e8fdbba7ff"),
+    ("play_ctor_call", 0x994734, "e857c0fbff"),
+    ("play_command_vtable", 0x95079e, "c70604609601"),
+    ("play_return_8_words", 0x9947a7, "c22000"),
+    ("stop_proxy_owner_script", 0xd6d04e, "8b46088b88a4000000"),
+    ("stop_proxy_jump", 0xd6d058, "e95377c2ff"),
+    ("stop_allocation_18", 0x9947c3, "6a18e836bba7ff"),
+    ("stop_command_vtable", 0x9947db, "c70688118f01"),
+    ("reset_proxy_owner_script", 0xd6f38e, "8b46088b88a4000000"),
+    ("reset_proxy_jump", 0xd6f398, "e993e4c2ff"),
+    ("reset_native_controller", 0x99d833, "8b0e83b9a800000000"),
+    ("reset_controller_subobject", 0x99d84b, "8b88a800000083c144"),
+    ("reset_tail_jump", 0x99d855, "e9e6faffff"),
+)
+
+
+def audit(path):
+    data = path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != EXPECTED:
+        raise ValueError("Unknown EXE; no animation interpretation permitted")
+    pe = PE(data)
+    if pe.machine != 0x14c or pe.base != 0x400000:
+        raise PEError("Unexpected animation image layout")
+    matched = []
+    for label, address, signature in FINGERPRINTS:
+        expected = bytes.fromhex(signature)
+        section = pe.section_at_va(address)
+        if not section or not section["executable"]:
+            raise PEError("Animation evidence is not in executable file data")
+        offset = address - pe.base - section["rva"]
+        if offset < 0 or len(expected) > section["raw_size"] - offset:
+            raise PEError("Animation evidence exceeds section raw data")
+        if pe.take(section["raw_offset"] + offset, len(expected)) != expected:
+            raise ValueError(f"Animation evidence mismatch: {label}")
+        matched.append({"label": label, "va": f"0x{address:08x}", "bytes": signature})
+    return {
+        "schema": 1, "exe_sha256": EXPECTED, "evidence": "static_file_only",
+        "fingerprints": matched, "runtime_calls_allowed": False, "game_verified": False,
+        "play": {"entry": "0x00994630", "this": "HumanScript; first word Human",
+                 "stack_bytes": 32, "command_allocation_bytes": 200},
+        "stop": {"sdk_address": "0x00d6d040", "is_humanscript_entry": False,
+                 "proxy_human_offset": 8, "human_script_pointer_offset": 164,
+                 "native_target_candidate": "0x009947b0"},
+        "reset": {"sdk_address": "0x00d6f380", "is_humanscript_entry": False,
+                  "native_target_candidate": "0x0099d830"},
+        "limitations": ["No animation-name catalogue", "No animation Sync lifetime acceptance",
+                        "No AI arbitration/physical-stop proof", "No FrameWrapper animation API"],
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("exe", type=Path)
+    args = parser.parse_args()
+    print(json.dumps(audit(args.exe), indent=2))
+
+
+if __name__ == "__main__":
+    main()

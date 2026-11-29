@@ -71,6 +71,12 @@ handoff описана ещё одна clock-before-lock гонка в read_agre
 менялся. Новые invalid/expiry ожидания в исходниках сценариев не запускались.
 Physical-stop/AI arbitration остаются отдельной незавершённой задачей.
 
+Статический animation audit: в pinned EXE ScriptAnimPlay работает через
+HumanScript/AI scheduler, а SDK stop/reset addresses — proxy-this entry,
+не HumanScript-this. См. [AVATAR_ANIMATION_AUDIT.md](AVATAR_ANIMATION_AUDIT.md).
+Полный EXE hash повторно прочитан, native ranges дизассемблированы; новый
+read-only audit script не запускался. Animation calls/backend не подключены.
+
 После назначения соответствующей задачи:
 
 1. Сначала review нового [consumer handoff](AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md).
