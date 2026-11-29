@@ -23,6 +23,7 @@
 | Invalid/expired candidate | Отказ стирает newest и last_now; старый sequence может заново заполнить пустую историю | Presentation очищается, accepted watermark и clock floor сохраняются до реального withdrawal/нового valid scope |
 | Withdrawal при clock rollback | Clock guard срабатывает раньше явного NULL/inactive/unagreed, оставляя identity и прежний clock floor | Явный отзыв потока обрабатывается первым, сбрасывает identity/floor без позы; malformed/expired сохраняют защиту |
 | Standing→move refusal | При move=false старый stopped=1 позволял retire сразу вызвать begin_remove, хотя частичная отправка могла запустить движение | Подтверждение остановки снимается до move; отказ требует нового успешного stop, иначе handle остаётся retiring без удаления |
+| Backend callback reentry | Recursive Tick мог принять withdrawal до записи handle, но внешний create всё равно привязывал новый handle; Configure также видел handle0 | Same-thread busy barrier запрещает recursive dispatch/config, внешний tick прекращает application и сохраняет handle до stop/removal; явный отзыв применяется после callback |
 
 Это причинные связи, видимые чтением кода, не измеренные рывки/FPS или
 результаты игровых проверок. Увеличение частоты game calls может повлиять на
@@ -227,6 +228,26 @@ age-clamp jumps из этого условия, и нулевого продви
 Статическая ревизия overflow не выявила причины менять сохранение двух концов
 текущего участка. Это не подтверждает его игровую плавность или корректность
 во всех случаях доставки; прежняя отдельная overflow проверка остаётся.
+
+## Вложенный backend callback
+
+Tick теперь держит busy barrier вокруг всех backend операций. Recursive Tick
+не вызывает backend и возвращает BACKEND_REFUSED, не заменяя внешний status
+или handle. Он помечает текущий application как invalidated; после position/
+face дальнейшая команда не отправляется, а после create/move внешний вызов
+получает результат native operation и переводит owned handle в retirement.
+Отзыв NULL/not-ready/inactive/unagreed/visual-only откладывает true withdrawal
+до выхода из backend callback; иной recursive кандидат вызывает локальный
+playback reset с сохранением watermark/floor. Retirement не запускается второй
+раз, если внутренний путь уже начал stop/removal. Configure/Enable во время
+callback отказывают даже до присвоения handle. Это не cross-thread lock и не
+защита от внешнего Init/reset живого actor, exceptions или longjmp.
+
+В source actor fixture добавлены reentry из create и после move submission:
+попытка Configure/Enable, nested NULL Tick, ровно одно создание/удаление,
+stop перед removal, отложенный withdrawal и снятие barrier после выхода.
+Сценарии не запускались; callback reentry в конкретном native backend этим
+не воспроизведён. Human backend остаётся выключенным.
 
 ## Следующий функциональный пробел — анимация
 

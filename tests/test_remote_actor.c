@@ -11,10 +11,25 @@ typedef struct {
     unsigned int faced;
     int refuse_face;
     float heading;
+    CoopRemoteActor *reenter_actor;
+    unsigned int reenter_stage, reentries;
 } Backend;
+static void reenter(Backend *b, unsigned int stage) {
+    if (b->reenter_stage!=stage) return;
+    b->reenter_stage=0; ++b->reentries;
+    CoopRemoteActor *a=b->reenter_actor;
+    uint32_t handle=a->handle; CoopRemoteActorStatus status=a->status;
+    CoopTimelineConfig config; CoopRemoteTimelineDefaultConfig(&config);
+    config.mode=COOP_INTERPOLATION_ADAPTIVE;
+    assert(!CoopRemoteActorConfigureSmoothing(a,&config));
+    assert(!CoopRemoteActorEnableSmoothing(a,0));
+    assert(CoopRemoteActorTick(a,NULL,1001)==COOP_ACTOR_BACKEND_REFUSED);
+    assert(a->handle==handle && a->status==status);
+}
 static uint32_t create(void *context, const float p[3]) {
     Backend *b = context; ++b->created;
     if (b->fail_create) return 0;
+    reenter(b,1);
     memcpy(b->position, p, sizeof(b->position)); return 123;
 }
 static int position(void *context, uint32_t handle, float p[3]) {
@@ -25,6 +40,7 @@ static int move(void *context, uint32_t handle, const float v[2]) {
     Backend *b = context; assert(handle == 123); ++b->moved;
     memcpy(b->velocity, v, sizeof(b->velocity));
     b->motion_active=1; /* Submission may take effect before an error is reported. */
+    reenter(b,2);
     return !b->refuse_move;
 }
 static int stop(void *context, uint32_t handle) {
@@ -187,6 +203,34 @@ int main(void) {
         assert(CoopRemoteActorTick(&actor,NULL,1006)==COOP_ACTOR_WAIT_WORLD);
         assert(!actor.handle && !actor.retiring);
     }
-    puts("PASS actor retirement, partial move refusal, raw authority guards, delayed heading, unknown pose and rejected mailbox replay");
+    for (unsigned int stage=1;stage<=2;++stage) {
+        Backend recursive={0}; CoopRemoteActor actor;
+        CoopRemoteActorInit(&actor,&ops,&recursive);
+        assert(CoopRemoteActorEnableSmoothing(&actor,1));
+        recursive.reenter_actor=&actor;
+        recursive.reenter_stage=stage;
+        s=snapshot(); s.received_sequence=1;
+        CoopRemoteActorStatus status=CoopRemoteActorTick(&actor,&s,1000);
+        if (stage==2) {
+            assert(status==COOP_ACTOR_CREATING);
+            s.position[0]=1; s.received_sequence=2;
+            s.state_received_ms=s.mailbox_published_ms=s.world_observed_ms=1050;
+            /* Allow the delayed pose to reach the new moving endpoint. */
+            status=CoopRemoteActorTick(&actor,&s,1150);
+        }
+        assert(status==COOP_ACTOR_REMOVING && actor.retiring && actor.handle);
+        assert(recursive.created==1 && recursive.reentries==1);
+        assert(recursive.moved==(stage==2) && recursive.stopped==1 && recursive.removed==1);
+        assert(!recursive.motion_active && !actor.busy && !actor.invalidated);
+        assert(!actor.timeline.have_newest && !actor.timeline.count && !actor.timeline.last_now);
+        assert(!CoopRemoteActorConfigureSmoothing(&actor,&actor.timeline.config));
+        assert(CoopRemoteActorTick(&actor,NULL,1151)==COOP_ACTOR_REMOVING);
+        assert(recursive.created==1 && recursive.removed==1 && recursive.stopped==1);
+        recursive.gone=1;
+        assert(CoopRemoteActorTick(&actor,NULL,1152)==COOP_ACTOR_WAIT_WORLD);
+        assert(!actor.handle && !actor.retiring && !actor.busy);
+        assert(CoopRemoteActorConfigureSmoothing(&actor,&actor.timeline.config));
+    }
+    puts("PASS actor retirement, callback reentry, partial move refusal, raw authority guards, delayed heading, unknown pose and rejected mailbox replay");
     return 0;
 }

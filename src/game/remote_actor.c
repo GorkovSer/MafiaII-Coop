@@ -31,19 +31,19 @@ static CoopRemoteActorStatus retire(CoopRemoteActor *a) {
     return a->status = COOP_ACTOR_WAIT_WORLD;
 }
 int CoopRemoteActorEnableSmoothing(CoopRemoteActor *a, int enable) {
-    if (!a || a->handle || a->retiring) return 0;
+    if (!a || a->busy || a->handle || a->retiring) return 0;
     if (a->smoothing_enabled == (unsigned int)(enable != 0)) return 1;
     CoopRemoteTimelineReset(&a->timeline);
     a->smoothing_enabled = enable != 0;
     return 1;
 }
 int CoopRemoteActorConfigureSmoothing(CoopRemoteActor *a, const CoopTimelineConfig *config) {
-    if (!a || a->handle || a->retiring) return 0;
+    if (!a || a->busy || a->handle || a->retiring) return 0;
     if (!CoopRemoteTimelineConfigure(&a->timeline,config)) return 0;
     a->smoothing_enabled=1;
     return 1;
 }
-CoopRemoteActorStatus CoopRemoteActorTick(CoopRemoteActor *a, const CoopRemoteSnapshot *remote, uint64_t now) {
+static CoopRemoteActorStatus tick(CoopRemoteActor *a, const CoopRemoteSnapshot *remote, uint64_t now) {
     if (!enabled(a)) return a->status = COOP_ACTOR_DISABLED;
     CoopRemoteSnapshot s;
     int authorized = CoopRemoteSnapshotAt(remote, now, &s) && s.active && s.world_authorized && !s.visual_only;
@@ -90,6 +90,7 @@ CoopRemoteActorStatus CoopRemoteActorTick(CoopRemoteActor *a, const CoopRemoteSn
     }
     float p[3];
     if (!a->ops.position(a->context, a->handle, p) || !position_valid(p)) return retire(a);
+    if (a->invalidated) return retire(a);
     float dx = target[0] - p[0], dy = target[1] - p[1];
     float distance = sqrtf(dx*dx + dy*dy);
     float raw_dx=s.position[0]-p[0], raw_dy=s.position[1]-p[1];
@@ -110,6 +111,7 @@ CoopRemoteActorStatus CoopRemoteActorTick(CoopRemoteActor *a, const CoopRemoteSn
        continue to use s, including the checks immediately above. */
     if (heading_valid && (!a->ops.face || !a->ops.face(a->context, a->handle, heading)))
         return retire(a);
+    if (a->invalidated) return retire(a);
     if (distance <= (a->stopped ? 0.20f : 0.10f)) {
         if (!a->stopped && !a->ops.stop(a->context, a->handle)) {
             a->retiring = 1; return a->status = COOP_ACTOR_BACKEND_REFUSED;
@@ -124,4 +126,26 @@ CoopRemoteActorStatus CoopRemoteActorTick(CoopRemoteActor *a, const CoopRemoteSn
     a->stopped = 0;
     if (!a->ops.move(a->context, a->handle, velocity)) return retire(a);
     return a->status = COOP_ACTOR_MOVING;
+}
+CoopRemoteActorStatus CoopRemoteActorTick(CoopRemoteActor *a, const CoopRemoteSnapshot *remote, uint64_t now) {
+    if (!a) return COOP_ACTOR_DISABLED;
+    if (a->busy) {
+        a->invalidated=1;
+        if (!remote || !remote->ready || !remote->active ||
+            !remote->world_authorized || remote->visual_only) a->withdrawal_pending=1;
+        return COOP_ACTOR_BACKEND_REFUSED;
+    }
+    a->busy=1; a->invalidated=a->withdrawal_pending=0;
+    CoopRemoteActorStatus result=tick(a,remote,now);
+    if (a->invalidated) {
+        /* create()/move() can reenter before returning their acquired handle
+           or reporting a submission. Keep ownership and close it once instead
+           of accepting the outer snapshot after nested withdrawal/invalidation. */
+        if (a->handle && !a->retiring) result=retire(a);
+        if (a->withdrawal_pending) CoopRemoteTimelineWithdraw(&a->timeline);
+        else CoopRemoteTimelineReset(&a->timeline);
+        if (!a->handle) result=a->status=COOP_ACTOR_WAIT_WORLD;
+    }
+    a->invalidated=a->withdrawal_pending=0; a->busy=0;
+    return result;
 }

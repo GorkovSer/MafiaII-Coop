@@ -78,6 +78,10 @@ Actor: stopped acknowledgement теперь снимается перед move. 
 отправленной команде с отказом retire требует новый успешный stop до удаления;
 при stop refusal владение сохраняется. Partial-failure actor fixture дополнен
 в исходнике, не запускался. Физический backend по-прежнему не подключён.
+Actor получил same-thread reentry barrier: recursive Tick не вызывает backend,
+Configure/Enable запрещены в callback, внешний application отменяется, handle
+проходит stop/removal, явный withdrawal применяется после callback. Источники
+reentry-сценариев create/move подготовлены без запуска; это не thread safety.
 Adaptive fixture расширен с16 до19 исходных групп: clock floor после policy
 reset, короткие custom ranges с recovery и render cadence1/2/3ms без catch-up
 за счёт age-clamp. Ни эти группы, ни прежние проверки сейчас не запускались.
