@@ -51,6 +51,81 @@ static int configuration(void) {
     CHECK(!CoopRemoteTimelineAt(&t,&old,1003,&f));
     return 1;
 }
+static int policy_reset_retains_clock_floor(void) {
+    for (unsigned int change=0;change<2;++change) {
+        CoopRemoteTimeline t={0}; CoopRemoteFrame f; CHECK(adaptive(&t));
+        CoopRemoteSnapshot s=packet(1050,11,1);
+        CHECK(CoopRemoteTimelineAt(&t,&s,1200,&f));
+        if (change) {
+            CoopTimelineConfig c=t.config; c.max_delay_ms=150;
+            CHECK(CoopRemoteTimelineConfigure(&t,&c));
+        } else CoopRemoteTimelineReset(&t);
+        CHECK(!t.count && t.have_newest && t.last_now==1200);
+        CHECK(!CoopRemoteTimelineAt(&t,&s,1100,&f) && !f.authority.ready);
+        CHECK(t.last_now==1200 && t.newest.received_sequence==11);
+        CoopRemoteSnapshot old=packet(1050,10,0);
+        CHECK(!CoopRemoteTimelineAt(&t,&old,1200,&f));
+        CHECK(t.newest.received_sequence==11);
+        CHECK(CoopRemoteTimelineAt(&t,&s,1200,&f) && near(f.position[0],1));
+    }
+    return 1;
+}
+static int short_custom_delay_ranges(void) {
+    const unsigned int ceilings[]={100,105,107};
+    for (unsigned int range=0;range<sizeof(ceilings)/sizeof(ceilings[0]);++range) {
+        CoopRemoteTimeline t={0}; CoopRemoteFrame f; CoopTimelineConfig c;
+        CoopRemoteTimelineDefaultConfig(&c); c.mode=COOP_INTERPOLATION_ADAPTIVE;
+        c.max_delay_ms=ceilings[range]; c.warmup_intervals=4;
+        CHECK(CoopRemoteTimelineConfigure(&t,&c));
+        uint64_t now=1000; uint32_t seq=1;
+        for (unsigned int i=0;i<16;++i) {
+            CoopRemoteSnapshot s=packet(now,seq++,0);
+            CHECK(CoopRemoteTimelineAt(&t,&s,now,&f));
+            CHECK(diagnostics(&t).delay_ms>=100 && diagnostics(&t).delay_ms<=c.max_delay_ms);
+            now+=200;
+        }
+        CHECK(diagnostics(&t).delay_ms==c.max_delay_ms);
+        for (unsigned int i=0;i<200;++i) {
+            CoopRemoteSnapshot s=packet(now,seq++,0);
+            CHECK(CoopRemoteTimelineAt(&t,&s,now,&f));
+            CHECK(diagnostics(&t).delay_ms>=100 && diagnostics(&t).delay_ms<=c.max_delay_ms);
+            now+=50;
+        }
+        CHECK(diagnostics(&t).delay_ms==100);
+    }
+    return 1;
+}
+static int frequent_render_catchup(void) {
+    for (uint64_t cadence=1;cadence<=3;++cadence) {
+        CoopRemoteTimeline t={0}; CoopRemoteFrame f; CoopTimelineConfig c;
+        CoopRemoteTimelineDefaultConfig(&c); c.mode=COOP_INTERPOLATION_ADAPTIVE;
+        c.max_delay_ms=150; CHECK(CoopRemoteTimelineConfigure(&t,&c));
+        CoopRemoteSnapshot s={0}; uint32_t seq=0;
+        uint64_t next=1000, previous=0, previous_clamps=0;
+        unsigned int peak=100, catchup=0;
+        for (uint64_t now=1000;now<=35000;now+=cadence) {
+            if (now>=next) {
+                s=packet(now,++seq,0);
+                next=now+(now<13000 ? (seq%2 ? 20 : 140) : 50);
+            }
+            CHECK(CoopRemoteTimelineAt(&t,&s,now,&f));
+            CoopTimelineDiagnostics d=diagnostics(&t);
+            CHECK(f.presentation_ms>=previous && f.presentation_ms<=s.state_received_ms);
+            CHECK(!memcmp(&f.authority,&s,sizeof(s)));
+            if (d.delay_ms>peak) peak=d.delay_ms;
+            /* Demand real recovery beyond 1x at sub-4ms cadence. An age-cap
+               jump must not satisfy this catch-up oracle. */
+            if (now>15000 && d.delay_ms<peak && previous &&
+                d.delivery.latency_clamps==previous_clamps &&
+                f.presentation_ms-previous>cadence) ++catchup;
+            previous=f.presentation_ms; previous_clamps=d.delivery.latency_clamps;
+            CHECK(CoopRemoteTimelineAt(&t,&s,now,&f));
+            CHECK(f.presentation_ms==previous); /* Equal-clock reads gain no budget. */
+        }
+        CHECK(peak>100 && diagnostics(&t).delay_ms==100 && catchup>0);
+    }
+    return 1;
+}
 static int stable_20hz(void) {
     CoopRemoteTimeline t={0}; CoopRemoteFrame f; CHECK(adaptive(&t));
     uint64_t previous=0;
@@ -298,7 +373,11 @@ static int overflow_keeps_current_curve(void) {
 }
 int main(void) {
     const struct {const char *name; int (*run)(void);} cases[]={
-        {"configuration and explicit reset",configuration}, {"stable 20Hz",stable_20hz},
+        {"configuration and explicit reset",configuration},
+        {"policy reset preserves receive-clock floor",policy_reset_retains_clock_floor},
+        {"short custom delay ranges and recovery",short_custom_delay_ranges},
+        {"sub-4ms render catch-up and equal-clock reads",frequent_render_catchup},
+        {"stable 20Hz",stable_20hz},
         {"repeated snapshot and read-only diagnostics",repeat_and_readonly},
         {"same-ms bursts and hysteresis",bursts_and_hysteresis},
         {"sustained jitter, recovery, independent instances",jitter_recovery_and_instances},

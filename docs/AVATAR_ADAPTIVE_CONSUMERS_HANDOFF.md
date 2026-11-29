@@ -1,11 +1,132 @@
-# Аватары и adaptive consumers — code-only, 2026-11-29
+# Аватары и adaptive consumers — проверки возобновлены, 2026-11-29
 
 Ветка `codex/avatar-adaptive-consumers`, основа `f8d2021` из PR25 (чистка
 поверх PR24/23). Отдельный Draft PR в ветку PR25, без самостоятельного merge.
-Пользователь назначил сетевые аватары и adaptive interpolation, затем прямо
-указал **«ПОКА БЕЗ ТЕСТОВ»**. Весь новый follow-up **не собран и не тестирован**.
-Компилятор, fixtures, replay, network/UI/game tests не запускались. Ни готовая
-сборка, ни игра/профиль пользователя не изменялись.
+Пользователь снял тестовую паузу сообщением **«Мы готовы делать тесты»**.
+Ниже отдельно приведены новые результаты выполнения и исторические этапы
+build-only до этого разрешения. Установленная игра и исходный профиль
+не изменяются. Самостоятельный merge по-прежнему не разрешён.
+
+## Выполненные проверки после возобновления
+
+Production source остаётся `0710dc0`, HEAD `7d0f9d4`; незакоммиченные изменения
+затрагивают только документацию. Закреплённый Clang23.1.5, C11/Wall/Wextra/Werror.
+
+- `tests/run-adaptive-interpolation.ps1 -ReplayTraces`: exit0; timeline17/17,
+  clock regression и все19 adaptive groups PASS при O0 и O2. Проверены новые
+  короткие диапазоны delay, receive-clock floor, cadence1/2/3ms и equal-now.
+- `tests/test-remote-timeline.ps1`: exit0; timeline17/17 при O0/O2,
+  actor и replication foundation PASS. В том числе callback reentry,
+  partial move refusal, stop-before-removal и отложенный withdrawal.
+- `scripts/test-probe.ps1` на runtime `work/build-only-20261129-560dbab`:
+  exit0. Выполнены существующие module fixtures, реальная x86-загрузка DLL
+  в тестовый host, early export, отказ неизвестному image, изолированный
+  LocalAppData и same-account user-token launch. Это не игровые миссии.
+- `scripts/test-visual-network.ps1`: первый запуск в песочнице failed matching,
+  оба peer ready0/received0. Повтор вне сетевых ограничений: exit0, matching
+  ready1/seen1/withdrawn1, mismatching ready1/seen0 у обоих, physical refusal
+  и stopped-zero PASS. Причина первого отказа согласуется с ограничением
+  локальной сети; это не измерение Radmin и не доказательство исправления кода.
+- `scripts/audit_avatar_animation.py` на pinned Mafia EXE: exit0, все50
+  fingerprints совпали. Только чтение файла; runtime animation/AI/physics
+  contracts и физическая остановка этим не приняты.
+
+Локальные output directories: `work/validation-20261129-resumed/adaptive`,
+`actor`, `game-fixed`; loopback evidence в `work/visual-network-tests`.
+Generated binaries/CSV/private logs в Git не добавлять.
+
+Все6 replay traces завершились exit0, presentation rewinds=0 в fixed/adaptive.
+Holding во время доставки, milliseconds:
+
+| Сценарий | Fixed100 | Adaptive |
+| --- | ---: | ---: |
+| stable | 0 | 0 |
+| jitter | 2750 | 420 |
+| gap-burst | 3960 | 2650 |
+| recovery | 2200 | 420 |
+| stop-turn | 0 | 0 |
+| relocation | 0 | 0 |
+
+Это сравнение режимов на синтетической доставке, не before/after игрового FPS
+и не приёмка в двух ПК. Прежние PR22 adaptive значения400/2620/400 отличались;
+новые420/2650/420 записаны без подмены историческими метриками.
+
+Одна реальная игра, fixed100: session `20261129-210918-660`, изолированный
+bundled save, окно DISPLAY2 1280x720, audio watcher запущен до игры, scoped mute
+подтверждён. Enter13, loading7139ms, первый player sample8895ms; сцена с HUD
+подтверждена снимком. Синтетический peer60s сообщил connections2; модель видна,
+журнал фиксирует expiry/recovery/reconnect и три полных model lifetimes.
+Первые попытки Escape остановлены foreground guard без ввода; computer-use
+сообщил активность пользователя. После ответа «Можно, не трогаю» Escape
+успешен (released1/focus_retained1), меню GAME PAUSED подтверждено снимком.
+Peer к этому моменту уже завершился: отзыв живой модели именно паузой этим
+не проверен. Сверено 2026-11-30 после выхода: child_exit_code=0,
+launcher_exit=0, original_profile_changed_files=0,
+model_lifetimes_balanced_after_exit=true, три lifetime created/requested/
+returned/absent по одному, visual_samples28. Read-only visual-session-report.ps1
+сохранён в game-fixed/visual-session-report.json. Adaptive в игре и два реальных
+ПК ещё не проверены на этой версии.
+
+## Компиляция без выполнения, 2026-11-29
+
+Source checkpoint `0710dc079dc9c89e7001c99906d1df2c06205edc`: отдельно
+скомпилированы `src/net/remote_timeline.c`, `src/game/remote_actor.c` и
+`src/game/visual_test.c` закреплённым LLVM-MinGW20261104/Clang23.1.5,
+`i686-w64-mingw32-clang.exe`. Все три завершились exit0 с
+`-std=c11 -O2 -Wall -Wextra -Werror -DCOOP_OBSERVER -c`.
+`llvm-readobj --file-headers` подтвердил COFF-i386/Machine0x14c у каждого .o.
+Исходные SHA256 сверены до/после; отчёт с compiler/flags/commit и хешами .c/.o
+сохранён локально в `work/compile-only-20261129-175049/compile-only.json`.
+
+Повторение: создать отдельный ignored output directory и для каждого из трёх
+исходников вызвать указанный compiler с этими flags и `-o <directory>/<name>.o`.
+Не запускать полученные файлы или тестовые runner. Это compilation-only:
+нет проверки link/runtime ABI, fixture execution, игровой нагрузки или
+плавности, нет DLL/ZIP/release/provenance полной сборки. Source fixtures и
+новый animation audit helper остаются не выполненными; тестовая пауза действует.
+
+## Компоновка текущего runtime без запуска, 2026-11-29
+
+Source checkpoint `560dbab42cd7ddcb235b551b8167d248438fbd7a`, тот же production
+код, что0710dc0: `scripts/build-probe.ps1` завершился успешно с закреплённым
+Toolchain, OutputDirectory `work/build-only-20261129-560dbab`. Сценарий и его
+build-enet/build-provenance зависимости прочитаны до запуска: они компилируют,
+компонуют и хешируют, но не запускают полученные DLL/EXE. Ничего не установлено,
+не инжектировано, не запаковано; GUI frontend и релиз не собирались.
+
+Build-provenance фиксирует94 inputs, complete=true и хеши observer/нативного
+probe launcher. Это завершение сборки, не прохождение tests. Observer DLL
+статически прочитан llvm-readobj: COFF-i386/Machine0x14c. Его SHA256:
+`06b1125474cc3bce1261d42db6f599ea4d0a78948bf8a9bf77542e7b329893a3`.
+Probe launcher SHA256:
+`e65e9ae4d462404a83c453ba350e0f54f04a292f16915a120cfedfd5c4812bca`.
+
+Дополнительно вручную скомпилированы test_remote_timeline,
+test_interpolation_clock и test_adaptive_interpolation при O0/O2, C11,
+Wall/Wextra/Werror/static с production timeline/snapshot/wire/world_sync.
+Итого6 дополнительных EXE, exit0 при компиляции; **execution отсутствует**.
+Runner с `& $exe` не запускался. Хеши fixture sources до/после совпали;
+локальные отчёты: build.log, build-provenance.json и build-only-summary.json
+в указанном ignored каталоге. Все runtime/gameplay/freshness/stop/плавность
+утверждения требуют отдельного выполнения после снятия тестового запрета.
+
+## Статический анализ без выполнения
+
+На checkpoint `7d0f9d44a18958021eaca11abb859d9085ea0c1c` production код
+не изменён относительно собранного560dbab. Clang23.1.5 Static Analyzer
+проверил remote_timeline.c, remote_actor.c и visual_test.c отдельно с default
+checkers, `--analyze -std=c11 -DCOOP_OBSERVER -Wall -Wextra -Werror`,
+plist output. Все три analysis invocation завершились exit0, diagnostics0
+в каждом отчёте. Локальный каталог `work/static-analysis-7d0f9d4` содержит
+три plist и summary.json с source/report SHA256 и полными flags.
+
+Это ограниченный анализ отдельных translation units: native callbacks,
+полный межмодульный call graph, lifetime чужих движковых объектов, потоки,
+пакетные последовательности и физическая остановка им не доказаны.
+Default checker diagnostics0 не заменяет source fixtures, replay или две
+реальные игры. Исполняемые файлы тестов/мода и игра не запускались;
+animation audit helper по-прежнему не выполнялся. Изменений production кода
+по результатам этого анализа не потребовалось.
 
 ## Выявленные причины по исходникам
 
@@ -21,6 +142,9 @@
 | Частые render callbacks | floor(elapsed/4) даёт0 при каждом dt1..3ms; после снижения policy delay presentation не догоняет | Bonus считается как floor(now/4)-floor(previous_render_now/4), без накопителя/аллокаций |
 | Snapshot/clock order | now захвачен до receiver read; worker может опубликовать уже следующий tick | Visual consumer получает snapshot перед своим GetTickCount64; future-time guard не ослабляется |
 | Invalid/expired candidate | Отказ стирает newest и last_now; старый sequence может заново заполнить пустую историю | Presentation очищается, accepted watermark и clock floor сохраняются до реального withdrawal/нового valid scope |
+| Withdrawal при clock rollback | Clock guard срабатывает раньше явного NULL/inactive/unagreed, оставляя identity и прежний clock floor | Явный отзыв потока обрабатывается первым, сбрасывает identity/floor без позы; malformed/expired сохраняют защиту |
+| Standing→move refusal | При move=false старый stopped=1 позволял retire сразу вызвать begin_remove, хотя частичная отправка могла запустить движение | Подтверждение остановки снимается до move; отказ требует нового успешного stop, иначе handle остаётся retiring без удаления |
+| Backend callback reentry | Recursive Tick мог принять withdrawal до записи handle, но внешний create всё равно привязывал новый handle; Configure также видел handle0 | Same-thread busy barrier запрещает recursive dispatch/config, внешний tick прекращает application и сохраняет handle до stop/removal; явный отзыв применяется после callback |
 
 Это причинные связи, видимые чтением кода, не измеренные рывки/FPS или
 результаты игровых проверок. Увеличение частоты game calls может повлиять на
@@ -162,7 +286,8 @@ lock; простой loopback PASS не доказывает отсутстви�
 
 ## Что проверить после отдельного разрешения
 
-Сейчас выполнены только чтение/diff и проверка состава файлов. В исходнике
+Выполнены чтение/diff, проверка состава, compilation-only трёх production
+units и последующий build/link текущего runtime, описанные выше. В исходнике
 существующего render_clock сценария граница для dt10ms согласована с новой
 целочисленной фазой (13ms вместо12), а суммарное продвижение за два таких
 интервала ограничено25ms, чтобы не разрешать13ms на каждом callback.
@@ -188,10 +313,11 @@ lock; простой loopback PASS не доказывает отсутстви�
    бонуса. Проверить отдельно age-cap override и UINT64 saturation.
    Malformed/future/expired → old-sequence refusal, повторный отказ без новых
    reset events, valid recovery и неизменённое true withdrawal поведение.
-4. Все прежние timeline/actor/foundation/visual event regressions; полная
-   runtime сборка с pinned Toolchain и Werror. Команды — существующие
+4. Все прежние timeline/actor/foundation/visual event regressions. Текущий
+   runtime уже build/link с pinned Toolchain и Werror, но не выполнен;
+   после изменений потребуется повторная сборка. Test runners — существующие
    tests/run-adaptive-interpolation.ps1, tests/test-remote-timeline.ps1,
-   scripts/build-probe.ps1/test-probe.ps1; **не запускать до снятия запрета**.
+   scripts/test-probe.ps1; **не запускать до снятия запрета**.
 5. Затем fixed/adaptive на одном согласованном ZIP: movement/turn±pi,
    jitter/stall/stop, pause/reload/disconnect/rejoin без дублей и старых поз.
    Замерить callback cadence, нагрузку/frametime и добавочную задержку;
@@ -201,3 +327,101 @@ lock; простой loopback PASS не доказывает отсутстви�
 Mafia до старта, отдельный профиль, не закрывать пользовательскую игру;
 после штатного выхода child/launcher exits, original profile diff и lifetime
 balance. Пока остаётся Draft/source-only, без merge, release и установки.
+
+Дополнен исходник существующего alias/clock сценария: четыре вида withdrawal
+при now1100→900, повторное withdrawal без нового reset, новая session при950.
+До исправления первый вызов учитывался как CLOCK и сохранял newest/last_now1100;
+после правки ветка WITHDRAWAL явно очищает их до clock guard. Это сравнение
+исходного control flow, не результат запуска. Fixture/сборка не выполнялись.
+
+В исходник существующего actor fixture добавлены partial move failure после
+standing, успешный stop и повторные stop refusals: begin_remove запрещён до
+подтверждённого stop, move не повторяется при retirement, registry absence
+завершает владение. Backend fixture моделирует начало движения до возврата
+ошибки. Сценарии не запускались. Это исправление абстрактного controller;
+physical Human backend по-прежнему не подключён и physical-stop не принят.
+
+Подготовлены ещё три группы в существующем adaptive fixture (всего19 вместо16):
+Reset и изменённый Configure при now1200→1100 с защитой seq11; диапазоны
+100..100/105/107 с sustained200ms arrivals и восстановлением на50ms;
+render cadence1/2/3ms на jitter20/140ms, затем стабильной доставке50ms.
+Последний сценарий требует catch-up быстрее1x после снижения delay, исключая
+age-clamp jumps из этого условия, и нулевого продвижения при повторном now.
+Все новые сценарии — только исходники, без запуска и без новых PASS.
+Статическая ревизия overflow не выявила причины менять сохранение двух концов
+текущего участка. Это не подтверждает его игровую плавность или корректность
+во всех случаях доставки; прежняя отдельная overflow проверка остаётся.
+
+## Вложенный backend callback
+
+Tick теперь держит busy barrier вокруг всех backend операций. Recursive Tick
+не вызывает backend и возвращает BACKEND_REFUSED, не заменяя внешний status
+или handle. Он помечает текущий application как invalidated; после position/
+face дальнейшая команда не отправляется, а после create/move внешний вызов
+получает результат native operation и переводит owned handle в retirement.
+Отзыв NULL/not-ready/inactive/unagreed/visual-only откладывает true withdrawal
+до выхода из backend callback; иной recursive кандидат вызывает локальный
+playback reset с сохранением watermark/floor. Retirement не запускается второй
+раз, если внутренний путь уже начал stop/removal. Configure/Enable во время
+callback отказывают даже до присвоения handle. Это не cross-thread lock и не
+защита от внешнего Init/reset живого actor, exceptions или longjmp.
+
+В source actor fixture добавлены reentry из create и после move submission:
+попытка Configure/Enable, nested NULL Tick, ровно одно создание/удаление,
+stop перед removal, отложенный withdrawal и снятие barrier после выхода.
+Сценарии не запускались; callback reentry в конкретном native backend этим
+не воспроизведён. Human backend остаётся выключенным.
+
+## Следующий функциональный пробел — анимация
+
+Статические findings и новые fingerprints сохранены в
+[AVATAR_ANIMATION_AUDIT.md](AVATAR_ANIMATION_AUDIT.md). Применена методика
+coop-anything coop-reverse-engineer. SDK stop/reset wrappers используют другой
+this layout; их нельзя перенести на HumanScript/FrameWrapper. Новый
+scripts/audit_avatar_animation.py не запускался, runtime код анимации не добавлен.
+Этот этап уточняет путь к анимированному аватару, не повышает игровую приёмку.
+
+## Подготовка интеграции в development
+
+Сверено с GitHub и origin 2026-11-29. Этот Codex отвечает за подготовку
+интеграции как основной разработчик; границы чужих файлов сохраняются.
+Тесты разрешены новым сообщением пользователя. Самостоятельный merge запрещён.
+
+| Порядок | PR | Текущая база | Head при сверке |
+| --- | --- | --- | --- |
+| 1 | #23 | development | 85bd559 |
+| 2 | #24 | codex/launcher-safety-20261129 | 32e9d54 |
+| 3 | #25 | codex/mission-core-20261129 | f8d2021 |
+| 4 | #26 | codex/repository-cleanup-20261129 | 7d0f9d4 (до этой документации) |
+| 5 | #27 | codex/avatar-adaptive-consumers | 6a4f316 |
+
+Все PR открыты и Draft. GitHub сообщает mergeable=false для #27 после
+обновления родительской ветки; остальные mergeable=true. Это состояние
+слияния Git, а не результат проверки поведения. Перед интеграцией #27
+потребуется согласовать пересечения документов с текущим #26 без потери
+новых результатов и полного требования сюжетной кампании. Историю не переписывать.
+
+Обновление 2026-11-30 в ветке #27: база #26 ae53e94 включена обычным merge,
+конфликт общей сводки разрешён с сохранением обеих частей. Runtime source
+идентичен #26; prepare и synthetic visual ENet через pinned coop-anything LAN
+relay прошли. Детали и оставшиеся ограничения — COOP_ANYTHING_INTEGRATION.md.
+Снимок mergeable выше исторический; текущий статус сверять после push.
+
+PR #22 не переносить повторно вслепую: его production timeline и исправленная
+clock fixture уже включены в #24. При интеграции сверить содержимое и сохранить
+последующие изменения #26; старые описания #23/#24 о первоначальном R1 mismatch
+не отражают исправленный head #22.
+
+Для завершения проверки: выполнить оставшиеся перечисленные выше
+существующие проверки на согласованном кандидате, затем сравнить fixed/adaptive
+в двух клиентах через Radmin. Отдельно проверить optional coop-anything adapter
+из #27: он пока ни разу не выполнялся. Синтетический результат не считать
+приёмкой кампании. Перед каждым объединением сверить актуальные heads, diff,
+результаты и ограничения; после включения родителя проверить базу следующего PR,
+при необходимости перенаправить её на development и повторно оценить остаточный
+incremental diff. Не сливать всю цепочку только по признаку mergeable.
+
+До разрешения merge изменений в development не производится. Срок приёмки
+не установлен: синтетические PASS не заменяют ещё отсутствующие игровые
+проверки adaptive consumers на двух ПК. Счётчик Contributors не является критерием публикации;
+её подтверждают remote head и конкретные commits открытого PR.

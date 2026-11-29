@@ -1,13 +1,13 @@
-# coop-anything: практическое подключение, code-only
+# coop-anything: подключение и локальная проверка
 
 По обновлённой цели используем
 [coop-anything](https://github.com/cranebeaker/coop-anything/tree/836ec31f0926ee64f52b4699ae7aa5c613d1a1f7),
 commit `836ec31f0926ee64f52b4699ae7aa5c613d1a1f7`. Локальный клон получен;
 прочитаны AGENTS, skill coop-sync-testing и выбранные исходники/форматы.
-Install/MCP server/QA/relay не запускались. Пользовательское **«пока без тестов»**
-сохраняется. Новая обёртка не запускалась даже в prepare mode.
+Пользователь возобновил тесты. Install/MCP server/full upstream QA не запускались.
+Prepare и локальный ENet через LAN relay проверены; результаты ниже.
 
-## Реализованный адаптер, ещё не проверенный запуском
+## Реализованный адаптер
 
 `scripts/coop_anything_chaos.py` использует upstream tools/chaos:
 
@@ -53,9 +53,10 @@ Guest Mafia → host Radmin IPv4:28961 [chaos]
 Python/UDP relay port. Обёртка их не меняет. Оба игрока используют согласованный
 ZIP; команда «Старт» остаётся по CODEX_TWO_PC_RUNBOOK.
 
-## Команды только после отдельного разрешения
+## Команды для согласованной проверки
 
-Python/relay команды ниже не выполнялись. Нужен полный локальный клон на pin.
+Нужен полный локальный клон на pin. Локальная проверка выполнена с loopback;
+команды ниже с Radmin адресами и настоящими играми ещё не выполнялись.
 `<HOST_RADMIN_IPV4>` — реальный адрес хоста; личные IP в Git не хранить.
 
 Для другого разработчика: обычный локальный clone без blob filters, затем
@@ -80,7 +81,35 @@ impairment только для той же последовательности 
 
 Отложенные проверки обёртки: wrong HEAD/hash, dirty checkout, missing tools,
 invalid IPv4/ports/seed, self-target, prepare без socket, mutation environment,
-timeout/cleanup собственного relay и неуспешный exit. Ничего из этого не запускалось.
+timeout/cleanup собственного relay и неуспешный exit. Эти negative/cleanup
+сценарии пока не выполнялись; bounded normal exit проверен отдельно.
+
+## Результаты, 2026-11-30
+
+PR27 согласован обычным merge с PR26 `ae53e94`; runtime source соответствует
+этой базе. Конфликт COAUTHOR_HANDOFF разрешён сохранением новых результатов
+аватара и сведений об optional adapter. Development не менялся.
+
+Закреплённый локальный Python, пять Git blobs и полный LICENSE:
+prepare завершился exit0, status=prepared/network_started=false. Затем
+`--run --profile lan --seed 1003 --seconds 12`: upstream relay слушал отдельный
+loopback UDP port и направлял данные в existing visual_bridge_host fixture.
+Host и guest fixture работали по5s, guest подключался через relay. Оба:
+ready1/seen1/withdrawn1/physical_refused1/stable_receipt1/stopped_zero1, exit0.
+Relay/wrapper завершились штатно exit0, gameplay_acceptance=false.
+
+Приватный harness и summary:
+`work/validate_relay.py`,
+`work/relay-validation-9931954510e243939e4b2e788d23f9d8/summary.json`.
+Повтор: prepare как выше, затем wrapper с loopback bind, разными target/listen
+ports и bounded duration; запустить существующие visual_bridge_host host/guest
+с одинаковым scene key, направив guest на relay port. Private packets/configs
+не публиковать. Этот harness не является новым обязательным runner проекта.
+
+Это синтетический loopback с настоящими ENet UDP пакетами. Bad_wifi/потери/
+перестановка через relay, реальные игры, Radmin bind/firewall, два ПК и игровой
+эффект adaptive этим не проверены. Настройки firewall/launcher не менялись,
+Mafia не запускалась для этой проверки, code mutation environment не включался.
 
 ## Применение к первой совместной миссии
 

@@ -1,9 +1,18 @@
 # Текущее состояние и передача работы
 
-Сверено 2026-11-29. Текущая задача: сетевые аватары/adaptive и применение
-coop-anything по обновлённой цели пользователя,
-**пока без тестов** по прямому указанию пользователя. Новый follow-up не собран
-и не запущен; прежние PASS не распространяются на него.
+Сверено 2026-11-30. Пользователь возобновил тесты: «Мы готовы делать тесты».
+Timeline17/17, clock и adaptive19 groups O0/O2, actor/foundation, test-probe
+и visual loopback прошли; первый loopback в песочнице не соединился,
+повтор вне ограничения прошёл. Все6 replay, rewind0; актуальные числа — в
+consumer handoff. Runtime560dbab выполнен в одной игре fixed100 с synthetic
+peer: модель видна, три model lifetimes, child/launcher exits0/profile changes0,
+lifetime balance true. Меню паузы подтверждено после завершения peer.
+Adaptive/two-PC gameplay не приняты.
+Установленная игра/исходный профиль не изменялись, релиз не создавался.
+Static Analyzer Clang23.1.5 на7d0f9d4: три изменённых production units,
+default checkers, diagnostics0/exit0. Это не runtime/ABI/lifetime acceptance;
+отчёты и границы анализа описаны в consumer handoff. Animation audit50/50
+на pinned EXE прошёл только как чтение файла, не разрешение native animation.
 Это рабочая сводка, а не журнал разрешений. Текущая задача
 и границы файлов в чате имеют приоритет. Старые запреты/разрешения тестов
 не переносить из исторических отчётов.
@@ -17,14 +26,16 @@ coop-anything по обновлённой цели пользователя,
 | Mission foundation и quest diagnostics | codex/mission-core-20261129, [PR24](https://github.com/GorkovSer/MafiaII-Coop/pull/24) → ветка PR23 | Draft, source checkpoint `32e9d54` |
 | Adaptive timeline | codex/adaptive-interpolation, [PR22](https://github.com/GorkovSer/MafiaII-Coop/pull/22) → development | Draft, head `5c8e85c`, R1 исправлен |
 | Чистка | codex/repository-cleanup-20261129, [PR25](https://github.com/GorkovSer/MafiaII-Coop/pull/25) → ветка PR24 | Draft; документы и временные файлы |
-| Avatar/adaptive consumers | codex/avatar-adaptive-consumers, [PR26](https://github.com/GorkovSer/MafiaII-Coop/pull/26) → ветка PR25 | Code-only; lifecycle/cadence/config, сохранение clock floor и bounded growth |
-| coop-anything adapter | codex/coop-anything-adapters → ветка PR26 | Pin836ec31f, source-only chaos wrapper/runbook; не запускались |
+| Avatar/adaptive consumers | codex/avatar-adaptive-consumers, [PR26](https://github.com/GorkovSer/MafiaII-Coop/pull/26) → ветка PR25 | Synthetic checks и fixed one-game PASS; adaptive/two-PC pending |
+| coop-anything adapter | codex/coop-anything-adapters, [PR27](https://github.com/GorkovSer/MafiaII-Coop/pull/27) → ветка PR26 | Pin836ec31f; prepare и synthetic ENet через LAN relay PASS |
 
-Основной разработчик владеет launcher/session/mission integration. Новое
+Этот Codex отвечает за подготовку интеграции как основной разработчик; чужие
+launcher/session/mission файлы сохраняют прежние границы владения. Новое
 поручение timeline-соавтору включает remote_actor и visual consumer; launcher,
 session/game_bridge, protocol, миссии и packaging не затрагиваются. Код PR22 и R1
 fixture уже есть в PR24: сверять дерево, переносить только недостающий follow-up,
-не объединять повторно по названию PR. Решение о merge остаётся за владельцем.
+не объединять повторно по названию PR. Порядок #23→#24→#25→#26→#27 описан в AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md. Самостоятельный
+merge запрещён пользователем; тесты разрешены, подготовка интеграции продолжается.
 
 ## Подтверждённые результаты
 
@@ -57,26 +68,31 @@ checkpoint producer. Quest keys, text IDs, name tokens и slots могут по�
 это не постоянные objective IDs и не physical world authority. QuestStates
 и ObjectiveStates различаются; memory reads неатомарны.
 
-Adaptive не включать по replay-таблице: реальный mailbox coalesces events;
-нужно игровое сравнение. В новом, ещё не собранном follow-up model retire
-отделён от stream withdrawal, config/diagnostics сохраняются; добавлен только
-локальный opt-in, default fixed100. Сетевая поза применяется на каждом callback
-вместо 50ms throttle. Эти изменения пока не проверены запуском.
-Дополнительный source review: Reset/Configure сохраняют receive-clock floor;
-adaptive достигает ceiling custom диапазона короче10ms без overshoot.
-Catch-up использует crossed quarter-clock boundaries, чтобы не терять весь
-дробный бюджет при render cadence1..3ms; в исходнике существующего сценария
-заданы границы13ms за10ms и25ms за20ms. Ни follow-up, ни сценарий не запускались.
-Visual clock читается после snapshot copy; malformed/expired отказ сохраняет
-packet identity при пустом presentation. Для владельца game_bridge в consumer
-handoff описана ещё одна clock-before-lock гонка в read_agreed; сам bridge не
-менялся. Новые invalid/expiry ожидания в исходниках сценариев не запускались.
-Physical-stop/AI arbitration остаются отдельной незавершённой задачей.
+Adaptive остаётся opt-in, default fixed100. Новые timeline reset/withdrawal,
+watermark/clock floor, custom range, fractional catch-up и actor callback
+reentry проходят существующие синтетические fixtures. Model retirement
+отделён от stream withdrawal; конфигурация/diagnostics сохраняются.
+Visual pose применяется на owner callback вместо50ms throttle; одна реальная
+fixed100 игра с synthetic peer прошла lifecycle/exit/profile проверки.
+Полная плавность, нагрузка, adaptive в игре и два ПК требуют отдельных проверок.
+Числа, команды, source hashes и ограничения — в consumer handoff.
+
+Предложение владельцу game_bridge.c: clock для проверки согласованного snapshot
+снимать после mailbox lock/coherent copy. Код этого модуля не менялся; future,
+TTL и world gates не ослаблять.
+
+Статический [animation audit](AVATAR_ANIMATION_AUDIT.md) и50 fingerprints
+проверены чтением pinned EXE. HumanScript/Human proxy/FrameWrapper используют
+разные contracts; у adapter нет доказанного animation API, Model clone имеет
+global scratch. Reset пересоздаёт Stand/очереди и не доказывает physical stop.
+Physics lookup удерживает reference: не применять как read-only getter и не
+менять borrowed pointers/free list. Native animation/reset и physical backend
+не подключены. Подробные адреса, lifetime/AI gaps остаются в audit document.
 
 После назначения соответствующей задачи:
 
 1. Сначала review нового [consumer handoff](AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md).
-   Не запускать его проверки до снятия текущего запрета. Затем интегратору
+   Тесты разрешены; завершить игровые adaptive проверки. Затем интегратору
    сверить R1/head PR22 с PR24; PR остаётся Draft.
 2. Mission-владельцу review quest_observation.c/h и questcheck.c, затем только
    opt-in read-only observation на проверенном game thread. Сравнить C/Python
@@ -94,8 +110,8 @@ Physical-stop/AI arbitration остаются отдельной незавер�
 | Установка / два ПК / сейв | [CODEX_TWO_PC_RUNBOOK.md](CODEX_TWO_PC_RUNBOOK.md), [TWO_PC_TEST.md](TWO_PC_TEST.md), [TEST_SAVE.md](TEST_SAVE.md) |
 | Сборка / Git | [BUILD_PACKAGING.md](BUILD_PACKAGING.md), [GITHUB.md](GITHUB.md) |
 | Timeline | [ADAPTIVE_INTERPOLATION_HANDOFF.md](ADAPTIVE_INTERPOLATION_HANDOFF.md), [PR22_REVIEW.md](PR22_REVIEW.md) |
-| Avatar/adaptive consumers | [AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md](AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md) — новый код, не собран/не тестирован |
-| coop-anything | [COOP_ANYTHING_INTEGRATION.md](COOP_ANYTHING_INTEGRATION.md) — pinned chaos adapter, будущий Radmin маршрут и story-effect constraints |
+| Avatar/adaptive consumers | [AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md](AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md) — команды, синтетические результаты и границы игровой проверки |
+| coop-anything adapter | codex/coop-anything-adapters, [PR27](https://github.com/GorkovSer/MafiaII-Coop/pull/27) → ветка PR26 | Pin836ec31f; prepare и synthetic ENet через LAN relay PASS |
 | Mission foundation | [MISSION_STATE_HANDOFF.md](MISSION_STATE_HANDOFF.md) |
 | Quest / restore / identity | [STORY_IDENTITY.md](STORY_IDENTITY.md), [SAVE_RESTORE.md](SAVE_RESTORE.md), [SCRIPT_CHECKPOINTS.md](SCRIPT_CHECKPOINTS.md) |
 | Human / ownership | [HUMAN_CONTROL.md](HUMAN_CONTROL.md), [SCRIPT_MOVE.md](SCRIPT_MOVE.md) |
@@ -105,3 +121,9 @@ Physical-stop/AI arbitration остаются отдельной незавер�
 Обновлять сводку, не дописывать новую хронику поверх старых указаний.
 Прежний handoff: `git show 32e9d54:docs/COAUTHOR_HANDOFF.md`.
 Состав чистки: [REPOSITORY_CLEANUP.md](REPOSITORY_CLEANUP.md).
+
+coop-anything: pin/пять Git blobs/MIT LICENSE и optional chaos wrapper сохранены.
+PR27 согласован локальным merge с PR26 ae53e94 без переписывания истории.
+Prepare PASS; synthetic ENet через upstream LAN relay/seed1003 PASS: оба
+peer ready/seen/withdrawn1 и exit0, relay exit0. Игра/два ПК через relay не проверены.
+Результаты tooling и Radmin route limitations — [COOP_ANYTHING_INTEGRATION.md](COOP_ANYTHING_INTEGRATION.md).

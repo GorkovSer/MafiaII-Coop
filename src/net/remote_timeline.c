@@ -254,6 +254,16 @@ int CoopRemoteTimelineAt(CoopRemoteTimeline *t, const CoopRemoteSnapshot *curren
     memset(out,0,sizeof(*out));
     if (!t) return 0;
     ensure_config(t);
+    /* Withdrawal carries no pose or receive-time authority. It must end the
+       stream even when the caller's comparison clock has moved backwards.
+       Otherwise the clock refusal below retains an already revoked identity
+       and can block the next connection behind the previous clock floor. */
+    if (!current || !raw.ready || !raw.active || !raw.world_authorized) {
+        increment(&t->diagnostics.refusals[COOP_TIMELINE_REFUSAL_WITHDRAWAL]);
+        t->diagnostics.last_refusal_reason=COOP_TIMELINE_REFUSAL_WITHDRAWAL;
+        CoopRemoteTimelineWithdraw(t);
+        return 0;
+    }
     /* A backwards receiver clock is not a new stream. Preserve packet identity
        and the old clock floor; otherwise an older sequence could seed history. */
     if (now<t->last_now) {
@@ -264,12 +274,10 @@ int CoopRemoteTimelineAt(CoopRemoteTimeline *t, const CoopRemoteSnapshot *curren
         return 0;
     }
     CoopRemoteSnapshot s;
-    if (!CoopRemoteSnapshotAt(current ? &raw : NULL,now,&s) || !s.active || !s.world_authorized) {
+    if (!CoopRemoteSnapshotAt(&raw,now,&s) || !s.active || !s.world_authorized) {
         CoopTimelineRefusalReason refusal=COOP_TIMELINE_REFUSAL_INVALID;
         CoopTimelineResetReason reset=COOP_TIMELINE_RESET_INVALID;
-        if (!current || !raw.ready || !raw.active || !raw.world_authorized) {
-            refusal=COOP_TIMELINE_REFUSAL_WITHDRAWAL; reset=COOP_TIMELINE_RESET_WITHDRAWAL;
-        } else if (expired(&raw,now)) {
+        if (expired(&raw,now)) {
             refusal=COOP_TIMELINE_REFUSAL_EXPIRED; reset=COOP_TIMELINE_RESET_EXPIRED;
         }
         increment(&t->diagnostics.refusals[refusal]);
@@ -278,10 +286,9 @@ int CoopRemoteTimelineAt(CoopRemoteTimeline *t, const CoopRemoteSnapshot *curren
            Otherwise one malformed/expired read followed by an older sequence
            could reseed an empty history. Only real withdrawal ends the stream.
            Repeated refusal of an already empty presentation is not a reset. */
-        int withdrawal=reset==COOP_TIMELINE_RESET_WITHDRAWAL;
-        if (t->count || t->diagnostics.presentation_valid || (withdrawal && t->have_newest))
-            reset_stream(t,reset,!withdrawal,0);
-        t->last_now=withdrawal ? 0 : now; return 0;
+        if (t->count || t->diagnostics.presentation_valid)
+            reset_stream(t,reset,1,0);
+        t->last_now=now; return 0;
     }
     if (t->count>COOP_TIMELINE_CAPACITY) reset_stream(t,COOP_TIMELINE_RESET_CORRUPT,0,0);
     if (t->have_newest && !same_world(&t->newest,&s)) reset_stream(t,COOP_TIMELINE_RESET_SCOPE,0,0);
