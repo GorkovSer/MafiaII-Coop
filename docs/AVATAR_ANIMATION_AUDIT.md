@@ -55,7 +55,7 @@ remote stop shortcut.
 
 ## Артефакт и следующий шаг
 
-Новый scripts/audit_avatar_animation.py содержит39 точечных fingerprints,
+Новый scripts/audit_avatar_animation.py содержит44 точечных fingerprints,
 полный EXE hash, PE32/base/executable-section bounds и вывод static evidence
 с runtime_calls_allowed=false. **Новый скрипт не запускался**: fingerprints
 записаны по прочитанному objdump, не выдаются за его успешный прогон.
@@ -227,3 +227,34 @@ Reset далее разыменовывает сохранённую Stand по�
 очередь и удержанную movement reference, вместе с task/child и позицией;
 reference capture не должен сам retain/release заимствованные объекты.
 Добавлены пять fingerprints, helper и игровые проверки не запускались.
+
+## Stand имеет собственный физический lifecycle
+
+Initializer `0x936f80` задаёт command type0 и descriptor `0x1cbdf90`.
+В PE descriptor находится в zero-initialized storage: читать его file bytes как
+готовые function pointers неправильно. Static initializer `0xef5aa0` записывает
+enter `0x916f50` в descriptor+0, update `0x916fa0` в+8, zero adjustments в+4/+0xc
+и нули в callback+0x10/adjustment+0x14. Это callback contract, не прямой
+animation method; native signature отличается от ScriptAnimPlay и Reset.
+
+Enter получает physics из Human+0x190, вызывает virtual+0x1c с `(0,1)`,
+сохраняет возвращённое значение в Stand+0x18, затем использует physics
+virtual+0x3c/+0x40 и выставляет command flag0x200. Значение Stand+0x18 —
+отдельная physics record identity/handle в этом пути, не command pointer.
+
+Update через physics+0x3c получает запись по Stand+0x18, копирует command
+floats+0x10/+0x14 в record+8/+0xc, пишет0 в record+0x10, переносит byte+0x1c
+в record+0x15 и очищает command byte+0x1c. Тип и единицы первых двух float не
+доказаны: их нельзя объявлять XY speed и принудительно обнулять ради stop.
+При установленном bit30 record+4 он вызывает physics+0x40, затем+0x24 с
+handle, выставляет command flag0x100, заменяет handle на-1 и возвращает false.
+Другой путь обновляет command+0x1d из record+0x17, вызывает physics+0x40 и
+возвращает true, оставляя команду в очереди.
+
+Следствие для backend: Stand submission, queue membership, retained command
+reference, physics handle completion и отсутствие движения — разные проверки.
+Даже успешный enter/update не доказывает stop и отсутствие AI producer.
+После Reset не следует сразу подтверждать RemoteActorOps.stop по имени Stand
+или считать неизменный handle признаком зависания: update true допустим.
+Этот разбор уточняет будущие наблюдения; physics methods не вызываются новым
+кодом. Пять fingerprints добавлены по disassembly, helper не запускался.

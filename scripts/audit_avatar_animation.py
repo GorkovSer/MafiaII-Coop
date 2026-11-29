@@ -51,6 +51,11 @@ FINGERPRINTS = (
     ("saved_stand_allocation", 0x95f905, "6a20e8241faaff"),
     ("saved_stand_command_vtable", 0x95f91d, "c700d4118f01"),
     ("saved_stand_assignment", 0x95f932, "8d8e84000000e873a2acff"),
+    ("stand_initializer_descriptor", 0x936f94, "c7410890dfcb01"),
+    ("stand_descriptor_enter", 0xef5aa7, "b8506f910033c9a390dfcb01"),
+    ("stand_descriptor_update", 0xef5ab3, "b8a06f9100"),
+    ("stand_enter_physics", 0x916f53, "8b8e900100008b018b501c"),
+    ("stand_finish_physics", 0x917013, "8b8f900100008b118b46188b522450ffd2"),
 )
 
 
@@ -86,7 +91,9 @@ def audit(path):
                   "embedded_target": "0x0099d340", "controller_subobject_offset": 68,
                   "clears_human_command_queues": True, "readds_saved_command": True,
                   "saved_command": {"type": "Stand", "vtable": "0x018f11d4",
-                                    "allocation_bytes": 32, "controller_field_offset": 200},
+                                    "allocation_bytes": 32, "controller_field_offset": 200,
+                                    "descriptor": "0x01cbdf90", "enter": "0x00916f50",
+                                    "update": "0x00916fa0", "physics_handle_offset": 24},
                   "physical_stop_verified": False},
         "framewrapper": {"vtable": "0x0196d6e0", "adapter_getter": "0x00ac7a20",
                          "adapter_allocation_bytes": 8, "adapter_vtable": "0x0196d6b0",

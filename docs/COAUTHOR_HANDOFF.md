@@ -91,7 +91,10 @@ vtable0x18f11d4 из controller+0xc8. Её initializer0x95f8b0 вызывает�
 рядом controller+0xc4 хранит MoveDir. Это не animation-only reset, AI exclusion
 или подтверждение physical stop. При null Stand reset небезопасен. Следующий
 шаг — различить queue/retained/task/child lifetime и источник post-abort motion.
-Audit helper содержит39 fingerprints, не запускался.
+Stand descriptor0x1cbdf90 задаётся static initializer; enter/update работают
+с отдельным physics handle Stand+0x18. Queue membership не доказывает stop.
+Подробный путь сохранён в audit document. Helper содержит44 fingerprints,
+не запускался.
 Native animation/reset вызовы и физический backend не подключены.
 
 После назначения соответствующей задачи:
