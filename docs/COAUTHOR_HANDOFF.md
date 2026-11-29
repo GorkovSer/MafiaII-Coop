@@ -1,12 +1,13 @@
 # Текущее состояние и передача работы
 
-Сверено 2026-11-29. Пользователь возобновил тесты: «Мы готовы делать тесты».
+Сверено 2026-11-30. Пользователь возобновил тесты: «Мы готовы делать тесты».
 Timeline17/17, clock и adaptive19 groups O0/O2, actor/foundation, test-probe
 и visual loopback прошли; первый loopback в песочнице не соединился,
 повтор вне ограничения прошёл. Все6 replay, rewind0; актуальные числа — в
 consumer handoff. Runtime560dbab выполнен в одной игре fixed100 с synthetic
-peer: модель видна, три model lifetimes; итог exit/profile пока отсутствует,
-пауза не проверена из-за потери фокуса. Adaptive/two-PC gameplay не приняты.
+peer: модель видна, три model lifetimes, child/launcher exits0/profile changes0,
+lifetime balance true. Меню паузы подтверждено после завершения peer.
+Adaptive/two-PC gameplay не приняты.
 Установленная игра/исходный профиль не изменялись, релиз не создавался.
 Static Analyzer Clang23.1.5 на7d0f9d4: три изменённых production units,
 default checkers, diagnostics0/exit0. Это не runtime/ABI/lifetime acceptance;
@@ -25,7 +26,7 @@ default checkers, diagnostics0/exit0. Это не runtime/ABI/lifetime acceptanc
 | Mission foundation и quest diagnostics | codex/mission-core-20261129, [PR24](https://github.com/GorkovSer/MafiaII-Coop/pull/24) → ветка PR23 | Draft, source checkpoint `32e9d54` |
 | Adaptive timeline | codex/adaptive-interpolation, [PR22](https://github.com/GorkovSer/MafiaII-Coop/pull/22) → development | Draft, head `5c8e85c`, R1 исправлен |
 | Чистка | codex/repository-cleanup-20261129, [PR25](https://github.com/GorkovSer/MafiaII-Coop/pull/25) → ветка PR24 | Draft; документы и временные файлы |
-| Avatar/adaptive consumers | codex/avatar-adaptive-consumers, [PR26](https://github.com/GorkovSer/MafiaII-Coop/pull/26) → ветка PR25 | Runtime build/link завершён; выполнение тестов/игры отсутствует |
+| Avatar/adaptive consumers | codex/avatar-adaptive-consumers, [PR26](https://github.com/GorkovSer/MafiaII-Coop/pull/26) → ветка PR25 | Synthetic checks и fixed one-game PASS; adaptive/two-PC pending |
 
 Этот Codex отвечает за подготовку интеграции как основной разработчик; чужие
 launcher/session/mission файлы сохраняют прежние границы владения. Новое
@@ -67,59 +68,31 @@ checkpoint producer. Quest keys, text IDs, name tokens и slots могут по�
 это не постоянные objective IDs и не physical world authority. QuestStates
 и ObjectiveStates различаются; memory reads неатомарны.
 
-Adaptive не включать по replay-таблице: реальный mailbox coalesces events;
-нужно игровое сравнение. В новом, ещё не запущенном follow-up model retire
-отделён от stream withdrawal, config/diagnostics сохраняются; добавлен только
-локальный opt-in, default fixed100. Сетевая поза применяется на каждом callback
-вместо 50ms throttle. Эти изменения пока не проверены запуском.
-Дополнительный source review: Reset/Configure сохраняют receive-clock floor;
-adaptive достигает ceiling custom диапазона короче10ms без overshoot.
-Catch-up использует crossed quarter-clock boundaries, чтобы не терять весь
-дробный бюджет при render cadence1..3ms; в исходнике существующего сценария
-заданы границы13ms за10ms и25ms за20ms. Ни follow-up, ни сценарий не запускались.
-Visual clock читается после snapshot copy; malformed/expired отказ сохраняет
-packet identity при пустом presentation. Для владельца game_bridge в consumer
-handoff описана ещё одна clock-before-lock гонка в read_agreed; сам bridge не
-менялся. Новые invalid/expiry ожидания в исходниках сценариев не запускались.
-Physical-stop/AI arbitration остаются отдельной незавершённой задачей.
-Дополнительная правка timeline: true withdrawal обрабатывается до clock rollback,
-иначе NULL/inactive/unagreed сохраняли уже отозванный watermark/clock floor.
-Invalid/expired всё ещё сохраняют защиту; исходник clock fixture дополнен
-четырьмя вариантами withdrawal/rejoin, скомпилирован, но не запускался.
-Actor: stopped acknowledgement теперь снимается перед move. При частично
-отправленной команде с отказом retire требует новый успешный stop до удаления;
-при stop refusal владение сохраняется. Partial-failure actor fixture дополнен
-в исходнике, не запускался. Физический backend по-прежнему не подключён.
-Actor получил same-thread reentry barrier: recursive Tick не вызывает backend,
-Configure/Enable запрещены в callback, внешний application отменяется, handle
-проходит stop/removal, явный withdrawal применяется после callback. Источники
-reentry-сценариев create/move подготовлены без запуска; это не thread safety.
-Adaptive fixture расширен с16 до19 исходных групп: clock floor после policy
-reset, короткие custom ranges с recovery и render cadence1/2/3ms без catch-up
-за счёт age-clamp. Ни эти группы, ни прежние проверки сейчас не запускались.
+Adaptive остаётся opt-in, default fixed100. Новые timeline reset/withdrawal,
+watermark/clock floor, custom range, fractional catch-up и actor callback
+reentry проходят существующие синтетические fixtures. Model retirement
+отделён от stream withdrawal; конфигурация/diagnostics сохраняются.
+Visual pose применяется на owner callback вместо50ms throttle; одна реальная
+fixed100 игра с synthetic peer прошла lifecycle/exit/profile проверки.
+Полная плавность, нагрузка, adaptive в игре и два ПК требуют отдельных проверок.
+Числа, команды, source hashes и ограничения — в consumer handoff.
 
-Статический [animation audit](AVATAR_ANIMATION_AUDIT.md): HumanScript play,
-Human proxy stop/reset и 8-byte FrameWrapper adapter имеют разные contracts.
-Все12 slots последнего разобраны: прямого animation API нет. Model clone
-использует global scratch; legacy animation VA несовместимы с pinned EXE.
-Reset0x99d340 очищает ссылки/очереди Human и повторно добавляет Stand0x20,
-vtable0x18f11d4 из controller+0xc8. Её initializer0x95f8b0 вызывается activation;
-рядом controller+0xc4 хранит MoveDir. Это не animation-only reset, AI exclusion
-или подтверждение physical stop. При null Stand reset небезопасен. Следующий
-шаг — различить queue/retained/task/child lifetime и источник post-abort motion.
-Stand descriptor0x1cbdf90 задаётся static initializer; enter/update работают
-с отдельным physics handle Stand+0x18. Queue membership не доказывает stop.
-Physics record table имеет stride0x5c; slot+0x3c lookup удерживает word ref,
-+0x40 отпускает pointer ref, +0x24 — handle ref. Не использовать lookup как
-read-only getter; capacity/active/lifetime ещё нужны до live observation.
-Подробный путь сохранён в audit document. Helper содержит50 fingerprints,
-не запускался.
-Native animation/reset вызовы и физический backend не подключены.
+Предложение владельцу game_bridge.c: clock для проверки согласованного snapshot
+снимать после mailbox lock/coherent copy. Код этого модуля не менялся; future,
+TTL и world gates не ослаблять.
+
+Статический [animation audit](AVATAR_ANIMATION_AUDIT.md) и50 fingerprints
+проверены чтением pinned EXE. HumanScript/Human proxy/FrameWrapper используют
+разные contracts; у adapter нет доказанного animation API, Model clone имеет
+global scratch. Reset пересоздаёт Stand/очереди и не доказывает physical stop.
+Physics lookup удерживает reference: не применять как read-only getter и не
+менять borrowed pointers/free list. Native animation/reset и physical backend
+не подключены. Подробные адреса, lifetime/AI gaps остаются в audit document.
 
 После назначения соответствующей задачи:
 
 1. Сначала review нового [consumer handoff](AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md).
-   Не запускать его проверки до снятия текущего запрета. Затем интегратору
+   Тесты разрешены; завершить игровые adaptive проверки. Затем интегратору
    сверить R1/head PR22 с PR24; PR остаётся Draft.
 2. Mission-владельцу review quest_observation.c/h и questcheck.c, затем только
    opt-in read-only observation на проверенном game thread. Сравнить C/Python
@@ -137,7 +110,7 @@ Native animation/reset вызовы и физический backend не под�
 | Установка / два ПК / сейв | [CODEX_TWO_PC_RUNBOOK.md](CODEX_TWO_PC_RUNBOOK.md), [TWO_PC_TEST.md](TWO_PC_TEST.md), [TEST_SAVE.md](TEST_SAVE.md) |
 | Сборка / Git | [BUILD_PACKAGING.md](BUILD_PACKAGING.md), [GITHUB.md](GITHUB.md) |
 | Timeline | [ADAPTIVE_INTERPOLATION_HANDOFF.md](ADAPTIVE_INTERPOLATION_HANDOFF.md), [PR22_REVIEW.md](PR22_REVIEW.md) |
-| Avatar/adaptive consumers | [AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md](AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md) — build/link без runtime/test/game acceptance |
+| Avatar/adaptive consumers | [AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md](AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md) — команды, синтетические результаты и границы игровой проверки |
 | Mission foundation | [MISSION_STATE_HANDOFF.md](MISSION_STATE_HANDOFF.md) |
 | Quest / restore / identity | [STORY_IDENTITY.md](STORY_IDENTITY.md), [SAVE_RESTORE.md](SAVE_RESTORE.md), [SCRIPT_CHECKPOINTS.md](SCRIPT_CHECKPOINTS.md) |
 | Human / ownership | [HUMAN_CONTROL.md](HUMAN_CONTROL.md), [SCRIPT_MOVE.md](SCRIPT_MOVE.md) |

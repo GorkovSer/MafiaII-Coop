@@ -4,9 +4,12 @@
 Новый Withdraw API, visual cadence/opt-in, actor config и fractional catch-up
 скомпилированы как три production .o (0710dc0, x86/Werror), затем текущий
 runtime build/link выполнен на560dbab. Timeline/clock/adaptive fixtures
-скомпилированы O0/O2, но **тесты не запускались** по текущему указанию
-пользователя. Новая сборка не установлена/не запущена. Исторические результаты ниже относятся
-к прежнему timeline PR22, не к новым изменениям потребителей.
+прошли O0/O2 после возобновления тестов: timeline17/17, clock и adaptive19
+groups; actor/foundation и6 replay также прошли. Одна новая fixed100 игровая
+сессия с synthetic peer завершилась exits0/profile changes0/lifetime balance true.
+Adaptive в игре и два реальных ПК на новой версии не приняты. Команды и новые
+результаты находятся в consumer handoff; исторические результаты ниже относятся
+к прежнему timeline PR22.
 
 Основа: `4ee648a`, актуальный origin/development при создании ветки
 `codex/adaptive-interpolation`. PR21 уже включён. Первые четыре коммита были

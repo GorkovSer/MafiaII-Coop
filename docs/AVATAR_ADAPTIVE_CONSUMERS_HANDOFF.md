@@ -56,11 +56,16 @@ bundled save, окно DISPLAY2 1280x720, audio watcher запущен до иг
 подтверждён. Enter13, loading7139ms, первый player sample8895ms; сцена с HUD
 подтверждена снимком. Синтетический peer60s сообщил connections2; модель видна,
 журнал фиксирует expiry/recovery/reconnect и три полных model lifetimes.
-Отправка Escape остановлена foreground guard без ввода; computer-use сообщил
-активность пользователя. Пауза и завершение не приняты. На момент записи
-launch_result отсутствует, итоговый lifetime balance=null: живую/незавершённую
-сессию не считать успешно закрытой. Adaptive в игре и два реальных ПК ещё
-не проверены на этой версии.
+Первые попытки Escape остановлены foreground guard без ввода; computer-use
+сообщил активность пользователя. После ответа «Можно, не трогаю» Escape
+успешен (released1/focus_retained1), меню GAME PAUSED подтверждено снимком.
+Peer к этому моменту уже завершился: отзыв живой модели именно паузой этим
+не проверен. Сверено 2026-11-30 после выхода: child_exit_code=0,
+launcher_exit=0, original_profile_changed_files=0,
+model_lifetimes_balanced_after_exit=true, три lifetime created/requested/
+returned/absent по одному, visual_samples28. Read-only visual-session-report.ps1
+сохранён в game-fixed/visual-session-report.json. Adaptive в игре и два реальных
+ПК ещё не проверены на этой версии.
 
 ## Компиляция без выполнения, 2026-11-29
 

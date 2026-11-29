@@ -1,5 +1,10 @@
 # Анимация аватара: статические ABI findings, 2026-11-29
 
+Обновление 2026-11-30: после снятия тестовой паузы audit helper выполнен на
+pinned EXE, exit0, все50 fingerprints совпали. Указания «helper не запускался»
+ниже описывают этап добавления fingerprints. Native animation/reset вызовы
+не выполнялись; ABI ownership/AI/physical-stop acceptance по-прежнему нет.
+
 Применён coop-anything skill coop-reverse-engineer: сначала source, затем exact
 build/signatures. Прочитан m2o-reborn `4af7edfec2e450112943f69926f4a394d5868ea6`,
 vendor/m2sdk/include/classes/CHumanScript.hpp, chuman2.hpp и client/mod/pedestrian.h.
