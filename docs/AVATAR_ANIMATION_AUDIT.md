@@ -54,7 +54,7 @@ Native reset target0x99d830 проверяет controller/owner virtual state, �
 
 ## Артефакт и следующий шаг
 
-Новый scripts/audit_avatar_animation.py содержит24 точечных fingerprints,
+Новый scripts/audit_avatar_animation.py содержит29 точечных fingerprints,
 полный EXE hash, PE32/base/executable-section bounds и вывод static evidence
 с runtime_calls_allowed=false. **Новый скрипт не запускался**: fingerprints
 записаны по прочитанному objdump, не выдаются за его успешный прогон.
@@ -127,3 +127,34 @@ fingerprints внесены в исходник audit helper; сам helper по
 Следующий поиск должен идти по владельцу skinned model/controller и реальным
 play callers; возврат константы или пустой callback не заменяет такой контракт.
 Добавлены пять fingerprints, helper не выполнялся; live lifetime не проверен.
+
+## Model clone и несовместимые старые animation wrappers
+
+В текущем visual consumer вызывается `0x14ec8f0`. Статически установлено:
+после проверки source и вызова `0x14e97f0` функция копирует поля `+0x80/+0x84`,
+затем вызывает `0x14ec280(destination, source, destination+0x68)`.
+Worker пишет третий аргумент в global `0x1ac2708`, сбрасывает global
+`0x1ac2604` и вызывает `0x14ec120`. Само clone API не является доказательством
+создания независимого animation controller или копирования текущей анимации.
+Смысл двух скопированных полей также не установлен: не считать их controller.
+Из global scratch следует требование не вводить произвольные параллельные
+clone calls; reentrancy всего engine path пока не установлена.
+
+Дополнительно прочитан локальный Mafia2-Online `Client/CM2Entity.cpp`,
+SHA256 `058842659f2e012b600ca665a0b167bc495cc093ba7fd72e45a7ca743455b031`.
+Это hash конкретного source snapshot, не подтверждённый upstream commit.
+Его wrappers принимают `char`, преобразуют его в int и вызывают hardcoded VA:
+
+| Старый wrapper | VA | Результат сравнения с нашим EXE |
+| --- | --- | --- |
+| PlayAnimation | 0xd7fc50 | Хвост другой функции: cleanup temporaries, pop EDI/ESI, add ESP,ret; нет соответствующего entry prologue |
+| IsAnimFinished | 0xd6fd40 | Третий byte инструкции `mov ecx,[esi+8]` на0xd6fd3e; это не entry |
+| StopAnimation | 0xd6fd70 | Proxy с owner+8, jump0x48b770; не доказан контракт StopAnimation(char) |
+
+Для `0xd6fd40` граница инструкции подтверждена дизассемблированием от
+entry `0xd6fd30`; разбор, начинающийся прямо с ошибочного VA, скрывает проблему.
+Для `0xd7fc50` прочитан предшествующий поток с push0/push0 и последующим
+восстановлением стека; такой адрес нельзя вызывать как обычную thiscall функцию.
+Имена wrappers не исправляют несовпадение сборок. Эти адреса запрещены как
+animation backend данного EXE; runtime code не менялся. Пять дополнительных
+fingerprints и rejected-entry metadata добавлены в helper, но не выполнялись.

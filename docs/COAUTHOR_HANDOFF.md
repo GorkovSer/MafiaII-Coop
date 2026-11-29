@@ -83,6 +83,10 @@ owner+4, vtable0x196d6b0, field+0x80; Human proxy требует owner+8.
 Все12 entries adapter vtable разобраны статически: owner getter, восемь
 ret4 stubs, constant getter и два teardown пути. Прямого play/stop здесь нет;
 этот adapter исключён как animation backend. См. audit document, helper не запущен.
+Продолжение audit: model clone использует global scratch; independent animation
+controller не доказан. Legacy Mafia2-Online PlayAnimation/IsAnimFinished VA
+попадают в хвост функции/внутрь инструкции нашего EXE. Не переносить wrappers.
+В helper29 fingerprints; ни helper, ни новые consumers не запускались.
 
 После назначения соответствующей задачи:
 

@@ -36,6 +36,11 @@ FINGERPRINTS = (
     ("framewrapper_adapter_constant", 0x4426f0, "b82054ac01c3"),
     ("framewrapper_adapter_retire_forward", 0xad0490, "8b4904e9c875ffff"),
     ("framewrapper_adapter_clear", 0xac7a76, "c7868000000000000000"),
+    ("model_clone_field80", 0x14ec90b, "8b8780000000898680000000"),
+    ("model_clone_worker_call", 0x14ec929, "e852f9ffff"),
+    ("model_clone_global_scratch", 0x14ec28f, "a30827ac01c7050426ac0100000000"),
+    ("legacy_play_function_tail", 0xd7fc62, "5fb8010000005e83c418c3"),
+    ("legacy_finished_overlapping_instruction", 0xd6fd3e, "8b4e085ee909ba71ff"),
 )
 
 
@@ -73,6 +78,14 @@ def audit(path):
                          "adapter_owner_offset": 4, "adapter_field_offset": 128,
                          "adapter_behavior": "owner getter, no-op slots, constant and teardown",
                          "animation_interface_verified": False},
+        "model_clone": {"entry": "0x014ec8f0", "worker": "0x014ec280",
+                        "global_scratch": ["0x01ac2708", "0x01ac2604"],
+                        "independent_animation_controller_verified": False},
+        "rejected_legacy_entries": {
+            "0x00d7fc50": "Function tail with unmatched stack/register restoration",
+            "0x00d6fd40": "Inside mov ecx,[esi+8] at 0x00d6fd3e",
+            "0x00d6fd70": "Proxy layout/target do not establish StopAnimation(char)",
+        },
         "limitations": ["No animation-name catalogue", "No animation Sync lifetime acceptance",
                         "No AI arbitration/physical-stop proof", "No FrameWrapper animation API"],
     }
