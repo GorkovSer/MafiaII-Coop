@@ -78,6 +78,9 @@ Actor: stopped acknowledgement теперь снимается перед move. 
 отправленной команде с отказом retire требует новый успешный stop до удаления;
 при stop refusal владение сохраняется. Partial-failure actor fixture дополнен
 в исходнике, не запускался. Физический backend по-прежнему не подключён.
+Adaptive fixture расширен с16 до19 исходных групп: clock floor после policy
+reset, короткие custom ranges с recovery и render cadence1/2/3ms без catch-up
+за счёт age-clamp. Ни эти группы, ни прежние проверки сейчас не запускались.
 
 Статический animation audit: в pinned EXE ScriptAnimPlay работает через
 HumanScript/AI scheduler, а SDK stop/reset addresses — proxy-this entry,
