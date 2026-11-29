@@ -86,10 +86,12 @@ reset, короткие custom ranges с recovery и render cadence1/2/3ms бе�
 Human proxy stop/reset и 8-byte FrameWrapper adapter имеют разные contracts.
 Все12 slots последнего разобраны: прямого animation API нет. Model clone
 использует global scratch; legacy animation VA несовместимы с pinned EXE.
-Reset0x99d340 очищает ссылки/очереди Human и повторно добавляет сохранённую
-controller+0xc8 команду неизвестного типа; это не animation-only reset,
-AI exclusion или подтверждение physical stop. Следующий шаг — её type/ownership
-и task/child lifetime. Audit helper содержит34 fingerprints, не запускался.
+Reset0x99d340 очищает ссылки/очереди Human и повторно добавляет Stand0x20,
+vtable0x18f11d4 из controller+0xc8. Её initializer0x95f8b0 вызывается activation;
+рядом controller+0xc4 хранит MoveDir. Это не animation-only reset, AI exclusion
+или подтверждение physical stop. При null Stand reset небезопасен. Следующий
+шаг — различить queue/retained/task/child lifetime и источник post-abort motion.
+Audit helper содержит39 fingerprints, не запускался.
 Native animation/reset вызовы и физический backend не подключены.
 
 После назначения соответствующей задачи:

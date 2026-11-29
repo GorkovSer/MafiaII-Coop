@@ -55,7 +55,7 @@ remote stop shortcut.
 
 ## Артефакт и следующий шаг
 
-Новый scripts/audit_avatar_animation.py содержит34 точечных fingerprints,
+Новый scripts/audit_avatar_animation.py содержит39 точечных fingerprints,
 полный EXE hash, PE32/base/executable-section bounds и вывод static evidence
 с runtime_calls_allowed=false. **Новый скрипт не запускался**: fingerprints
 записаны по прочитанному objdump, не выдаются за его успешный прогон.
@@ -183,7 +183,8 @@ intrusive helper или обнулять вручную. ClearCommands ране�
 Human+0x1a0 и дополнительные physics callbacks. Это не AI-only операция.
 
 По этому разбору Reset нельзя считать локальным сбросом animation tracks.
-Тип сохранённой S+0x84 команды **не доказан**; не называть её Stand по догадке.
+На этом шаге тип сохранённой S+0x84 команды ещё не был доказан; последующий
+разбор activation/initializer ниже установил Stand по allocation/vtable/assignment.
 Возврат из Reset не является bool-подтверждением stop для RemoteActorOps.stop.
 Также не доказано, что AI scheduler не отправит новое движение сразу после него.
 
@@ -193,3 +194,36 @@ Human+0x1a0 и дополнительные physics callbacks. Это не AI-on
 Не снимать refs ради наблюдения, не повторять reset в каждом callback и не
 применять этот путь к локальному игроку или FrameWrapper. Новый native вызов
 не добавлен. Пять fingerprints записаны по disassembly, helper не запускался.
+
+## Сохранённая команда идентифицирована как Stand
+
+Цепочка подтверждена чтением инструкций того же EXE:
+
+1. Controller activation `0x9960b0` на `0x9961ba` получает `controller+0x44`
+   и вызывает initializer `0x95f8b0`.
+2. Initializer создаёт MoveDir: allocation0x58, vtable0x18f14b0 на0x95f8d2,
+   temporary intrusive ref и assignment в S+0x80 (`controller+0xc4`).
+3. На0x95f905 выделяет0x20 bytes, ставит vtable0x18f11d4 на0x95f91d,
+   создаёт temporary ref через0x429b90 и assignment0x429bb0 в S+0x84
+   (`controller+0xc8`). Assignment retain/release подтверждён отдельно;
+   временная ссылка освобождается0x422e30 после assignment.
+4. Независимое сравнение с factory0x95b0f0: ветка type0 на0x95b133 выделяет
+   те же0x20 bytes и ставит тот же vtable0x18f11d4 на0x95b14b. Это известная
+   Stand команда из HUMAN_CONTROL.md; type1 создаёт MoveDir0x58/0x18f14b0.
+5. Reset0x99d340 использует именно S+0x84 через copy-retain0x429ff0 и
+   AddCommand0x94d400, сохраняя controller-owned ссылку отдельно от очереди.
+
+Таким образом Reset повторно добавляет **Stand**, а не произвольный animation
+track. S+0x80 MoveDir, S+0x84 Stand, Human+0x1a0 retained movement reference и
+AI task/child handles — разные объекты/слоты с разным lifetime. Совпадение
+указателя в одном из них не отменяет остальные источники движения.
+
+При allocation failure initializer сохраняет null через тот же ref path.
+Reset далее разыменовывает сохранённую Stand после AddCommand, поэтому нельзя
+считать его безопасным при отсутствующем S+0x84 или неоконченной activation.
+Новый runtime вызов не добавлен: нужны registry/context/owner-thread guards,
+проверка native init, AI arbitration и независимая физическая stop acceptance.
+В будущем read-only capture следует различать сохранённые MoveDir/Stand,
+очередь и удержанную movement reference, вместе с task/child и позицией;
+reference capture не должен сам retain/release заимствованные объекты.
+Добавлены пять fingerprints, helper и игровые проверки не запускались.

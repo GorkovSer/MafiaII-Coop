@@ -46,6 +46,11 @@ FINGERPRINTS = (
     ("reset_embedded_clear_commands", 0x99d423, "8b8ea00000006a016a01e87e02fbff"),
     ("reset_embedded_saved_command", 0x99d433, "8dbe840000008bcc57e8afcba8ff"),
     ("reset_embedded_add_command", 0x99d441, "8b8ea00000006a00e8b2fffaff"),
+    ("controller_activates_command_initialization", 0x9961ba, "8d4e44e8ee96fcff"),
+    ("saved_move_command_vtable", 0x95f8d2, "c700b0148f01"),
+    ("saved_stand_allocation", 0x95f905, "6a20e8241faaff"),
+    ("saved_stand_command_vtable", 0x95f91d, "c700d4118f01"),
+    ("saved_stand_assignment", 0x95f932, "8d8e84000000e873a2acff"),
 )
 
 
@@ -80,6 +85,8 @@ def audit(path):
                   "native_target_candidate": "0x0099d830",
                   "embedded_target": "0x0099d340", "controller_subobject_offset": 68,
                   "clears_human_command_queues": True, "readds_saved_command": True,
+                  "saved_command": {"type": "Stand", "vtable": "0x018f11d4",
+                                    "allocation_bytes": 32, "controller_field_offset": 200},
                   "physical_stop_verified": False},
         "framewrapper": {"vtable": "0x0196d6e0", "adapter_getter": "0x00ac7a20",
                          "adapter_allocation_bytes": 8, "adapter_vtable": "0x0196d6b0",
