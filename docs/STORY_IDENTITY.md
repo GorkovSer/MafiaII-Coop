@@ -157,6 +157,74 @@ identity_verified. В консоль выводятся только флаги 
 Тест story_audit использует искусственную память только для
 проверки границ чтения; он не является вторым клиентом или приёмкой миссии.
 
+## 2026-11-29 — C-reader для будущего owner-thread наблюдения
+
+`CoopObserveQuest` в `src/game/quest_observation.c/h` принимает callback чтения
+и candidate lookup key, возвращает parent key/kind/raw state и максимум32
+children с slot/text/raw state/opaque name words. Process pointers не выдаются.
+Код ещё не вызван observer/DLL/session и не меняет live mission protocol.
+
+Верификация охватывает pinned manager tables/save-kind/owner, один map path
+с unsigned descending bounds/parent links/cycles/count budget128, object
+table/key, vector begin/end/capacity и child table/parent/duplicate pointers.
+Повторяются children, array, vector, parent, path, sentinel и root. Видимый
+conflict очищает весь result. Missing key также повторно проверяет path/root.
+Это не полная валидация map, не snapshot atomicity, не ABA/reference protection.
+Диагностические budgets не являются engine capacities. Caller отвечает за
+полный EXE hash и lifetime read callback. Unknown state остаётся raw word;
+parent/child enums различны. Duplicate text/name допускаются, slots непостоянны.
+
+Synthetic C fixture прошла O0/O2 Werror: owner/layout/path, unsigned high/zero
+keys, empty/missing/cyclic trees, vector/budgets/bounds, foreign/duplicate child,
+повторяющийся текст/именной token, unknown enum, mutation rereads и zero-output
+на отказе. Полная Werror/provenance сборка и общая test-probe suite PASS;
+clang static analyzer не сообщил замечаний. Позднее external acceptance через
+`src/tools/questcheck.c`, session20261129-102444-216, дала точное совпадение
+всех6 children quest2 с независимым Python snapshot: slot/text/state/name words.
+Menu absence, unknown EXE и wrong creation token refusal проверены. Exit codes0,
+original profile changes0. Утилита read-only, hash/PID/creation-gated, вручную
+собрана Werror/O2; в build-probe/portable ZIP ещё не включена. Это не game-owner
+thread acceptance и не world authority. Следующий этап — opt-in passive
+сравнение на game owner thread. Никаких SetState/SaveGame/apply вызовов здесь нет.
+
+## 2026-11-29 — счётчик наблюдаемых запусков загрузки
+
+`src/game/load_cycle.c/h` — локальная диагностика на существующем owner thread.
+В `script_progress` добавлены `load_starts` и `load_phase`:0 UNOBSERVED,
+1 START_OBSERVED,2 FINISH_OBSERVED,3 WITHDRAWN,4 EXHAUSTED. Counter uint32
+растёт на каждом callback32; максимальное значение не переиспользуется,
+следующий start делает exhaustion sticky. Не сбрасывать live owner вручную.
+
+Реальный старый runtime в session20261129-095136-458 наблюдал initial
+32->9->10->13->33, затем reload32->33 без нового mission_open. Этот порядок
+покрыт fixture вместе с повторным start, unpaired finish, открытием без pending
+start, close/done/shutdown, irrelevant events и overflow. Finish без observed
+pending start не меняет фазу. Initial before_open/open сохраняет pending start;
+open после завершённой/отозванной фазы отзывает старое наблюдение.
+
+Callback33 не содержит correlation token: delayed finish нельзя доказанно
+связать с конкретным start, duplicate start нельзя отличить от новой загрузки.
+Поэтому FINISH_OBSERVED не означает completed load/script ready. Это НЕ
+canonical host world_generation и не checkpoint identity. Нельзя подключать
+его напрямую к mission gate, apply или повторному visual approval. Wire,
+published pose epoch и существующие permissions не изменены. O0/O2 fixture,
+полная сборка Werror/provenance и финальная общая test-probe suite PASS.
+Private package source d7fdfea, session20261129-101144-247: initial start/finish
+counter1, reload start/finish counter2, mission epoch остался1. Native normal
+exit1578ms, child/launcher0, profile changes0, muted watchdog errors0,
+DISPLAY2/windowed, без peer/avatar. Проверена диагностика, не campaign authority.
+
+`visual-session-report.ps1` включает `load_cycle_diagnostics`: количество строк
+с полями/без них/с неверными или повторными полями, первые/последние корректные
+значения и observed_counter_nondecreasing. Последнее null при недостаточной
+или смешанной истории; видимый rewind даёт false. Это только порядок видимых
+строк, не полнота журнала. uint32 overflow и unknown phase отвергаются.
+world_identity_verified/proves_script_ready всегда false. PS7 и native PS5.1
+fixtures PASS: absent/legacy/reload/rewind/mixed/malformed/duplicates/exhaustion.
+Реальный отчёт:176 rows, missing/invalid0, counter0->2, final phase WITHDRAWN,
+observed counter nondecreasing=true. Original report exit/profile evidence
+сохраняется; данные старых logs не дополняются выдуманными counters.
+
 ## 2026-11-29 — состояния и вложенные цели
 
 Позднее расширение: opaque name token words child+0x18/+0x1c читаются в том же

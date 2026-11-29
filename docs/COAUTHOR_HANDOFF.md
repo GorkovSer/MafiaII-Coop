@@ -1,5 +1,86 @@
 # Следующие действия для Codex — 2026-11-28
 
+## Передача работы — 2026-11-29, разработка остановлена по просьбе пользователя
+
+Закончены load-cycle diagnostics, отчёт и bounded C quest reader. Совместное
+прохождение миссий ещё не реализовано. Подробные результаты сохранены ниже.
+
+- Load/reload реально проверены: counter1->2 при том же mission epoch1.
+- C-reader дополнительно проверен внешней утилитой `src/tools/questcheck.c`:
+  session20261129-102444-216, все6 children quest2 (slot/text/state/name words)
+  точно совпали с независимым Python snapshot. В меню candidate отсутствовал;
+  чужой EXE и неверный process creation отвергнуты. Child/launcher exit0,
+  original profile changes0. Это external read, не game-owner-thread acceptance.
+- questcheck компилировался вручную Werror/O2; пока не включён в build-probe
+  или portable ZIP. Общая сборка/suite предыдущего C-reader этапа PASS.
+- Natural goToJoe completion, physical checkpoint proof, host event producer,
+  guest script/apply и совместные миссии ещё не проверены/не подключены.
+
+Дальше соавтору:
+1. Review quest_observation.c/h и questcheck.c; при необходимости добавить
+   отдельную сборочную цель утилиты. Не смешивать QuestStates и ObjectiveStates.
+2. Подключить только opt-in read-only observation на проверенном game thread;
+   сравнить с external C/Python при load/reload и естественном завершении цели.
+3. Различать экземпляры/попытки: text ID, name token и slot могут повторяться.
+4. Сначала доказать loaded checkpoint/lifecycle, затем host-issued goal IDs и
+   game adapter. Mission journal/ENet foundation не связывать напрямую с raw fields.
+5. Игровые тесты: окно на DISPLAY2, mute watchdog ДО запуска, два Escape для
+   интро, отдельный профиль; после выхода проверить exit codes/profile diff.
+
+Ручная сборка утилиты (LLVM-MinGW i686, из корня checkout):
+`<toolchain>/bin/i686-w64-mingw32-clang.exe -std=c11 -Wall -Wextra -Werror -O2 -static -municode src/tools/questcheck.c src/game/quest_observation.c -o <output>/coop_questcheck.exe -ladvapi32`
+Запуск: `coop_questcheck PID CREATION_FILETIME CANDIDATE_KEY`. stdout содержит
+game candidate values: сохранять private, не публиковать raw session reports.
+Exit0=observed,2=arguments,3=process/image refusal,4=no candidate/read refusal.
+Никаких game calls/writes; status не даёт authority. Новую разработку не начинать
+до возобновления работы пользователем.
+
+## 2026-11-29: C-reader одной candidate quest, ещё без game consumer
+
+`src/game/quest_observation.c/h` переносит подтверждённый layout в отдельный
+read-only C API CoopObserveQuest с injectable reader. Проверяет manager/owner,
+bounded unsigned descending lookup path128, parent/key/table, vector32,
+children/parent/duplicate pointers и byte rereads до финального root metadata.
+Сохраняет duplicate text/name tokens, raw parent/child states; не выдаёт
+постоянные IDs. На любом отказе весь output0, в том числе после partial reads.
+NOT_FOUND также reread-checked; это observation, не удаление/withdrawal proof.
+
+Synthetic fixture O0/O2 Werror PASS: empty/zero/high unsigned key, duplicate
+text/token, unknown state, root/vector/parent/path/bounds, cycle/budgets,
+child/array/vector/root reread changes, missing key и null/truncation refusal.
+Добавлен в build-probe/test-probe. Полная Werror/provenance сборка и общая
+test-probe suite PASS; clang static analyzer не сообщил замечаний. Новый
+C-reader не вызывается DLL; поздняя external acceptance описана выше.
+Caller обязан проверять EXE hash/reader lifetime. Полное дерево не валидируется:
+это один lookup path, в отличие от Python complete-tree diagnostic.
+Report parser дополнительно отвергает пустые/пустые повторные cycle fields;
+regression suite повторно PASS в PS7/native PS5.1. Native inputs не менялись.
+
+Следующее: review C API и opt-in observation на проверенном game owner thread,
+сопоставить с Python diagnostics в одной сцене/при reload. Затем естественное
+завершение цели и host-issued instance lifecycle, прежде чем подключать Set/
+apply. Не подменять checkpoint key этим lookup key или text/name/slot.
+
+## 2026-11-29: локальная диагностика повторных load callbacks
+
+Добавлен load_cycle.c/h, подключён только к существующему telemetry logger.
+В строках script_progress теперь load_starts/load_phase, без wire/world changes.
+Счётчик растёт на каждый observed load_started32, включая reload без нового
+mission_open10. Initial32->9->10->13->33 сохраняет pending observation;
+open без pending start, close/done/shutdown снимают прежнюю фазу. Overflow
+не заворачивается: EXHAUSTED sticky до нового owner lifetime. O0/O2 Werror
+fixture PASS, полная runtime сборка и финальная общая test-probe suite PASS.
+Private package source d7fdfea реально проверен, session20261129-101144-247:
+start/finish counter1, reload start/finish counter2 при прежнем mission epoch1.
+Exit1578ms, child/launcher0, profile changes0, audio errors0, DISPLAY2/windowed/
+muted, без peer/avatar. Worker/watchdog после выхода завершились.
+Отчёт visual-session-report теперь включает load_cycle_diagnostics: missing/
+malformed/duplicate fields не превращаются в0 или уверенный положительный
+вердикт. Tests в PS7 и native PS5.1 PASS. Реальный отчёт:176 valid rows,
+missing/invalid0, counter0->2, final phase3, nondecreasing=true, authority=false.
+Подробности STORY_IDENTITY.md.
+Ни один consumer не использует этот счётчик как checkpoint или разрешение.
+
 ## 2026-11-29: restore history и позднее создание активной задачи
 
 Новый read-only native audit закрепляет child save0xa3e260/restore0xa3e2c0:
