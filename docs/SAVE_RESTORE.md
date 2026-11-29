@@ -1,5 +1,69 @@
 # Статический путь восстановления SAVE
 
+## 2026-11-29 — QUEST_MANAGER, следующее направление общих целей
+
+Getter имён save objects0x11bc990 дляID28 возвращает `QUEST_MANAGER`.
+Constructor0xaa1bf0 вызывается startup wrapper0xef96d0 с this=0x1cbfed8:
+это статический объект, не pointer global. Callback subobject+4 получает
+vtable0x196aecc, его+0x0c связывается с main через store main+0x10 в0xaab50e.
+Инициализация0xaab526 регистрирует action27/callback0xa3dea0; последний передаёт
+main+4 в save manager для layers2(CLEANUP),3(DATA_DEPENDENT),6(DEPENDENCIES).
+
+Read slot+4 ->0xaa1ef0 -> callback+0x0c ->0xaa1da0. Layer2 вызывает отдельную
+очистку. Layer3 читает список объектов через0xa99690, берёт каждого object+0x0c
+как32-bit key и вставляет в дерево main+0x14. Затем optional selected key ищется
+в том же дереве; node+0x10 публикуется в main+0x20. Layer6 проходит объекты и
+вызывает0xa3e050 для зависимостей. Отдельный reader0xa99690 читает object+0x0c
+из32bits stream, а также дополнительные поля и вложенные objects через0xa3e2c0.
+Их полная семантика/ошибки/reference lifetime ещё не установлены.
+
+Имена, constructor/vtable, owner link, регистрация layers, thunk и ключевые
+stores закреплены exact-byte audit и PASS на pinned EXE. Это существенно
+более конкретная структура для исследования целей, но название QUEST_MANAGER
+само по себе не доказывает связь с активной сюжетной целью/загрузкой мира.
+main+0x20 и object+0x0c пока только кандидаты, не network checkpoint/authority.
+Никаких engine calls/hooks/writes для этой цепочки не выполнялось.
+Следующее: bounded passive observation выбранного объекта и key, корреляция
+с HUD/завершением одной реальной цели, полные ветви object reader и lifecycle.
+
+## 2026-11-29 — отдельный DATA reader datastore
+
+Помимо Application INIT найден второй источник восстановления той же таблицы
+script variables. Конструктор0x58b1a0 создаёт callback subobject+0x25c0,
+ставит vtable0x190aa10 в0x58b1dc и публикует main в global0x1abfe24.
+Регистрация0x597fd0 передаёт этот subobject менеджеру0x1ac0c48 для layer5(DATA).
+Vtable+4 указывает на0x597d80: thunk берёт main из global и переходит0x58ba30.
+
+При context+4!=5 reader сразу возвращает AL1. Для DATA он читает stream через
+vtable+4: пропускает8-bit поле (смысл пока не установлен), читает count и пишет
+main+0x4b4 в0x58ba6e, затем records со stride12. Kind пишется uint16 вrecord+8,
+дополнительное поле в+0x0a, payload в+4. Для kinds2/5 читается32bits, kind1 —
+1bit, остальные ветки используют ограниченный размер из bit-width lookup.
+После записей читает pool length вmain+0x24b8 и bytes вmain+0x4b8. Это указывает
+на8192-byte расположение pool до поля длины; существующий внешний reader
+намеренно сохраняет более строгий4096-byte diagnostic budget.
+
+В0x58bb6e вызывается завершающий метод stream0x18231b0, затем reader возвращает
+AL1. Нет отдельной публикации checkpoint ID или game-ready здесь. Значение
+AL1 на пути другого layer вообще не читает данные. Поэтому его нельзя принять
+за успешную загрузку мира. Повторное восстановление generic variables также
+не доказывает уникальность пары missionNumber/missionPart.
+
+Точные инструкции constructor/registration/vtable/thunk/DATA branch/table and
+pool stores/return закреплены в audit_story_identity.py и проверены по полному
+pinned EXE. Это чтение файла, без запуска функций/записи памяти/новых hooks.
+Парный writer через vtable+0 ->0x597d70 ->0x58b880 тоже работает только для
+layer5. Перед сериализацией вызывает0x58b410; затем пишет константу1 шириной8bits
+(значение подтверждено, название «версия» пока не установлено), count, records
+с kind/дополнительным полем/payload и общий pool. Завершающий stream call —
+0x1823190; затем AL1, включая путь другого layer без записи. Значения kind2/5
+идут32bits, kind1 —1bit. Чтение/запись здесь симметричны на уровне наблюдаемых
+ветвей, но конкретный format/error/commit контракт stream ещё не восстановлен.
+Следующее исследование: имена сериализованных переменных конкретной миссии,
+порядок Application INIT и DATA, финальный статус restore со всеми ошибками.
+Старые отметки об отложенных тестах ниже исторические: пользователь разрешил
+тесты29ноября; эта конкретная цепочка динамически ещё не проверялась.
+
 Это карта исследования pinned GOG EXE, а не подтверждённый сетевой world ID.
 Полный SHA256 и точные инструкции проверяет `scripts/audit_story_identity.py`.
 Не вызывать перечисленные функции из DLL до проверки их полных контрактов.

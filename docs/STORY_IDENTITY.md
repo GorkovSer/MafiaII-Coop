@@ -159,6 +159,43 @@ identity_verified. В консоль выводятся только флаги 
 
 ## 2026-11-29 — ограниченная история кандидатов
 
+Опция `--story-quest` добавляет два независимых private наблюдения: выбранный
+объект QUEST_MANAGER и ограниченное полное дерево. Проверяются static main
+table/callback table/save-kind28/owner link, максимум128 nodes, alignment,
+nil sentinel, parent links, cycles, unsigned descending order, count, object
+vtable и совпадение object key с node key. Затем повторяются bytes и owner.
+Возвращаются только candidate key/kind byte/state word; никакой интерпретации
+state word как Active/Done, world authorization или game API calls.
+MAX128 — diagnostic budget, не ограничение движка. Reread не исключает ABA.
+
+13 synthetic groups PASS, включая descending high unsigned keys, отсутствие
+selection, неверные связи/count/order, cycles, чужой object, reread changes.
+Реальный60s trace дал1187 samples/5 retained; selected pointer оставался пустым.
+Отдельный loaded snapshot полного дерева корректно прочитал3 objects с keys
+1/2/0, kind byte12 и state words2/0/0. Эти небольшие ключи НЕ объявляются
+глобальными mission/checkpoint IDs; HUD mapping ещё нет. Отсутствие selected
+pointer не означает отсутствие объектов или целей. Сессия закончилась штатно:
+child/launcher0, original profile changes0, audio errors0, DISPLAY2/windowed.
+
+Опция `--story-variables` дополнительно включает ограниченный datastore reader:
+точная callback vtable, максимум100 records/8192-byte pool/128-byte ASCII name,
+повтор records/pool и затем owner/metadata. Duplicates/order сохраняются.
+Только kind2 интерпретируется как конечный float; остальные kinds и auxiliary
+не получают выдуманной семантики. Любой видимый conflict даёт пустой список.
+Reread не делает чтение атомарным и не исключает ABA. Имена/значения остаются
+только в частном JSON, stdout не расширяется ими. Опция не включена по умолчанию.
+
+10 synthetic groups PASS: manager/callback/bounds/truncation/names/encoding,
+duplicate order, finite values, opaque kinds, empty table и owner/table changes.
+Реальный windowed/muted trace45s/50ms:889 observations/11 retained. В меню count0,
+на первом load request2, при ещё живом request12, после начала игрового скрипта13.
+При штатном reload count13->12->13, script pair2/1 сохраняется. В рассмотренной
+таблице дополнительных уникальных checkpoint IDs не выявлено: встретились
+общие story/shop/status/translocator variables. Это ограниченный отрицательный
+результат одной сцены, не доказательство отсутствия checkpoint во всей игре.
+Worker завершился child/launcher0, profile changes0, watchdog errors0; новых
+avatars в этой диагностической сессии не создавалось.
+
 `inspect_runtime.py <pid> --output <private.json> --story-sample-seconds 45
 --story-interval-ms 50` наблюдает уже запущенный pinned EXE через один read-only
 process handle. Параметры проверяются до OpenProcess. Лимиты: 60 секунд,

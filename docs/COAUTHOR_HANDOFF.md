@@ -1,5 +1,57 @@
 # Следующие действия для Codex — 2026-11-28
 
+## 2026-11-29: passive quest tree проверен, семантика ещё не разрешена
+
+quest_audit.py + optional --story-quest: selected membership и полное bounded
+дерево128 с parent/nil/cycle/count/unsigned descending order/object key+table
+checks, byte rereads и финальной owner проверкой.13 synthetic groups PASS.
+Реальный selected trace60s1187samples/5 retained всё время no_selected; полный
+loaded tree snapshot при этом PASS3objects keys1/2/0, kind12, raw states2/0/0.
+Не объявлять эти IDs checkpoint или state2=Active: HUD mapping/lifecycle ещё
+не проверены. Production mission journal/physical gates не подключены.
+Game session20261129-092422-802, fixed runtime прежнийd6631a9: normal exit0,
+profile changes0, audio errors0, DISPLAY2/windowed/muted, avatars не создавались.
+Следующее: native setters/getters и script/HUD связь этих objects, проверка одной
+цели; не переходить сразу к записи state или запуску миссий по предположению.
+
+## 2026-11-29: найден конкретный QUEST_MANAGER restore
+
+Статический main0x1cbfed8, callback+4/vtable0x196aecc, read thunk0xaa1ef0 ->
+0xaa1da0. Регистрация0xa3dea0 через action27 охватывает layers2/3/6.
+DATA_DEPENDENT читает objects0xa99690, key object+0x0c, optional selected key
+связывает object с main+0x20; DEPENDENCIES проходит объекты0xa3e050.
+Exact-byte pinned audit PASS. Не считать это loaded checkpoint/готовой целью:
+HUD mapping/lifecycle/error/ref contracts ещё не подтверждены, game calls0.
+Следующий вертикальный срез: passive selected-object/key observation и связь
+с одной настоящей целью, прежде чем вызывать mission journal/apply adapter.
+Подробная цепочка и ограничения в SAVE_RESTORE.md. DLL этим не изменяется.
+
+## 2026-11-29: имена datastore проверены в реальном load/reload
+
+Добавлен optional --story-variables в inspect_runtime, bounded datastore_audit.py
+с root/callback/bounds и reread без game calls/writes.10 synthetic groups PASS.
+Реальная45s/50ms трасса889 observations/11 retained: count0 menu ->2 request
+->12 DATA ->13 script, reload13->12->13 при той же pair2/1. В этой таблице
+уникальный checkpoint не найден; не подставлять generic variables как world ID.
+Worker session20261129-021804-857 normal exit0/profile0, DISPLAY2/windowed/muted,
+audio errors0; peer/avatar не запускался. Полные имена/values только private JSON.
+После reread массивов проверяются owner/metadata: synthetic mutation во время
+финального чтения показала необходимость этого порядка; атомарность не обещается.
+Следующее направление — QUEST_MANAGER save callback, не расширение доверия DATA.
+
+## 2026-11-29: новая статическая цепочка datastore SAVE/DATA
+
+Найдены и закреплены exact-byte проверками constructor0x58b1a0/subobject+0x25c0,
+vtable0x190aa10, layer5 registration0x597fd0, writer thunk0x597d70 ->0x58b880,
+reader thunk0x597d80 ->0x58ba30. Generic table восстанавливает count+0x4b4,
+records stride12, pool+0x4b8/length+0x24b8; kind2/5 payload32bits, kind1 1bit.
+Это ещё один writer script state помимо Application INIT, не checkpoint proof.
+Оба callback возвращают AL1 и на чужом layer без чтения/записи, поэтому AL1
+не разрешает world gate. Полный pinned audit PASS; game/memory writes0.
+Подробности SAVE_RESTORE.md. Следующее: состав переменных конкретной миссии,
+их порядок восстановления и общий final restore/error contract. Текущий
+production DLL/сохранения/пакет этим статическим исследованием не меняются.
+
 ## 2026-11-29: PR22 включён в локальную интеграцию с исправлением R1
 
 Remote head663f5f8 слит локально, source conflict отсутствует. Исправлен legacy
