@@ -41,6 +41,11 @@ FINGERPRINTS = (
     ("model_clone_global_scratch", 0x14ec28f, "a30827ac01c7050426ac0100000000"),
     ("legacy_play_function_tail", 0xd7fc62, "5fb8010000005e83c418c3"),
     ("legacy_finished_overlapping_instruction", 0xd6fd3e, "8b4e085ee909ba71ff"),
+    ("reset_embedded_release_slot", 0x99d392, "8d8e88000000e893c6a8ff"),
+    ("reset_embedded_clear_pair_call", 0x99d3fe, "e81d5ffaff"),
+    ("reset_embedded_clear_commands", 0x99d423, "8b8ea00000006a016a01e87e02fbff"),
+    ("reset_embedded_saved_command", 0x99d433, "8dbe840000008bcc57e8afcba8ff"),
+    ("reset_embedded_add_command", 0x99d441, "8b8ea00000006a00e8b2fffaff"),
 )
 
 
@@ -72,7 +77,10 @@ def audit(path):
                  "proxy_human_offset": 8, "human_script_pointer_offset": 164,
                  "native_target_candidate": "0x009947b0"},
         "reset": {"sdk_address": "0x00d6f380", "is_humanscript_entry": False,
-                  "native_target_candidate": "0x0099d830"},
+                  "native_target_candidate": "0x0099d830",
+                  "embedded_target": "0x0099d340", "controller_subobject_offset": 68,
+                  "clears_human_command_queues": True, "readds_saved_command": True,
+                  "physical_stop_verified": False},
         "framewrapper": {"vtable": "0x0196d6e0", "adapter_getter": "0x00ac7a20",
                          "adapter_allocation_bytes": 8, "adapter_vtable": "0x0196d6b0",
                          "adapter_owner_offset": 4, "adapter_field_offset": 128,

@@ -45,8 +45,9 @@ Allocation-failure путь передаёт NULL дальше; безопасн
 Это не доказательство physical stop, удаления или завершения animation.
 
 Native reset target0x99d830 проверяет controller/owner virtual state, затем
-переходит в0x99d340 с controller+0x44. Контракт этой подфункции не разобран;
-не использовать reset как AI-disable или remote stop shortcut.
+переходит в0x99d340 с controller+0x44. Последующий разбор ниже установил
+широкие command-queue effects; не использовать reset как AI-disable или
+remote stop shortcut.
 
 Текущий сетевой visual avatar — FrameWrapper type0x37. Нет доказательства,
 что он имеет Human script/controller. Ни один найденный вызов не подключён
@@ -54,7 +55,7 @@ Native reset target0x99d830 проверяет controller/owner virtual state, �
 
 ## Артефакт и следующий шаг
 
-Новый scripts/audit_avatar_animation.py содержит29 точечных fingerprints,
+Новый scripts/audit_avatar_animation.py содержит34 точечных fingerprints,
 полный EXE hash, PE32/base/executable-section bounds и вывод static evidence
 с runtime_calls_allowed=false. **Новый скрипт не запускался**: fingerprints
 записаны по прочитанному objdump, не выдаются за его успешный прогон.
@@ -158,3 +159,37 @@ entry `0xd6fd30`; разбор, начинающийся прямо с ошиб�
 Имена wrappers не исправляют несовпадение сборок. Эти адреса запрещены как
 animation backend данного EXE; runtime code не менялся. Пять дополнительных
 fingerprints и rejected-entry metadata добавлены в helper, но не выполнялись.
+
+## Reset затрагивает команды движения, не только анимацию
+
+Прочитан полный диапазон `0x99d340..0x99d495`. Его this — embedded component
+`S=controller+0x44`, а `S+0xa0` совпадает с ранее проверенным Human back-pointer
+`controller+0xe4` (см. human_ai.c). Нельзя передавать сюда Human/controller base.
+
+| Наблюдаемый участок | Эффект |
+| --- | --- |
+| S+0x88/+0x8c/+0x90/+0x98 | Native assignment нулевых временных ссылок и release; конкретные command types не установлены |
+| S+0x6c | Очистка двухсловной ссылки через0x943320: отдельный refcount/control block, не intrusive word |
+| 0x99d423..0x99d42d | Human из S+0xa0; ClearCommands0x94d6b0 с двумя аргументами1 |
+| 0x99d433..0x99d449 | Copy-retain сохранённой intrusive ссылки S+0x84 через0x429ff0; AddCommand0x94d400 с аргументом0 и ссылкой по значению |
+| 0x99d454..0x99d478 | Получение двух float через0x919e70 и запись в сохранённую команду+0x10/+0x14 |
+| 0x99d47a..0x99d489 | Сброс S+0xe8, вызовы0x93f900 и0x922b70; полный контракт этих targets пока не установлен |
+
+Поведение assignment0x429a30 подтверждено отдельно: замена указателя,
+retaining нового и decrement старого intrusive count+4 с virtual deletion при0.
+Парная ссылка0x943320 использует другой refcount: её нельзя освобождать
+intrusive helper или обнулять вручную. ClearCommands ранее разобран в
+[HUMAN_CONTROL.md](HUMAN_CONTROL.md): затрагивает очереди, удержанную ссылку
+Human+0x1a0 и дополнительные physics callbacks. Это не AI-only операция.
+
+По этому разбору Reset нельзя считать локальным сбросом animation tracks.
+Тип сохранённой S+0x84 команды **не доказан**; не называть её Stand по догадке.
+Возврат из Reset не является bool-подтверждением stop для RemoteActorOps.stop.
+Также не доказано, что AI scheduler не отправит новое движение сразу после него.
+
+Для дальнейшего разбора/будущей разрешённой диагностики теперь известны
+точные границы: S+0x84=controller+0xc8 и Human+0x1a0 — разные удержанные ссылки;
+наблюдать их identity/type, очереди и task/child lifetime отдельно от позиции.
+Не снимать refs ради наблюдения, не повторять reset в каждом callback и не
+применять этот путь к локальному игроку или FrameWrapper. Новый native вызов
+не добавлен. Пять fingerprints записаны по disassembly, helper не запускался.

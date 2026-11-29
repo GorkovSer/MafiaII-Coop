@@ -82,22 +82,15 @@ Adaptive fixture расширен с16 до19 исходных групп: clock
 reset, короткие custom ranges с recovery и render cadence1/2/3ms без catch-up
 за счёт age-clamp. Ни эти группы, ни прежние проверки сейчас не запускались.
 
-Статический animation audit: в pinned EXE ScriptAnimPlay работает через
-HumanScript/AI scheduler, а SDK stop/reset addresses — proxy-this entry,
-не HumanScript-this. См. [AVATAR_ANIMATION_AUDIT.md](AVATAR_ANIMATION_AUDIT.md).
-Полный EXE hash повторно прочитан, native ranges дизассемблированы; новый
-read-only audit script не запускался. Animation calls/backend не подключены.
-Дополнительно установлен отдельный FrameWrapper adapter: allocation8,
-owner+4, vtable0x196d6b0, field+0x80; Human proxy требует owner+8.
-Этот adapter тоже нельзя передавать в Human stop/reset. Его animation interface
-ещё не установлен; в audit helper добавлены четыре не запущенных fingerprints.
-Все12 entries adapter vtable разобраны статически: owner getter, восемь
-ret4 stubs, constant getter и два teardown пути. Прямого play/stop здесь нет;
-этот adapter исключён как animation backend. См. audit document, helper не запущен.
-Продолжение audit: model clone использует global scratch; independent animation
-controller не доказан. Legacy Mafia2-Online PlayAnimation/IsAnimFinished VA
-попадают в хвост функции/внутрь инструкции нашего EXE. Не переносить wrappers.
-В helper29 fingerprints; ни helper, ни новые consumers не запускались.
+Статический [animation audit](AVATAR_ANIMATION_AUDIT.md): HumanScript play,
+Human proxy stop/reset и 8-byte FrameWrapper adapter имеют разные contracts.
+Все12 slots последнего разобраны: прямого animation API нет. Model clone
+использует global scratch; legacy animation VA несовместимы с pinned EXE.
+Reset0x99d340 очищает ссылки/очереди Human и повторно добавляет сохранённую
+controller+0xc8 команду неизвестного типа; это не animation-only reset,
+AI exclusion или подтверждение physical stop. Следующий шаг — её type/ownership
+и task/child lifetime. Audit helper содержит34 fingerprints, не запускался.
+Native animation/reset вызовы и физический backend не подключены.
 
 После назначения соответствующей задачи:
 
