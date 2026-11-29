@@ -40,7 +40,9 @@ int CoopRemoteActorEnableSmoothing(CoopRemoteActor *actor, int enabled);
    smoothing and stream withdrawal retain the selected local configuration. */
 int CoopRemoteActorConfigureSmoothing(CoopRemoteActor *actor, const CoopTimelineConfig *config);
 /* NULL/expired/unagreed remote retires the owned actor. Repeat while removal
-   is pending, including in menus. Never reset a live controller to discard it. */
+   is pending, including in menus. Never reset a live controller to discard it.
+   Supply a CURRENT receiver copy and a clock sampled after that copy. Invalid
+   candidates retire the model without clearing accepted-packet identity. */
 CoopRemoteActorStatus CoopRemoteActorTick(CoopRemoteActor *actor,
     const CoopRemoteSnapshot *remote, uint64_t now_ms);
 #endif

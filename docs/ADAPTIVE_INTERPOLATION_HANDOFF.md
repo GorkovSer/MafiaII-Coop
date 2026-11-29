@@ -159,12 +159,13 @@ current снова даёт anchor, без смешивания старого �
 использовать reset для легализации старого пакета. Принятый ранее неизменный
 duplicate может стать anchor после reset, но не новым статистическим событием.
 
-При смене scope/withdrawal/invalid/TTL сбрасывается и потоковая identity, как в
-PR21; это не новая гарантия сохранности watermark вне timeline. Последующий
-current обязан прийти от актуального receiver. Retire модели и сохранность
-watermark в visual_test.c остаются отдельной задачей владельца. Его memset
-timeline также уничтожает config; владельцу нужно явно согласовать жизненный
-цикл конфигурации. Самостоятельных правок этих участков здесь нет.
+В новом, ещё не запущенном consumer follow-up смена valid scope/true withdrawal
+сбрасывает stream identity, но invalid/TTL refusal сохраняет newest/clock floor
+при пустом presentation. Это закрывает reseed старым sequence после malformed
+candidate, не продлевая TTL. Последующий current обязан прийти от актуального
+receiver. Model retire теперь отделён от stream withdrawal; config/lifetime
+diagnostics сохраняются. Эти правки уже внесены в PR26, но не собраны/не
+проверены; их нельзя считать результатом прежнего PR22 suite.
 
 Диагностика — snapshot, без логов/файлов/сокетов/globals/game calls. `delay_ms` —
 bounded policy target; `effective_delay_ms` — now минус реально показанное время.

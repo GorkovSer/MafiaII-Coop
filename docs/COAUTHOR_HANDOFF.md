@@ -65,6 +65,10 @@ adaptive достигает ceiling custom диапазона короче10ms �
 Catch-up использует crossed quarter-clock boundaries, чтобы не терять весь
 дробный бюджет при render cadence1..3ms; в исходнике существующего сценария
 заданы границы13ms за10ms и25ms за20ms. Ни follow-up, ни сценарий не запускались.
+Visual clock читается после snapshot copy; malformed/expired отказ сохраняет
+packet identity при пустом presentation. Для владельца game_bridge в consumer
+handoff описана ещё одна clock-before-lock гонка в read_agreed; сам bridge не
+менялся. Новые invalid/expiry ожидания в исходниках сценариев не запускались.
 Physical-stop/AI arbitration остаются отдельной незавершённой задачей.
 
 После назначения соответствующей задачи:

@@ -250,6 +250,10 @@ static int independent_expiry(void) {
         CHECK(!CoopRemoteTimelineAt(&t,&s,3000,&f) && !f.authority.ready);
         CHECK(diagnostics(&t).last_refusal_reason==COOP_TIMELINE_REFUSAL_EXPIRED);
         CHECK(diagnostics(&t).delivery.accepted_snapshots==0);
+        CHECK(t.have_newest && t.newest.received_sequence==1 && t.last_now==3000);
+        s=packet(3001,0,9);
+        CHECK(!CoopRemoteTimelineAt(&t,&s,3001,&f) && !f.authority.ready);
+        CHECK(diagnostics(&t).last_refusal_reason==COOP_TIMELINE_REFUSAL_SEQUENCE);
     }
     return 1;
 }

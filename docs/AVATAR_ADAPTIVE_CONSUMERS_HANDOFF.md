@@ -19,6 +19,8 @@
 | Local Reset/Configure | Сохраняют packet watermark, но last_now=0 позволяет представить ту же позу при времени ниже уже принятой границы | Сохранена и receive-clock floor; её снимает настоящий stream withdrawal |
 | Adaptive custom range | Увеличение требует wanted>=delay+10 даже при max_delay меньше этого значения | Последний шаг ограничен оставшимся запасом до max, с прежними тремя голосами |
 | Частые render callbacks | floor(elapsed/4) даёт0 при каждом dt1..3ms; после снижения policy delay presentation не догоняет | Bonus считается как floor(now/4)-floor(previous_render_now/4), без накопителя/аллокаций |
+| Snapshot/clock order | now захвачен до receiver read; worker может опубликовать уже следующий tick | Visual consumer получает snapshot перед своим GetTickCount64; future-time guard не ослабляется |
+| Invalid/expired candidate | Отказ стирает newest и last_now; старый sequence может заново заполнить пустую историю | Presentation очищается, accepted watermark и clock floor сохраняются до реального withdrawal/нового valid scope |
 
 Это причинные связи, видимые чтением кода, не измеренные рывки/FPS или
 результаты игровых проверок. Увеличение частоты game calls может повлиять на
@@ -45,11 +47,25 @@ pending removal и current-world freshness сохранены. На model-only �
 history/watermark не уничтожаются. При следующем current TimelineAt по-прежнему
 проверяет scope, freshness и sequence до presentation.
 
-Actor вызывает Withdraw при отсутствии физического authorization, включая
-visual_only. При смене scope сначала заканчивается прежний owned lifetime;
+Actor вызывает Withdraw при visual_only либо явном отзыве receiver
+(NULL/not-ready/inactive/unagreed). Malformed/expired candidate с выставленными
+authority flags тоже удаляет actor, но проходит отказ TimelineAt, сохраняя
+accepted watermark/clock floor. Флаги некорректного кандидата не дают полномочий:
+отказ всегда возвращает пустой frame.
+При смене scope сначала заканчивается прежний owned lifetime;
 TimelineAt обрабатывает новый scope перед созданием следующего actor. Пока
 удаление не подтверждено, новая модель не создаётся. При timeline refusal
 сохраняются watermark и существующая stop/remove/registry policy.
+
+Malformed/expired refusal очищает playback/window и scope-local delivery counters,
+но не newest/receive-clock floor. Повтор такого отказа на уже пустой presentation
+не создаёт ещё один reset; refusal count по-прежнему считает каждый вызов.
+Пример source regression: seq11 принята, malformed/future/expired candidate
+отклонён, затем свежий по времени seq10 — он остаётся старым и отклоняется.
+Новый валидный scope или настоящий receiver withdrawal очищает identity;
+неизменная последняя принятая поза допустима только после нового valid read
+в пределах всех TTL. Expired timestamp нельзя освежить clock rollback или
+мутацией duplicate. Это новый, ещё не выполненный контракт.
 
 ## Локальный opt-in
 
@@ -128,6 +144,22 @@ last reset/refusal reason и latency clamp count. Это receiver-local diagnost
 Существующий session report эту строку не разбирает; новый parser вне этой задачи.
 Начальный interpolation_mode фиксирует выбранную policy. Логи остаются private.
 
+## Предложение владельцу game_bridge, без правок этого файла
+
+В `read_agreed` текущий source захватывает now перед AcquireSRWLockShared,
+а затем сравнивает его с latest.published/loaded_world.published внутри lock.
+Publisher может обновить их между этими действиями: now меньше уже записанного
+timestamp, и reader вернёт false как при withdrawal. Это отдельный источник
+возможного мигания, выявленный чтением, не измеренный игровой сбой.
+
+Предложение: брать сравнительный clock после захвата lock/согласованной копии
+проверяемых local fields, сохранив все identity/freshness/revision проверки.
+Не подменять now максимумом из timestamps и не убирать future-time отказ.
+Файл принадлежит другому разработчику и в этом PR не изменён. Consumer здесь
+исправляет свой второй clock read, но не устраняет эту внутреннюю гонку reader.
+Будущая проверка владельца должна управляемо поставить publish между clock и
+lock; простой loopback PASS не доказывает отсутствие этой гонки.
+
 ## Что проверить после отдельного разрешения
 
 Сейчас выполнены только чтение/diff и проверка состава файлов. В исходнике
@@ -135,7 +167,9 @@ last reset/refusal reason и latency clamp count. Это receiver-local diagnost
 целочисленной фазой (13ms вместо12), а суммарное продвижение за два таких
 интервала ограничено25ms, чтобы не разрешать13ms на каждом callback.
 Новые файлы/runner не добавлялись,
-сам сценарий **не запускался**; прежние O0/O2/replay результаты PR22 относятся
+сам сценарий **не запускался**. В существующие invalid/expiry исходные сценарии
+также добавлены ожидания сохранности watermark и отказа старому sequence;
+они не запускались. Прежние O0/O2/replay результаты PR22 относятся
 к прежней версии и не доказывают работоспособность новых consumers/API.
 
 1. Withdraw: config/lifetime counters сохраняются; history/watermark/receive
@@ -152,6 +186,8 @@ last reset/refusal reason и latency clamp count. Это receiver-local diagnost
    Затем render cadence0/1/2/3/10/16ms и нерегулярные callbacks: без rewind,
    fractional catch-up при снижении delay, без накопления неиспользованного
    бонуса. Проверить отдельно age-cap override и UINT64 saturation.
+   Malformed/future/expired → old-sequence refusal, повторный отказ без новых
+   reset events, valid recovery и неизменённое true withdrawal поведение.
 4. Все прежние timeline/actor/foundation/visual event regressions; полная
    runtime сборка с pinned Toolchain и Werror. Команды — существующие
    tests/run-adaptive-interpolation.ps1, tests/test-remote-timeline.ps1,

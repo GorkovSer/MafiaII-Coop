@@ -52,7 +52,17 @@ CoopRemoteActorStatus CoopRemoteActorTick(CoopRemoteActor *a, const CoopRemoteSn
     /* Receiver withdrawal ends packet identity, not local policy/diagnostics.
        A changed scope is handled by TimelineAt after old ownership is retired.
        Do not repeatedly wipe warm-up while create() is retrying without a handle. */
-    if (!authorized) CoopRemoteTimelineWithdraw(&a->timeline);
+    if (!authorized) {
+        if (!remote || !remote->ready || !remote->active ||
+            !remote->world_authorized || remote->visual_only) {
+            CoopRemoteTimelineWithdraw(&a->timeline);
+        } else {
+            /* An invalid/expired physical candidate still retires the actor,
+               but must not erase the last accepted sequence/clock guard. */
+            CoopRemoteFrame refused;
+            (void)CoopRemoteTimelineAt(&a->timeline,remote,now,&refused);
+        }
+    }
     if (a->handle && (a->retiring || !authorized || changed)) return retire(a);
     if (!authorized) return a->status = COOP_ACTOR_WAIT_WORLD;
     float target[3]; memcpy(target, s.position, sizeof(target));

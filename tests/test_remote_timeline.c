@@ -220,6 +220,14 @@ static int invalid_and_expired(void) {
         }
         CHECK(!CoopRemoteTimelineAt(&t,&s,1001,&f));
         CHECK(!t.count && !f.authority.ready && f.position[0]==0);
+        if (invalid>=3) {
+            CHECK(t.have_newest && t.newest.received_sequence==1 && t.last_now==1001);
+            CHECK(!CoopRemoteTimelineAt(&t,&s,1002,&f) && !t.count);
+            CHECK(t.diagnostics.resets[COOP_TIMELINE_RESET_INVALID]==1);
+            CoopRemoteSnapshot older=sample(1002,0,9);
+            CHECK(!CoopRemoteTimelineAt(&t,&older,1003,&f) && !f.authority.ready);
+            CHECK(t.have_newest && t.newest.received_sequence==1);
+        } else CHECK(!t.have_newest); /* Explicit inactive/unagreed/withdrawn. */
     }
     return 1;
 }

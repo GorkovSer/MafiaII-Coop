@@ -274,8 +274,14 @@ int CoopRemoteTimelineAt(CoopRemoteTimeline *t, const CoopRemoteSnapshot *curren
         }
         increment(&t->diagnostics.refusals[refusal]);
         t->diagnostics.last_refusal_reason=(unsigned int)refusal;
-        if (t->have_newest || t->count) reset_stream(t,reset,0,0);
-        t->last_now=0; return 0;
+        /* An unusable candidate cannot revoke the accepted packet's identity.
+           Otherwise one malformed/expired read followed by an older sequence
+           could reseed an empty history. Only real withdrawal ends the stream.
+           Repeated refusal of an already empty presentation is not a reset. */
+        int withdrawal=reset==COOP_TIMELINE_RESET_WITHDRAWAL;
+        if (t->count || t->diagnostics.presentation_valid || (withdrawal && t->have_newest))
+            reset_stream(t,reset,!withdrawal,0);
+        t->last_now=withdrawal ? 0 : now; return 0;
     }
     if (t->count>COOP_TIMELINE_CAPACITY) reset_stream(t,COOP_TIMELINE_RESET_CORRUPT,0,0);
     if (t->have_newest && !same_world(&t->newest,&s)) reset_stream(t,COOP_TIMELINE_RESET_SCOPE,0,0);

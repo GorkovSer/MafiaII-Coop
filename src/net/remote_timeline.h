@@ -102,8 +102,9 @@ int CoopRemoteTimelineAt(CoopRemoteTimeline *timeline,
    resets history/statistics/playback, retaining accepted-packet watermark and
    the receive-clock floor. Reset likewise retains config/watermark/clock floor
    and lifetime diagnostics. Neither
-   grants freshness or permission to reuse a cached snapshot. A new scope or
-   receiver withdrawal still clears stream identity as in PR21. */
+   grants freshness or permission to reuse a cached snapshot. Invalid/expired
+   candidates clear presentation but retain accepted packet identity/clock floor.
+   A new valid scope or true receiver withdrawal clears stream identity. */
 void CoopRemoteTimelineDefaultConfig(CoopTimelineConfig *out);
 int CoopRemoteTimelineConfigure(CoopRemoteTimeline *timeline, const CoopTimelineConfig *config);
 void CoopRemoteTimelineReset(CoopRemoteTimeline *timeline);

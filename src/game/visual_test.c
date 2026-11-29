@@ -184,13 +184,15 @@ static void tick(void) {
     apply_pose(p,direction,phase,now);
 }
 static void network_tick(void) {
-    ULONGLONG now=GetTickCount64();
     CoopRemoteSnapshot s;
     if(!CoopNetworkReadRemoteVisual(&s)) {
         if(entity) record("scope_withdrawn",guid);
         CoopRemoteTimelineWithdraw(&timeline);
         retire(); return;
     }
+    /* Read first, then sample the comparison clock. The worker can publish
+       a newer millisecond between an earlier clock read and this mailbox copy. */
+    ULONGLONG now=GetTickCount64();
     if(entity && (s.session_id!=owner_scope.session_id ||
         s.connection_generation!=owner_scope.connection_generation ||
         s.world_generation!=owner_scope.world_generation || s.epoch!=owner_scope.epoch ||
