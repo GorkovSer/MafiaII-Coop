@@ -16,6 +16,8 @@ from factory_audit import inspect_factory
 from story_audit import inspect_story
 from entity_audit import inspect_entity
 from story_trace import collect_story_trace, validate_trace_options
+from datastore_audit import inspect_datastore
+from quest_audit import inspect_selected_quest, inspect_quest_tree
 
 
 def main():
@@ -25,6 +27,10 @@ def main():
     parser.add_argument('--sample-seconds', type=float, default=0)
     parser.add_argument('--story-sample-seconds', type=float, default=0)
     parser.add_argument('--story-interval-ms', type=int, default=100)
+    parser.add_argument('--story-variables', action='store_true',
+                        help='Include bounded named-variable candidates in the private story report')
+    parser.add_argument('--story-quest', action='store_true',
+                        help='Include bounded quest object candidates in the private story report')
     parser.add_argument('--entity-guid', type=lambda value: int(value, 0), action='append', default=[])
     args = parser.parse_args()
     try:
@@ -125,6 +131,11 @@ def main():
                 result['save_manager_candidate']['ids'].append(u32(record+8) if record else None)
         result['story_context_candidates'] = inspect_story(
             game, u32, read, result['save_manager_candidate']['ids'])
+        if args.story_variables:
+            result['story_context_candidates']['datastore'] = inspect_datastore(u32, read)
+        if args.story_quest:
+            result['story_context_candidates']['quest'] = inspect_selected_quest(read)
+            result['story_context_candidates']['quest_tree'] = inspect_quest_tree(read)
         if args.story_sample_seconds:
             def alive():
                 exit_code = w.DWORD()
@@ -132,10 +143,19 @@ def main():
                     raise c.WinError(c.get_last_error())
                 return exit_code.value == 259  # STILL_ACTIVE, retained handle.
 
+            def sample_story():
+                observation = inspect_story(u32(0x1abfe14), u32, read,
+                                            result['save_manager_candidate']['ids'])
+                if args.story_variables:
+                    observation['datastore'] = inspect_datastore(u32, read)
+                if args.story_quest:
+                    observation['quest'] = inspect_selected_quest(read)
+                    observation['quest_tree'] = inspect_quest_tree(read)
+                return observation
+
             trace_started_utc_ms = time.time_ns() // 1000000
             result['story_trace'] = collect_story_trace(
-                lambda: inspect_story(u32(0x1abfe14), u32, read,
-                                      result['save_manager_candidate']['ids']),
+                sample_story,
                 alive, args.story_sample_seconds, args.story_interval_ms)
             result['story_trace']['started_utc_ms'] = trace_started_utc_ms
             result['story_trace']['catalogue_sampled_at_start'] = True

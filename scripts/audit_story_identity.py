@@ -213,6 +213,55 @@ def audit(path):
     match(0x597ff4, bytes.fromhex('8bbeb404000083ff647c08'))
     match(0x5981f2, bytes.fromhex('8b5424108d04408d0486b9020000006689480c895008'))
 
+    # Datastore's separately registered DATA reader. This restores a generic
+    # variable table, not an independently verified loaded-checkpoint token.
+    match(0x58b1a9, bytes.fromhex('8dbec02500006a118bcf'))
+    match(0x58b1dc, bytes.fromhex('c70710aa9001893524feab01'))
+    match(0x597fd0, bytes.fromhex('81c1c02500006a05518b0d480cac01e8bc23c300c20400'))
+    match(0x190aa10, struct.pack('<III', 0x597d70, 0x597d80, 0x597d90))
+    match(0x597d80, bytes.fromhex('8b0d24feab01e9a53cffff'))
+    match(0x597d70, bytes.fromhex('8b0d24feab01e9053bffff'))
+    match(0x58b880, bytes.fromhex('8b4424048378040553568b308bd90f858d010000'))
+    match(0x58b896, bytes.fromhex('e875fbffff8b068b106a08bd01000000558bceffd2'))
+    match(0x58b919, bytes.fromhex('0fb74f0833c090'))
+    match(0x58b936, bytes.fromhex('0fb74f0a33c08d642400'))
+    match(0x58b99b, bytes.fromhex('6a208b47048b168b12508bceffd2'))
+    match(0x58ba18, bytes.fromhex('8bcee8717729015f5d5eb0015bc20400'))
+    match(0x58ba30, bytes.fromhex('8b4424048378040553568b308bd90f8533010000'))
+    match(0x58ba6e, bytes.fromhex('8983b404000085c0'))
+    match(0x58bab5, bytes.fromhex('6689470833c0eb038d4900'))
+    match(0x58bad5, bytes.fromhex('6689470a0fb747086683f802742e6683f80574286683f801'))
+    match(0x58bb11, bytes.fromhex('6a208b168b42048bceffd08947044583c70c'))
+    match(0x58bb4d, bytes.fromhex('89abb824000085ed7617'))
+    match(0x58bb62, bytes.fromhex('88841fb8040000473bfd72e9'))
+    match(0x58bb6e, bytes.fromhex('8bcee83b7629015f5d5eb0015bc20400'))
+
+    # A distinct serialized QUEST_MANAGER, not an authorization source. The
+    # selected object's +0x0c is a serialized lookup key, not yet a checkpoint.
+    match(0x11bcac3, bytes.fromhex('83f81c7506b84cc29001c3'))
+    match(0x190c24c, b'QUEST_MANAGER\0')
+    match(0xa224d0, bytes.fromhex('566a1c8bf1e8d6a67900c706ccae9601'))
+    match(0xef96d0, bytes.fromhex('b9d8fecb01e81685baff'))
+    match(0xaa1c0d, bytes.fromhex('c707ccae9601c7470c00000000'))
+    match(0x196aecc, struct.pack('<III', 0xa995b0, 0xaa1ef0, 0xa3de80))
+    match(0xaab50e, bytes.fromhex('897610'))
+    match(0xaab526, bytes.fromhex('68a0dea3005668aa0000008bc88b421c6a1bffd0'))
+    match(0xa3dea0, bytes.fromhex('568d71048b0d480cac016a0256e8eec47800'))
+    match(0xa3deb2, bytes.fromhex('8b0d480cac016a0356e8e0c47800'))
+    match(0xa3dec0, bytes.fromhex('8b0d480cac016a0656e8d2c478005ec20400'))
+    match(0xaa1ef0, bytes.fromhex('8b490ce9a8feffff'))
+    match(0xaa1db8, bytes.fromhex('83f802751c'))
+    match(0xaa1dd9, bytes.fromhex('83f8030f8599000000'))
+    match(0xaa1e03, bytes.fromhex('56e88778ffff8b480c83c404'))
+    match(0xaa1e6a, bytes.fromhex('8b4010894320'))
+    match(0xaa1e7b, bytes.fromhex('83f8067529'))
+    match(0xa996d0, bytes.fromhex('6a208bceffd289470c'))
+    match(0xaa1bf9, bytes.fromhex('8d7e046a1c8bcfc70694c39601'))
+    match(0xaa1c4f, bytes.fromhex('8946188848158b46188940048b461889008b4618894008'))
+    match(0xa92dc4, bytes.fromhex('c70194be9601894108894114'))
+    match(0xa5b001, bytes.fromhex('8b51048b420480781500'))
+    match(0xa5b015, bytes.fromhex('39700c76058b4008eb048bd08b00'))
+
     return dict(schema=1, sha256=EXPECTED, game_api_calls=0, memory_writes=0,
                 mode_values={name: value for _, _, name, _, value in modes},
                 playing_chapter_is_chapter_number=False,
@@ -256,6 +305,23 @@ def audit(path):
                 script_variables_global='01abfe24',
                 script_progress_names=['missionNumber', 'missionPart'],
                 script_progress_checkpoint_mapping_verified=False,
+                datastore_save_callback_vtable='0190aa10',
+                datastore_save_registered_layer=5,
+                datastore_save_read_callback='0058ba30',
+                datastore_save_write_callback='0058b880',
+                datastore_save_prefix_byte=1,
+                datastore_callback_subobject_offset=0x25c0,
+                datastore_restored_count_offset=0x4b4,
+                datastore_restored_pool_offset=0x4b8,
+                datastore_restored_pool_length_offset=0x24b8,
+                datastore_read_success_is_world_completion=False,
+                quest_manager_static_address='01cbfed8',
+                quest_save_callback_vtable='0196aecc',
+                quest_save_registered_layers=[2, 3, 6],
+                quest_save_read_callback='00aa1da0',
+                quest_selected_object_offset=0x20,
+                quest_serialized_lookup_key_offset=0x0c,
+                quest_lookup_key_is_checkpoint_verified=False,
                 candidate_meaning_verified=False,
                 candidate_lifetime_verified=False, world_identity_verified=False)
 
