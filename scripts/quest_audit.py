@@ -108,7 +108,12 @@ def inspect_quest_tree(read_bytes, include_objectives=False):
                 # AddObjective(nameText) derives this field from its text input.
                 # It can repeat. Slot is an observation coordinate, not a stable
                 # identity across removal/reload or a host-issued network ID.
-                objectives.append(dict(slot_candidate=slot, text_id_candidate=text_id, state_word_candidate=obj_state,
+                # SetName stores this opaque 64-bit token; native lookup scans
+                # from the vector's end. Neither token nor text proves a unique
+                # instance, and no hash algorithm is assumed here.
+                name_words = list(struct.unpack_from('<2I', objective, 0x18))
+                objectives.append(dict(slot_candidate=slot, text_id_candidate=text_id,
+                                       name_token_words_candidate=name_words, state_word_candidate=obj_state,
                                        state_label_candidate=OBJECTIVE_STATE_LABELS.get(obj_state)))
             total_objectives += amount
             candidate['objective_candidates'] = objectives

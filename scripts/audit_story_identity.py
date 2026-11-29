@@ -309,6 +309,20 @@ def audit(path):
     match(0xa995c5, bytes.fromhex('6a208bd9e8628296ff'))
     match(0xa995d5, bytes.fromhex('8b4c244c51538bc8e85e92f8ff'))
     match(0xa99614, bytes.fromhex('893a83c204895108'))
+    # Name lookup is a reverse vector scan comparing both stored token words.
+    match(0x1aa9980, struct.pack('<2I', 0x196c2e0, 0xa53f00))
+    match(0x196c2e0, b'FindObjectiveByName\0')
+    match(0xa4de5f, bytes.fromhex('e86cf2dc008d4c2404518bcee89001ffff'))
+    match(0xa3e020, bytes.fromhex('8b4ffc83ef04534ee8e348feff84c0750d'))
+    match(0xa22910, bytes.fromhex('8b51188b4424043b1075108b491c3b48047508'))
+    match(0xa22900, bytes.fromhex('83c118e9c8a7df00'))
+    # Save/read reconstructs a fresh child and restores state and name token.
+    match(0xa3e274, bytes.fromhex('8b4f108b068b106a20518bceffd2'))
+    match(0xa3e2a4, bytes.fromhex('8b4f1c8b571851528bcee8bdc5a2ff'))
+    match(0xa3e2dc, bytes.fromhex('6a208bf8e84b359cff'))
+    match(0xa3e2ec, bytes.fromhex('8b4c241057518bc8e84745feff'))
+    match(0xa3e31c, bytes.fromhex('89470ce8ecc6a2ff89471889571c'))
+    match(0xa99787, bytes.fromhex('5756e8324bfaff'))
 
     return dict(schema=1, sha256=EXPECTED, game_api_calls=0, memory_writes=0,
                 mode_values={name: value for _, _, name, _, value in modes},
@@ -378,6 +392,12 @@ def audit(path):
                 objective_parent_offset=8, objective_text_id_offset=0x10,
                 objective_text_id_is_unique=False,
                 objective_add_allocates_new_instance=True,
+                objective_name_token_offset=0x18,
+                objective_name_token_unique_verified=False,
+                objective_name_lookup_order='reverse_vector',
+                objective_restore_allocates_new_instance=True,
+                objective_save_method='00a3e260',
+                objective_restore_method='00a3e2c0',
                 quest_objective_vector_begin_offset=0x38,
                 candidate_meaning_verified=False,
                 candidate_lifetime_verified=False, world_identity_verified=False)
