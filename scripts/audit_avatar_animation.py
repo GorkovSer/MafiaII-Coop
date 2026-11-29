@@ -56,6 +56,12 @@ FINGERPRINTS = (
     ("stand_descriptor_update", 0xef5ab3, "b8a06f9100"),
     ("stand_enter_physics", 0x916f53, "8b8e900100008b018b501c"),
     ("stand_finish_physics", 0x917013, "8b8f900100008b118b46188b522450ffd2"),
+    ("physics_position_getter", 0x18ae690, "8d81d8010000c3"),
+    ("physics_pair_getter", 0x18ae6e0, "8d8114020000c3"),
+    ("physics_record_acquire", 0x18b8050, "8b4424046bc05c0381d002000066ff4004c20400"),
+    ("physics_record_release_count", 0x18d05e3, "6bc05c66ff4c3804"),
+    ("physics_handle_release_count", 0x18b7ea6, "6bc05c0381d002000066ff4804"),
+    ("reset_pair_source", 0x919e70, "8b89900100008b018b505c"),
 )
 
 
@@ -103,6 +109,11 @@ def audit(path):
         "model_clone": {"entry": "0x014ec8f0", "worker": "0x014ec280",
                         "global_scratch": ["0x01ac2708", "0x01ac2604"],
                         "independent_animation_controller_verified": False},
+        "physics_records": {"candidate_vtable": "0x01a72a58", "stride": 92,
+                            "table_pointer_offset": 720, "free_head_offset": 732,
+                            "acquire": "0x018b8050", "release_pointer": "0x018d05c0",
+                            "release_handle": "0x018b7ea0", "count_word_offset": 4,
+                            "acquire_is_read_only": False, "live_layout_verified": False},
         "rejected_legacy_entries": {
             "0x00d7fc50": "Function tail with unmatched stack/register restoration",
             "0x00d6fd40": "Inside mov ecx,[esi+8] at 0x00d6fd3e",

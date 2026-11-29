@@ -93,7 +93,10 @@ vtable0x18f11d4 из controller+0xc8. Её initializer0x95f8b0 вызывает�
 шаг — различить queue/retained/task/child lifetime и источник post-abort motion.
 Stand descriptor0x1cbdf90 задаётся static initializer; enter/update работают
 с отдельным physics handle Stand+0x18. Queue membership не доказывает stop.
-Подробный путь сохранён в audit document. Helper содержит44 fingerprints,
+Physics record table имеет stride0x5c; slot+0x3c lookup удерживает word ref,
++0x40 отпускает pointer ref, +0x24 — handle ref. Не использовать lookup как
+read-only getter; capacity/active/lifetime ещё нужны до live observation.
+Подробный путь сохранён в audit document. Helper содержит50 fingerprints,
 не запускался.
 Native animation/reset вызовы и физический backend не подключены.
 

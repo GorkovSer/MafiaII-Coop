@@ -55,7 +55,7 @@ remote stop shortcut.
 
 ## Артефакт и следующий шаг
 
-Новый scripts/audit_avatar_animation.py содержит44 точечных fingerprints,
+Новый scripts/audit_avatar_animation.py содержит50 точечных fingerprints,
 полный EXE hash, PE32/base/executable-section bounds и вывод static evidence
 с runtime_calls_allowed=false. **Новый скрипт не запускался**: fingerprints
 записаны по прочитанному objdump, не выдаются за его успешный прогон.
@@ -258,3 +258,38 @@ reference, physics handle completion и отсутствие движения �
 или считать неизменный handle признаком зависания: update true допустим.
 Этот разбор уточняет будущие наблюдения; physics methods не вызываются новым
 кодом. Пять fingerprints добавлены по disassembly, helper не запускался.
+
+## Physics record lookup удерживает ссылку
+
+Поиск pointer word0x18ae690 в PE дал один table occurrence0x1a72aac.
+С учётом известного slot+0x54 это кандидат vtable `0x1a72a58`; записи VA
+этой таблицы в executable code дополнительно найдены на0x18d6389/0x18d9038.
+Первая подтверждена disassembly от0x18d6380. Это таблица данного файла,
+не наблюдение vtable у live Human. Прочитанные slots:
+
+| Slot | Target | Статически установленное действие |
+| --- | --- | --- |
+| +0x1c | 0x18d75b0 | Создание typed physics record через allocator0x18d7530; полный failure contract ещё не установлен |
+| +0x24 | 0x18b7ea0 | Decrement low16 count записи по handle; при0 возврат в free list |
+| +0x3c | 0x18b8050 | table[handle] с stride0x5c; increment word record+4; вернуть pointer |
+| +0x40 | 0x18d05c0 | Pointer→index через stride0x5c; decrement того же word; при0 возврат в free list |
+| +0x54 | 0x18ae690 | Вернуть physics+0x1d8 — источник уже используемой позиции |
+| +0x5c | 0x18ae6e0 | Вернуть physics+0x214 — источник двух float для Reset |
+
+Table pointer находится в physics+0x2d0, free head — в+0x2dc. При освобождении
+record+4 low16 переиспользуется как следующий free index. Поэтому его нельзя
+называть refcount для всех записей без проверки active/lifetime. Флаг bit30,
+который проверяет Stand update, лежит в старшей части того же DWORD+4;
+изменение всего DWORD испортит и flags, и count/free linkage.
+
+Существенный вывод: slot+0x3c **не read-only getter**. Stand парно вызывает
++0x3c/+0x40; после завершения дополнительно снимает handle ref через+0x24.
+Вызов lookup ради диагностики без правильного release меняет native lifetime.
+Не добавлять его в read-only capture и не отпускать заимствованный handle.
+Для будущего raw observation ещё нужны установленная capacity, bounds,
+активность, идентичность physics/owner и проверенный owner thread; их нельзя
+заменить stride или одним читаемым pointer. Не реализовано live чтение таблицы.
+
+0x919e70 копирует из physics+0x214 два float; смысл/единицы этой пары пока не
+доказаны. Это не основание именовать её velocity или обнулять ради stop.
+Шесть fingerprints и metadata добавлены в audit helper; он не запускался.
