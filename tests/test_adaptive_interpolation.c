@@ -133,7 +133,7 @@ static int isolated_anomaly_after_warmup(void) {
 }
 static int render_clock_is_monotonic(void) {
     CoopRemoteTimeline t={0}; CoopRemoteFrame f; CHECK(adaptive(&t));
-    uint64_t next=1000,previous=0; uint32_t seq=0; CoopRemoteSnapshot s={0};
+    uint64_t next=1000,previous=0,two_frames_ago=0; uint32_t seq=0; CoopRemoteSnapshot s={0};
     unsigned int rises=0; unsigned int last_delay=100;
     for (uint64_t now=1000;now<=16000;now+=10) {
         if (now==next) {
@@ -143,7 +143,12 @@ static int render_clock_is_monotonic(void) {
         CHECK(CoopRemoteTimelineAt(&t,&s,now,&f));
         CHECK(f.presentation_ms>=previous);
         CHECK(f.presentation_ms<=s.state_received_ms && f.presentation_ms<=now);
-        if (previous) CHECK(f.presentation_ms-previous<=12); /* 10ms + floor(10/4). */
+        /* 10ms plus up to three crossed quarter-clock boundaries. This is the
+           per-call quantization bound; it does not assert game smoothness. */
+        if (previous) CHECK(f.presentation_ms-previous<=13);
+        /* Two 10ms intervals allow 25ms total, not 13ms on both calls. */
+        if (two_frames_ago) CHECK(f.presentation_ms-two_frames_ago<=25);
+        two_frames_ago=previous;
         previous=f.presentation_ms;
         unsigned int delay=diagnostics(&t).delay_ms;
         rises+=delay>last_delay; last_delay=delay;

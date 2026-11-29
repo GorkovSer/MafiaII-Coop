@@ -204,9 +204,16 @@ static uint64_t presentation_time(CoopRemoteTimeline *t, uint64_t now) {
         if (d->presentation_valid) {
             if (target<d->presentation_ms) target=d->presentation_ms;
             uint64_t elapsed=now-t->last_render_now;
-            uint64_t budget=add_saturating(elapsed,elapsed/4);
+            /* Count crossed quarter-clock boundaries rather than discarding
+               elapsed%4 on every callback. At 1..3ms cadence, floor(elapsed/4)
+               otherwise supplies no catch-up at all. This bonus telescopes
+               across calls, needs no stored credit and is zero at equal now. */
+            uint64_t extra=now/4-t->last_render_now/4;
+            uint64_t budget=add_saturating(elapsed,extra);
             uint64_t limit=add_saturating(d->presentation_ms,budget);
-            if (target>limit) target=limit; /* Gentle 1.25x catch-up before age cap. */
+            /* 1.25x over clock windows; at most 1ms of integer phase rounding.
+               The configured age cap below still takes priority. */
+            if (target>limit) target=limit;
         }
         /* Avoid an arbitrarily deep playback debt after underflow. When data
            exists, the configured maximum takes precedence over gentle catch-up.

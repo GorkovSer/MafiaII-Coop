@@ -1,7 +1,7 @@
 # Adaptive interpolation — код и синтетические проверки
 
 Текущий consumer follow-up: [AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md](AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md).
-Новый Withdraw API, visual cadence/opt-in и actor config **не собраны и не
+Новый Withdraw API, visual cadence/opt-in, actor config и fractional catch-up **не собраны и не
 тестированы** по текущему указанию пользователя. Результаты ниже относятся
 к прежнему timeline PR22, не к новым изменениям потребителей.
 
@@ -186,8 +186,11 @@ gap/relocation очищают окно и playback, сохраняя totals и �
 permission gate. Обновление политики начинается после 8 положительных интервалов
 по default. Используются только локальные receive timestamps, не sender time.
 При увеличении delay playhead может удерживаться, но не убывает. Снижение delay
-догоняется со скоростью не более elapsed + floor(elapsed/4); при одинаковом now
-временного бюджета нет. При последнем шаге к min после стабилизации допускается
+догоняется с бюджетом elapsed + floor(now/4) - floor(previous_render_now/4).
+Это новый, ещё не запущенный follow-up: старый floor(elapsed/4) терял дробный
+бюджет на каждом callback и при интервалах1..3ms совсем не давал догонять.
+Новый бюджет в среднем1.25x с погрешностью целочисленной фазы меньше1ms;
+при одинаковом now временного бюджета нет. При последнем шаге к min после стабилизации допускается
 снижение и в deadband, иначе политика могла бы навсегда застрять на min+5/min+10.
 
 Краткий underflow удерживает последний доступный pose. Позиция и угол берутся

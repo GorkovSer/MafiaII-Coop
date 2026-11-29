@@ -62,7 +62,9 @@ Adaptive не включать по replay-таблице: реальный mail
 вместо 50ms throttle. Эти изменения пока не проверены запуском.
 Дополнительный source review: Reset/Configure сохраняют receive-clock floor;
 adaptive достигает ceiling custom диапазона короче10ms без overshoot.
-Ни этот follow-up, ни новые пограничные сценарии не запускались.
+Catch-up использует crossed quarter-clock boundaries, чтобы не терять весь
+дробный бюджет при render cadence1..3ms; в исходнике существующего сценария
+заданы границы13ms за10ms и25ms за20ms. Ни follow-up, ни сценарий не запускались.
 Physical-stop/AI arbitration остаются отдельной незавершённой задачей.
 
 После назначения соответствующей задачи:

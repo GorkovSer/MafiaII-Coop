@@ -18,6 +18,7 @@
 | Actor smoothing config | Enable предоставляет только default fixed и каждый раз стирает timeline | Отдельный ConfigureSmoothing принимает валидный fixed/adaptive config, только без owned/retiring handle |
 | Local Reset/Configure | Сохраняют packet watermark, но last_now=0 позволяет представить ту же позу при времени ниже уже принятой границы | Сохранена и receive-clock floor; её снимает настоящий stream withdrawal |
 | Adaptive custom range | Увеличение требует wanted>=delay+10 даже при max_delay меньше этого значения | Последний шаг ограничен оставшимся запасом до max, с прежними тремя голосами |
+| Частые render callbacks | floor(elapsed/4) даёт0 при каждом dt1..3ms; после снижения policy delay presentation не догоняет | Bonus считается как floor(now/4)-floor(previous_render_now/4), без накопителя/аллокаций |
 
 Это причинные связи, видимые чтением кода, не измеренные рывки/FPS или
 результаты игровых проверок. Увеличение частоты game calls может повлиять на
@@ -104,6 +105,14 @@ Reset/Configure больше не обнуляют last_now: если приня
 pressure и три qualifying intervals. При min=max growth отсутствует. Default
 100..200ms сохраняет шаг10 до ceiling; параметры по peer не принимаются.
 
+Catch-up budget больше не округляется независимо на каждом callback. При
+последовательных dt1ms старый дополнительный бюджет всегда0, новый распределён
+по четвертям монотонных часов. Сумма extra по последовательным callbacks
+телескопируется; неиспользованные целые бюджеты не копятся. Локальная граница
+для dt10ms теперь12/13ms в зависимости от фазы, для dt0ms бюджет0. Age cap
+по-прежнему имеет приоритет; нет нового predictor или изменения TTL/scope.
+Это арифметическое обоснование по коду, не результат прогона.
+
 ## Cadence и диагностика
 
 Visual network pose использует position и heading/heading_valid одного
@@ -121,8 +130,12 @@ last reset/refusal reason и latency clamp count. Это receiver-local diagnost
 
 ## Что проверить после отдельного разрешения
 
-Сейчас выполнены только чтение/diff и проверка состава файлов. Новые тестовые
-файлы/runner не добавлялись; прежние O0/O2/replay результаты PR22 относятся
+Сейчас выполнены только чтение/diff и проверка состава файлов. В исходнике
+существующего render_clock сценария граница для dt10ms согласована с новой
+целочисленной фазой (13ms вместо12), а суммарное продвижение за два таких
+интервала ограничено25ms, чтобы не разрешать13ms на каждом callback.
+Новые файлы/runner не добавлялись,
+сам сценарий **не запускался**; прежние O0/O2/replay результаты PR22 относятся
 к прежней версии и не доказывают работоспособность новых consumers/API.
 
 1. Withdraw: config/lifetime counters сохраняются; history/watermark/receive
@@ -136,6 +149,9 @@ last reset/refusal reason и latency clamp count. Это receiver-local diagnost
    key, offline mode, конфликты с другими diagnostic modes.
    Adaptive API ranges100..105,100..107,100..100: bounded growth после голосов,
    отсутствие overshoot, stable recovery к min и прежний default100..200.
+   Затем render cadence0/1/2/3/10/16ms и нерегулярные callbacks: без rewind,
+   fractional catch-up при снижении delay, без накопления неиспользованного
+   бонуса. Проверить отдельно age-cap override и UINT64 saturation.
 4. Все прежние timeline/actor/foundation/visual event regressions; полная
    runtime сборка с pinned Toolchain и Werror. Команды — существующие
    tests/run-adaptive-interpolation.ps1, tests/test-remote-timeline.ps1,
