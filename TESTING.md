@@ -1145,6 +1145,14 @@ AI arbitration, verified loaded-world production, combat/vehicles/NPC authority,
 two-PC mission failure/reload and host-save acceptance remain incomplete.
 # 2026-11-29: integrated adaptive source, default remains fixed
 
+Additional diagnostics: test_datastore_audit10/10 and test_quest_audit13/13 PASS;
+pinned static SAVE/DATA/QUEST callback and tree-layout byte checks PASS.
+Real private variable trace45s889samples/11 retained, quest trace60s1187samples/
+5 retained. Selected quest was absent while complete validated tree contained
+3 candidate objects; no HUD/state meaning or checkpoint identity inferred.
+Both diagnostics workers exited0 with original profile changes0, DISPLAY2,
+windowed/muted and audio errors0. These scripts do not change the game DLL.
+
 Local merge of PR22 head663f5f8 plus corrected legacy clock fixture: complete
 adaptive runner O0/O2 PASS (legacy17/17, clock,16 adaptive groups), six replay
 traces generated. Expanded actor/foundation regressions PASS; full runtime
