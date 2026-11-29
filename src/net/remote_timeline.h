@@ -104,7 +104,9 @@ int CoopRemoteTimelineAt(CoopRemoteTimeline *timeline,
    and lifetime diagnostics. Neither
    grants freshness or permission to reuse a cached snapshot. Invalid/expired
    candidates clear presentation but retain accepted packet identity/clock floor.
-   A new valid scope or true receiver withdrawal clears stream identity. */
+   A new valid scope or true receiver withdrawal clears stream identity.
+   NULL/not-ready/inactive/unagreed withdrawal takes precedence over clock
+   rollback and always returns no pose; it cannot authorize cached data. */
 void CoopRemoteTimelineDefaultConfig(CoopTimelineConfig *out);
 int CoopRemoteTimelineConfigure(CoopRemoteTimeline *timeline, const CoopTimelineConfig *config);
 void CoopRemoteTimelineReset(CoopRemoteTimeline *timeline);

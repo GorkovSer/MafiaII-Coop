@@ -70,6 +70,10 @@ packet identity при пустом presentation. Для владельца game
 handoff описана ещё одна clock-before-lock гонка в read_agreed; сам bridge не
 менялся. Новые invalid/expiry ожидания в исходниках сценариев не запускались.
 Physical-stop/AI arbitration остаются отдельной незавершённой задачей.
+Дополнительная правка timeline: true withdrawal обрабатывается до clock rollback,
+иначе NULL/inactive/unagreed сохраняли уже отозванный watermark/clock floor.
+Invalid/expired всё ещё сохраняют защиту; исходник clock fixture дополнен
+четырьмя вариантами withdrawal/rejoin, но не запускался. Новая сборка не сделана.
 
 Статический animation audit: в pinned EXE ScriptAnimPlay работает через
 HumanScript/AI scheduler, а SDK stop/reset addresses — proxy-this entry,

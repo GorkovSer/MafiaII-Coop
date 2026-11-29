@@ -21,6 +21,7 @@
 | Частые render callbacks | floor(elapsed/4) даёт0 при каждом dt1..3ms; после снижения policy delay presentation не догоняет | Bonus считается как floor(now/4)-floor(previous_render_now/4), без накопителя/аллокаций |
 | Snapshot/clock order | now захвачен до receiver read; worker может опубликовать уже следующий tick | Visual consumer получает snapshot перед своим GetTickCount64; future-time guard не ослабляется |
 | Invalid/expired candidate | Отказ стирает newest и last_now; старый sequence может заново заполнить пустую историю | Presentation очищается, accepted watermark и clock floor сохраняются до реального withdrawal/нового valid scope |
+| Withdrawal при clock rollback | Clock guard срабатывает раньше явного NULL/inactive/unagreed, оставляя identity и прежний clock floor | Явный отзыв потока обрабатывается первым, сбрасывает identity/floor без позы; malformed/expired сохраняют защиту |
 
 Это причинные связи, видимые чтением кода, не измеренные рывки/FPS или
 результаты игровых проверок. Увеличение частоты game calls может повлиять на
@@ -201,6 +202,12 @@ lock; простой loopback PASS не доказывает отсутстви�
 Mafia до старта, отдельный профиль, не закрывать пользовательскую игру;
 после штатного выхода child/launcher exits, original profile diff и lifetime
 balance. Пока остаётся Draft/source-only, без merge, release и установки.
+
+Дополнен исходник существующего alias/clock сценария: четыре вида withdrawal
+при now1100→900, повторное withdrawal без нового reset, новая session при950.
+До исправления первый вызов учитывался как CLOCK и сохранял newest/last_now1100;
+после правки ветка WITHDRAWAL явно очищает их до clock guard. Это сравнение
+исходного control flow, не результат запуска. Fixture/сборка не выполнялись.
 
 ## Следующий функциональный пробел — анимация
 
