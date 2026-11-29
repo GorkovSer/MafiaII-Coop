@@ -1,8 +1,10 @@
 # Текущее состояние и передача работы
 
 Сверено 2026-11-29. Текущая задача: сетевые аватары и adaptive consumers,
-**пока без тестов** по прямому указанию пользователя. Новый follow-up не собран
-и не запущен; прежние PASS не распространяются на него.
+**пока без тестов** по прямому указанию пользователя. На checkpoint0710dc0 три
+изменённых production units скомпилированы Clang23.1.5/x86 с Werror (exit0);
+COFF-i386 подтверждён. Полный runtime не скомпонован и не запущен; прежние
+PASS не распространяются на новые consumers. Отчёт и flags — в их handoff.
 Это рабочая сводка, а не журнал разрешений. Текущая задача
 и границы файлов в чате имеют приоритет. Старые запреты/разрешения тестов
 не переносить из исторических отчётов.
@@ -16,7 +18,7 @@
 | Mission foundation и quest diagnostics | codex/mission-core-20261129, [PR24](https://github.com/GorkovSer/MafiaII-Coop/pull/24) → ветка PR23 | Draft, source checkpoint `32e9d54` |
 | Adaptive timeline | codex/adaptive-interpolation, [PR22](https://github.com/GorkovSer/MafiaII-Coop/pull/22) → development | Draft, head `5c8e85c`, R1 исправлен |
 | Чистка | codex/repository-cleanup-20261129, [PR25](https://github.com/GorkovSer/MafiaII-Coop/pull/25) → ветка PR24 | Draft; документы и временные файлы |
-| Avatar/adaptive consumers | codex/avatar-adaptive-consumers, [PR26](https://github.com/GorkovSer/MafiaII-Coop/pull/26) → ветка PR25 | Code-only; lifecycle/cadence/config, сохранение clock floor и bounded growth |
+| Avatar/adaptive consumers | codex/avatar-adaptive-consumers, [PR26](https://github.com/GorkovSer/MafiaII-Coop/pull/26) → ветка PR25 | Три production units compile-only; полный runtime/тесты не выполнены |
 
 Основной разработчик владеет launcher/session/mission integration. Новое
 поручение timeline-соавтору включает remote_actor и visual consumer; launcher,
@@ -56,7 +58,7 @@ checkpoint producer. Quest keys, text IDs, name tokens и slots могут по�
 и ObjectiveStates различаются; memory reads неатомарны.
 
 Adaptive не включать по replay-таблице: реальный mailbox coalesces events;
-нужно игровое сравнение. В новом, ещё не собранном follow-up model retire
+нужно игровое сравнение. В новом, ещё не запущенном follow-up model retire
 отделён от stream withdrawal, config/diagnostics сохраняются; добавлен только
 локальный opt-in, default fixed100. Сетевая поза применяется на каждом callback
 вместо 50ms throttle. Эти изменения пока не проверены запуском.
@@ -73,7 +75,7 @@ Physical-stop/AI arbitration остаются отдельной незавер�
 Дополнительная правка timeline: true withdrawal обрабатывается до clock rollback,
 иначе NULL/inactive/unagreed сохраняли уже отозванный watermark/clock floor.
 Invalid/expired всё ещё сохраняют защиту; исходник clock fixture дополнен
-четырьмя вариантами withdrawal/rejoin, но не запускался. Новая сборка не сделана.
+четырьмя вариантами withdrawal/rejoin, но не запускался. Полного runtime build нет.
 Actor: stopped acknowledgement теперь снимается перед move. При частично
 отправленной команде с отказом retire требует новый успешный stop до удаления;
 при stop refusal владение сохраняется. Partial-failure actor fixture дополнен
@@ -125,7 +127,7 @@ Native animation/reset вызовы и физический backend не под�
 | Установка / два ПК / сейв | [CODEX_TWO_PC_RUNBOOK.md](CODEX_TWO_PC_RUNBOOK.md), [TWO_PC_TEST.md](TWO_PC_TEST.md), [TEST_SAVE.md](TEST_SAVE.md) |
 | Сборка / Git | [BUILD_PACKAGING.md](BUILD_PACKAGING.md), [GITHUB.md](GITHUB.md) |
 | Timeline | [ADAPTIVE_INTERPOLATION_HANDOFF.md](ADAPTIVE_INTERPOLATION_HANDOFF.md), [PR22_REVIEW.md](PR22_REVIEW.md) |
-| Avatar/adaptive consumers | [AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md](AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md) — новый код, не собран/не тестирован |
+| Avatar/adaptive consumers | [AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md](AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md) — три .c compile-only; без link/runtime/test acceptance |
 | Mission foundation | [MISSION_STATE_HANDOFF.md](MISSION_STATE_HANDOFF.md) |
 | Quest / restore / identity | [STORY_IDENTITY.md](STORY_IDENTITY.md), [SAVE_RESTORE.md](SAVE_RESTORE.md), [SCRIPT_CHECKPOINTS.md](SCRIPT_CHECKPOINTS.md) |
 | Human / ownership | [HUMAN_CONTROL.md](HUMAN_CONTROL.md), [SCRIPT_MOVE.md](SCRIPT_MOVE.md) |

@@ -1,8 +1,10 @@
 # Adaptive interpolation — код и синтетические проверки
 
 Текущий consumer follow-up: [AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md](AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md).
-Новый Withdraw API, visual cadence/opt-in, actor config и fractional catch-up **не собраны и не
-тестированы** по текущему указанию пользователя. Результаты ниже относятся
+Новый Withdraw API, visual cadence/opt-in, actor config и fractional catch-up
+скомпилированы только как три отдельных production .o (0710dc0, x86/Werror),
+но полный runtime не скомпонован и **тесты не запускались** по текущему
+указанию пользователя. Исторические результаты ниже относятся
 к прежнему timeline PR22, не к новым изменениям потребителей.
 
 Основа: `4ee648a`, актуальный origin/development при создании ветки
@@ -164,8 +166,9 @@ duplicate может стать anchor после reset, но не новым с
 при пустом presentation. Это закрывает reseed старым sequence после malformed
 candidate, не продлевая TTL. Последующий current обязан прийти от актуального
 receiver. Model retire теперь отделён от stream withdrawal; config/lifetime
-diagnostics сохраняются. Эти правки уже внесены в PR26, но не собраны/не
-проверены; их нельзя считать результатом прежнего PR22 suite.
+diagnostics сохраняются. Эти правки внесены в PR26 и прошли compilation-only
+трёх .c, но не link/runtime/regression проверки; их нельзя считать результатом
+прежнего PR22 suite.
 
 Диагностика — snapshot, без логов/файлов/сокетов/globals/game calls. `delay_ms` —
 bounded policy target; `effective_delay_ms` — now минус реально показанное время.

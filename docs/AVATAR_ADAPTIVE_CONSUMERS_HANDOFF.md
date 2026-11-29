@@ -1,11 +1,30 @@
-# Аватары и adaptive consumers — code-only, 2026-11-29
+# Аватары и adaptive consumers — compile-only, 2026-11-29
 
 Ветка `codex/avatar-adaptive-consumers`, основа `f8d2021` из PR25 (чистка
 поверх PR24/23). Отдельный Draft PR в ветку PR25, без самостоятельного merge.
 Пользователь назначил сетевые аватары и adaptive interpolation, затем прямо
-указал **«ПОКА БЕЗ ТЕСТОВ»**. Весь новый follow-up **не собран и не тестирован**.
-Компилятор, fixtures, replay, network/UI/game tests не запускались. Ни готовая
-сборка, ни игра/профиль пользователя не изменялись.
+указал **«ПОКА БЕЗ ТЕСТОВ»**. Три изменённых production units скомпилированы
+отдельно, полный runtime **не скомпонован и не тестирован**. Fixtures, replay,
+network/UI/game tests не запускались. Готовая установленная сборка и
+игра/профиль пользователя не изменялись.
+
+## Компиляция без выполнения, 2026-11-29
+
+Source checkpoint `0710dc079dc9c89e7001c99906d1df2c06205edc`: отдельно
+скомпилированы `src/net/remote_timeline.c`, `src/game/remote_actor.c` и
+`src/game/visual_test.c` закреплённым LLVM-MinGW20261104/Clang23.1.5,
+`i686-w64-mingw32-clang.exe`. Все три завершились exit0 с
+`-std=c11 -O2 -Wall -Wextra -Werror -DCOOP_OBSERVER -c`.
+`llvm-readobj --file-headers` подтвердил COFF-i386/Machine0x14c у каждого .o.
+Исходные SHA256 сверены до/после; отчёт с compiler/flags/commit и хешами .c/.o
+сохранён локально в `work/compile-only-20261129-175049/compile-only.json`.
+
+Повторение: создать отдельный ignored output directory и для каждого из трёх
+исходников вызвать указанный compiler с этими flags и `-o <directory>/<name>.o`.
+Не запускать полученные файлы или тестовые runner. Это compilation-only:
+нет проверки link/runtime ABI, fixture execution, игровой нагрузки или
+плавности, нет DLL/ZIP/release/provenance полной сборки. Source fixtures и
+новый animation audit helper остаются не выполненными; тестовая пауза действует.
 
 ## Выявленные причины по исходникам
 
@@ -165,7 +184,8 @@ lock; простой loopback PASS не доказывает отсутстви�
 
 ## Что проверить после отдельного разрешения
 
-Сейчас выполнены только чтение/diff и проверка состава файлов. В исходнике
+Выполнены чтение/diff, проверка состава и compilation-only трёх production
+units, описанная выше. В исходнике
 существующего render_clock сценария граница для dt10ms согласована с новой
 целочисленной фазой (13ms вместо12), а суммарное продвижение за два таких
 интервала ограничено25ms, чтобы не разрешать13ms на каждом callback.
