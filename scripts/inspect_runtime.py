@@ -31,8 +31,12 @@ def main():
                         help='Include bounded named-variable candidates in the private story report')
     parser.add_argument('--story-quest', action='store_true',
                         help='Include bounded quest object candidates in the private story report')
+    parser.add_argument('--story-objectives', action='store_true',
+                        help='Include bounded nested objectives; implies --story-quest')
     parser.add_argument('--entity-guid', type=lambda value: int(value, 0), action='append', default=[])
     args = parser.parse_args()
+    if args.story_objectives:
+        args.story_quest = True
     try:
         validate_trace_options(args.story_sample_seconds, args.story_interval_ms)
         if not math.isfinite(args.sample_seconds) or not 0 <= args.sample_seconds <= 60:
@@ -135,7 +139,7 @@ def main():
             result['story_context_candidates']['datastore'] = inspect_datastore(u32, read)
         if args.story_quest:
             result['story_context_candidates']['quest'] = inspect_selected_quest(read)
-            result['story_context_candidates']['quest_tree'] = inspect_quest_tree(read)
+            result['story_context_candidates']['quest_tree'] = inspect_quest_tree(read, args.story_objectives)
         if args.story_sample_seconds:
             def alive():
                 exit_code = w.DWORD()
@@ -150,7 +154,7 @@ def main():
                     observation['datastore'] = inspect_datastore(u32, read)
                 if args.story_quest:
                     observation['quest'] = inspect_selected_quest(read)
-                    observation['quest_tree'] = inspect_quest_tree(read)
+                    observation['quest_tree'] = inspect_quest_tree(read, args.story_objectives)
                 return observation
 
             trace_started_utc_ms = time.time_ns() // 1000000

@@ -261,6 +261,54 @@ def audit(path):
     match(0xa92dc4, bytes.fromhex('c70194be9601894108894114'))
     match(0xa5b001, bytes.fromhex('8b51048b420480781500'))
     match(0xa5b015, bytes.fromhex('39700c76058b4008eb048bd08b00'))
+    quest_states = (
+        ('IN_PROGRESS', 0x196b6c8, 0xa32270, 0xa3227f, 0, None),
+        ('TIMEOUT', 0x196b6e4, 0xa322e0, 0xa322ef, 1, None),
+        ('FINISHED', 0x196b6fc, 0xa32320, 0xa3232f, 2, 0x18f121c),
+        ('UNCOMPLETED', 0x196b714, 0xa32360, 0xa3236f, 3, 0x18f12ec),
+        ('FAILED', 0x196b730, 0xa323a0, 0xa323af, 4, 0x18f80d0),
+        ('CANCELED', 0x196b744, 0xa323e0, 0xa323ef, 5, 0x18f12e8),
+    )
+    for index, (name, string, getter, load, value, constant) in enumerate(quest_states):
+        match(string, ('E_QUESTSTATE_' + name).encode() + b'\0')
+        match(0x1aa9658 + index * 16, struct.pack('<4I', string, getter, string, 0xa322a0))
+        if constant is None:
+            match(load, bytes.fromhex('d9ee' if value == 0 else 'd9e8'))
+        else:
+            match(load, b'\xd9\x05' + struct.pack('<I', constant))
+            match(constant, struct.pack('<f', value))
+    for table, name, function in ((0x1aa9940, b'GetState\0', 0xa46f10),
+                                  (0x1aa9948, b'SetState\0', 0xa46f40)):
+        match(table + 4, struct.pack('<I', function))
+        match(struct.unpack('<I', read(table, 4))[0], name)
+    match(0xa46f20, bytes.fromhex('8b40148d4c2410515689442418e82eb1feff'))
+    match(0xa32060, bytes.fromhex('8b442408f30f2a00518b4c2408f30f11042451e8d812baff'))
+    match(0xa46f5d, bytes.fromhex('508bcfe83b70ffff'))
+    match(0xa3dfa0, bytes.fromhex('8b442404568bf189461483f804'))
+    objective_states = (
+        ('IN_PROGRESS', 0x196b674, 0xa31e00, 0xa31e0f, 0),
+        ('FINISHED', 0x196b694, 0xa31e70, 0xa31e7f, 1),
+        ('FAILED', 0x196b6b0, 0xa31eb0, 0xa31ebf, 2),
+    )
+    for index, (name, string, getter, load, value) in enumerate(objective_states):
+        match(string, ('E_OBJECTIVESTATE_' + name).encode() + b'\0')
+        match(0x1aa9620 + index * 16, struct.pack('<4I', string, getter, string, 0xa31e30))
+        if value < 2:
+            match(load, bytes.fromhex('d9ee' if value == 0 else 'd9e8'))
+        else:
+            match(load, bytes.fromhex('d9051c128f01'))
+    match(0xa46ec0, bytes.fromhex('8b400c8d4c2410515689442418e81eadfeff'))
+    match(0xa46efd, bytes.fromhex('89470c'))
+    match(0xa2284a, bytes.fromhex('89480833c9c700d8ae960189480c895010'))
+    match(0xa996d6, bytes.fromhex('89470c'))
+    match(0xa99780, bytes.fromhex('8d5f34894424105756e8324bfaff'))
+    match(0xa3dfe0, bytes.fromhex('8b413c2b4138c1f802c3'))
+    # AddObjective converts its text argument, allocates a fresh 32-byte child,
+    # then appends its pointer. No text-ID uniqueness lookup precedes allocation.
+    match(0xa99666, bytes.fromhex('6a0a6a00578bf1e850be3d0083c40c57508bcee842ffffff'))
+    match(0xa995c5, bytes.fromhex('6a208bd9e8628296ff'))
+    match(0xa995d5, bytes.fromhex('8b4c244c51538bc8e85e92f8ff'))
+    match(0xa99614, bytes.fromhex('893a83c204895108'))
 
     return dict(schema=1, sha256=EXPECTED, game_api_calls=0, memory_writes=0,
                 mode_values={name: value for _, _, name, _, value in modes},
@@ -322,6 +370,15 @@ def audit(path):
                 quest_selected_object_offset=0x20,
                 quest_serialized_lookup_key_offset=0x0c,
                 quest_lookup_key_is_checkpoint_verified=False,
+                quest_script_state_values={name: value for name, _, _, _, value, _ in quest_states},
+                quest_state_getter_offset=0x14,
+                quest_state_setter_has_manager_callbacks=True,
+                objective_script_state_values={name: value for name, _, _, _, value in objective_states},
+                objective_state_getter_offset=0x0c,
+                objective_parent_offset=8, objective_text_id_offset=0x10,
+                objective_text_id_is_unique=False,
+                objective_add_allocates_new_instance=True,
+                quest_objective_vector_begin_offset=0x38,
                 candidate_meaning_verified=False,
                 candidate_lifetime_verified=False, world_identity_verified=False)
 
