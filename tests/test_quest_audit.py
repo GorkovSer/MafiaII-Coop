@@ -103,6 +103,25 @@ class QuestTests(unittest.TestCase):
         self.assertEqual([x['text_id_candidate'] for x in objectives], [9, 9])
         self.assertEqual([x['slot_candidate'] for x in objectives], [0, 1])
 
+    def test_name_tokens_are_opaque_and_not_deduplicated(self):
+        memory = self.objective_memory()
+        memory.blocks[memory.obj+0x38] = struct.pack('<3I', 0x7000, 0x7008, 0x7008)
+        memory.blocks[0x7000] = struct.pack('<2I', 0x8000, 0x9000)
+        memory.word(0x8000, 24, 0xffffffff)
+        memory.word(0x8000, 28, 0x80000001)
+        memory.blocks[0x9000] = memory.blocks[0x8000]
+        result = inspect_quest_tree(memory.read, True)
+        children = result['objects'][0]['objective_candidates']
+        self.assertEqual([x['name_token_words_candidate'] for x in children],
+                         [[0xffffffff, 0x80000001]] * 2)
+        self.assertFalse(result['identity_verified'])
+
+    def test_unknown_child_state_stays_unlabelled(self):
+        memory = self.objective_memory()
+        memory.word(0x8000, 12, 0xffffffff)
+        result = inspect_quest_tree(memory.read, True)
+        self.assertIsNone(result['objects'][0]['objective_candidates'][0]['state_label_candidate'])
+
     def test_full_tree_without_selected_object(self):
         memory = Memory()
         memory.word(MAIN, 32, 0)
