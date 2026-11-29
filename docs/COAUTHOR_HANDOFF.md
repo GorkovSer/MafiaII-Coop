@@ -16,7 +16,7 @@
 | Mission foundation и quest diagnostics | codex/mission-core-20261129, [PR24](https://github.com/GorkovSer/MafiaII-Coop/pull/24) → ветка PR23 | Draft, source checkpoint `32e9d54` |
 | Adaptive timeline | codex/adaptive-interpolation, [PR22](https://github.com/GorkovSer/MafiaII-Coop/pull/22) → development | Draft, head `5c8e85c`, R1 исправлен |
 | Чистка | codex/repository-cleanup-20261129, [PR25](https://github.com/GorkovSer/MafiaII-Coop/pull/25) → ветка PR24 | Draft; документы и временные файлы |
-| Avatar/adaptive consumers | codex/avatar-adaptive-consumers → ветка PR25 | Текущая code-only работа; timeline lifecycle, visual cadence/opt-in и actor config |
+| Avatar/adaptive consumers | codex/avatar-adaptive-consumers, [PR26](https://github.com/GorkovSer/MafiaII-Coop/pull/26) → ветка PR25 | Code-only; lifecycle/cadence/config, сохранение clock floor и bounded growth |
 
 Основной разработчик владеет launcher/session/mission integration. Новое
 поручение timeline-соавтору включает remote_actor и visual consumer; launcher,
@@ -60,6 +60,9 @@ Adaptive не включать по replay-таблице: реальный mail
 отделён от stream withdrawal, config/diagnostics сохраняются; добавлен только
 локальный opt-in, default fixed100. Сетевая поза применяется на каждом callback
 вместо 50ms throttle. Эти изменения пока не проверены запуском.
+Дополнительный source review: Reset/Configure сохраняют receive-clock floor;
+adaptive достигает ceiling custom диапазона короче10ms без overshoot.
+Ни этот follow-up, ни новые пограничные сценарии не запускались.
 Physical-stop/AI arbitration остаются отдельной незавершённой задачей.
 
 После назначения соответствующей задачи:

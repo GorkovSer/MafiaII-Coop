@@ -86,13 +86,14 @@ int CoopRemoteTimelineConfigure(CoopRemoteTimeline *t, const CoopTimelineConfig 
     CoopTimelineConfig c=*config; /* Also permit config==&timeline->config. */
     if (t->configured && config_equal(&t->config,&c)) return 1;
     t->config=c; t->configured=1; t->diagnostics.mode=c.mode;
-    reset_stream(t,COOP_TIMELINE_RESET_CONFIG,1,0); t->last_now=0;
+    /* A local policy change is not a new receive-clock lifetime. */
+    reset_stream(t,COOP_TIMELINE_RESET_CONFIG,1,0);
     return 1;
 }
 void CoopRemoteTimelineReset(CoopRemoteTimeline *t) {
     if (!t) return;
     ensure_config(t);
-    reset_stream(t,COOP_TIMELINE_RESET_EXPLICIT,1,0); t->last_now=0;
+    reset_stream(t,COOP_TIMELINE_RESET_EXPLICIT,1,0);
 }
 void CoopRemoteTimelineWithdraw(CoopRemoteTimeline *t) {
     if (!t) return;
@@ -122,6 +123,8 @@ static void adapt_delay(CoopRemoteTimeline *t) {
     if (wanted<t->config.min_delay_ms) wanted=t->config.min_delay_ms;
     if (wanted>t->config.max_delay_ms) wanted=t->config.max_delay_ms;
     unsigned int delay=t->diagnostics.delay_ms;
+    unsigned int room=t->config.max_delay_ms-delay;
+    unsigned int raised=delay+(room<10 ? room : 10);
     unsigned int irregular=0;
     for (unsigned int i=0;i<t->interval_count;++i) {
         unsigned int us=t->intervals[i]*1000u;
@@ -133,14 +136,13 @@ static void adapt_delay(CoopRemoteTimeline *t) {
     int sustained=irregular>=3 || d->mean_interval_us+20000u>=delay*1000u || t->underrun_since_sample;
     /* Repeated starvation can request one bounded step even if the window's
        average is low. It still needs three qualifying accepted intervals. */
-    if (t->underrun_since_sample && wanted<delay+10) {
-        wanted=delay+10;
-        if (wanted>t->config.max_delay_ms) wanted=t->config.max_delay_ms;
-    }
-    if (wanted>=delay+10 && sustained) {
+    if (t->underrun_since_sample && wanted<raised) wanted=raised;
+    /* A valid custom range may leave less than 10ms to the ceiling. Take the
+       bounded final step instead of making that range unable to grow at all. */
+    if (raised>delay && wanted>=raised && sustained) {
         t->decrease_votes=0;
         if (++t->increase_votes>=3) {
-            t->diagnostics.delay_ms=delay+10; t->increase_votes=0;
+            t->diagnostics.delay_ms=raised; t->increase_votes=0;
         }
     } else if (wanted+20<=delay || (wanted==t->config.min_delay_ms && wanted<delay)) {
         t->increase_votes=0;

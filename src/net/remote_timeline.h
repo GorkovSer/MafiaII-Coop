@@ -99,8 +99,9 @@ int CoopRemoteTimelineAt(CoopRemoteTimeline *timeline,
 /* All APIs are game-thread only. Zero-init preserves fixed-100 legacy calls.
    Validate every field, including currently unused ones; invalid config leaves
    the instance untouched. Identical configuration is a no-op. Changed config
-   resets history/statistics/playback, retaining accepted-packet watermark.
-   Reset likewise retains config/watermark and lifetime diagnostics. Neither
+   resets history/statistics/playback, retaining accepted-packet watermark and
+   the receive-clock floor. Reset likewise retains config/watermark/clock floor
+   and lifetime diagnostics. Neither
    grants freshness or permission to reuse a cached snapshot. A new scope or
    receiver withdrawal still clears stream identity as in PR21. */
 void CoopRemoteTimelineDefaultConfig(CoopTimelineConfig *out);

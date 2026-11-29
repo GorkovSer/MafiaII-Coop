@@ -16,6 +16,8 @@
 | Actor withdrawal | memset timeline уничтожает выбранный adaptive config и lifetime diagnostics | Новый Withdraw сохраняет config/diagnostics, но удаляет history и packet identity |
 | Actor create retry | Несовпадение s.scope с ещё не записанной actor scope обнуляет timeline на каждом отказе create | Scope проверяет TimelineAt; пока нет handle, прогрев/история не стираются повторными create retries |
 | Actor smoothing config | Enable предоставляет только default fixed и каждый раз стирает timeline | Отдельный ConfigureSmoothing принимает валидный fixed/adaptive config, только без owned/retiring handle |
+| Local Reset/Configure | Сохраняют packet watermark, но last_now=0 позволяет представить ту же позу при времени ниже уже принятой границы | Сохранена и receive-clock floor; её снимает настоящий stream withdrawal |
+| Adaptive custom range | Увеличение требует wanted>=delay+10 даже при max_delay меньше этого значения | Последний шаг ограничен оставшимся запасом до max, с прежними тремя голосами |
 
 Это причинные связи, видимые чтением кода, не измеренные рывки/FPS или
 результаты игровых проверок. Увеличение частоты game calls может повлиять на
@@ -92,6 +94,16 @@ Configure принимает все bounds timeline. Неверный config/liv
 может изменять только owner thread; API не делает actor потокобезопасным.
 Новый физический backend/AI suppression в этой работе не подключаются.
 
+Reset/Configure больше не обнуляют last_now: если принята seq11/received1050
+при now1200, локальный reset или изменение policy не разрешают повторить её
+при now1100. Clock guard отказывает до1200, сохраняя packet identity. Это
+локальный policy/playback reset, не новая сессия. Withdraw очищает поток и floor.
+
+Для custom диапазона100..105ms прежний шаг10ms был недостижим. Новый raised
+равен delay+min(10,max-delay); growth по-прежнему требует warm-up, sustained
+pressure и три qualifying intervals. При min=max growth отсутствует. Default
+100..200ms сохраняет шаг10 до ceiling; параметры по peer не принимаются.
+
 ## Cadence и диагностика
 
 Visual network pose использует position и heading/heading_valid одного
@@ -115,11 +127,15 @@ last reset/refusal reason и latency clamp count. Это receiver-local diagnost
 
 1. Withdraw: config/lifetime counters сохраняются; history/watermark/receive
    window очищены; повтор пустого Withdraw идемпотентен; чужой scope не смешан.
+   Отдельно Reset/Configure при now1200→1100 с неизменной seq11/received1050:
+   отказ до прежнего clock floor, восстановление только на допустимом now.
 2. Actor: config bounds/live-handle refusal/idempotent enable, create отказами
    несколько ticks, retry при новых пакетах без повторного сброса warm-up;
    removal/rejoin, scope change и clock/sequence/mutated duplicate refusal.
 3. Visual config: отсутствующий/fixed/adaptive/mixed case/empty/unknown/long
    key, offline mode, конфликты с другими diagnostic modes.
+   Adaptive API ranges100..105,100..107,100..100: bounded growth после голосов,
+   отсутствие overshoot, stable recovery к min и прежний default100..200.
 4. Все прежние timeline/actor/foundation/visual event regressions; полная
    runtime сборка с pinned Toolchain и Werror. Команды — существующие
    tests/run-adaptive-interpolation.ps1, tests/test-remote-timeline.ps1,
