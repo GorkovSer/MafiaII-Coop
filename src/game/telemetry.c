@@ -5,6 +5,7 @@
 #include "../net/game_bridge.h"
 #include "story_test.h"
 #include "script_progress.h"
+#include "load_cycle.h"
 #include "player_control.h"
 #include <math.h>
 #include <stdio.h>
@@ -13,6 +14,7 @@
 
 static wchar_t evidence_path[MAX_PATH];
 static uint32_t epoch;
+static CoopLoadCycle load_cycle;
 static int initialized, loaded, paused, pause_known, last_status = -1;
 static ULONGLONG next_sample, next_log, next_progress_log;
 
@@ -130,8 +132,10 @@ static void log_script_progress(unsigned int event_id) {
     CoopProgressStatus status = CoopReadScriptProgress(progress_read, NULL, SCRIPT_SLOT, &progress);
     char line[512];
     int size = snprintf(line, sizeof(line),
-        "script_progress ms=%llu event=%u epoch=%lu initialized=%d loaded=%d paused=%d status=%d world_verified=0 checkpoint_verified=0",
-        (unsigned long long)now, event_id, (unsigned long)epoch, initialized, loaded, paused, (int)status);
+        "script_progress ms=%llu event=%u epoch=%lu load_starts=%lu load_phase=%u initialized=%d loaded=%d paused=%d status=%d world_verified=0 checkpoint_verified=0",
+        (unsigned long long)now, event_id, (unsigned long)epoch,
+        (unsigned long)load_cycle.starts, (unsigned int)load_cycle.phase,
+        initialized, loaded, paused, (int)status);
     if (size <= 0 || (size_t)size >= sizeof(line)) return;
     int tail;
     if (status == COOP_PROGRESS_OBSERVED)
@@ -149,6 +153,8 @@ int CoopTelemetryStart(const wchar_t *path) {
 }
 
 void CoopTelemetryEvent(unsigned int event_id) {
+    /* Diagnostic only: published pose/world epochs and permissions unchanged. */
+    CoopLoadCycleObserve(&load_cycle,event_id);
     CoopStoryTestEvent(event_id);
     if (event_id == 10) { ++epoch; initialized = loaded = 0; last_status = -1; next_sample = next_log = 0; }
     if (event_id == 13) initialized = 1;
