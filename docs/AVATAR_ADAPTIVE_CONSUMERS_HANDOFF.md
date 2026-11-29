@@ -1,0 +1,135 @@
+# Аватары и adaptive consumers — code-only, 2026-11-29
+
+Ветка `codex/avatar-adaptive-consumers`, основа `f8d2021` из PR25 (чистка
+поверх PR24/23). Отдельный Draft PR в ветку PR25, без самостоятельного merge.
+Пользователь назначил сетевые аватары и adaptive interpolation, затем прямо
+указал **«ПОКА БЕЗ ТЕСТОВ»**. Весь новый follow-up **не собран и не тестирован**.
+Компилятор, fixtures, replay, network/UI/game tests не запускались. Ни готовая
+сборка, ни игра/профиль пользователя не изменялись.
+
+## Выявленные причины по исходникам
+
+| Путь | До | Изменение, ещё не проверенное запуском |
+| --- | --- | --- |
+| visual network_tick | Timeline рассчитывался на callback, но SetPosition/heading ограничены next_pose=now+50 | Сетевая поза применяется на каждом разрешённом owner callback; offline batch сохраняет 50ms timer |
+| Visual retire | Полный memset timeline стирал локальный config, warm-up, watermark и diagnostics при удалении модели | Model retire не изменяет timeline; отдельное withdrawal очищает поток при отзыве receiver/сцены |
+| Actor withdrawal | memset timeline уничтожает выбранный adaptive config и lifetime diagnostics | Новый Withdraw сохраняет config/diagnostics, но удаляет history и packet identity |
+| Actor create retry | Несовпадение s.scope с ещё не записанной actor scope обнуляет timeline на каждом отказе create | Scope проверяет TimelineAt; пока нет handle, прогрев/история не стираются повторными create retries |
+| Actor smoothing config | Enable предоставляет только default fixed и каждый раз стирает timeline | Отдельный ConfigureSmoothing принимает валидный fixed/adaptive config, только без owned/retiring handle |
+
+Это причинные связи, видимые чтением кода, не измеренные рывки/FPS или
+результаты игровых проверок. Увеличение частоты game calls может повлиять на
+нагрузку: требуется замер после отдельного разрешения.
+
+## Timeline lifecycle
+
+Добавлен game-owner-only `CoopRemoteTimelineWithdraw(timeline)`:
+
+- Сохраняет локальный config и cumulative reset/refusal counters.
+- Если поток существовал, очищает poses, receive window, playback, packet
+  watermark и scope-local delivery counters; reset reason WITHDRAWAL.
+- Повторный вызов на пустом потоке не увеличивает reset counter. Это локальное
+  lifecycle действие, не отказ очередному пакету, поэтому refusal counter
+  сам по себе не увеличивается. Clock floor сбрасывается вместе с потоком.
+- Не даёт нового authority: следующий current должен прийти из свежего
+  разрешённого receiver read. Не использовать Withdraw для sequence rollback,
+  изменённого duplicate, clock rollback или одного model retire в том же scope.
+
+В visual consumer Withdraw вызывается при false от текущего visual receiver,
+смене scope существующей модели и scene/pause invalidation. Прежние проверки
+one-load scene approval, registry identity, owning thread, isolated profile,
+pending removal и current-world freshness сохранены. На model-only отказах
+history/watermark не уничтожаются. При следующем current TimelineAt по-прежнему
+проверяет scope, freshness и sequence до presentation.
+
+Actor вызывает Withdraw при отсутствии физического authorization, включая
+visual_only. При смене scope сначала заканчивается прежний owned lifetime;
+TimelineAt обрабатывает новый scope перед созданием следующего actor. Пока
+удаление не подтверждено, новая модель не создаётся. При timeline refusal
+сохраняются watermark и существующая stop/remove/registry policy.
+
+## Локальный opt-in
+
+Default visual mode остаётся **fixed100ms**, физический actor smoothing по
+умолчанию выключен. Новое поведение cadence/lifecycle относится и к fixed;
+старые fixed PASS не являются приёмкой этого follow-up.
+
+Для будущего developer-only прогона visual consumer читает один раз при Start
+локальный `coop-session.ini` рядом с observer log:
+
+```ini
+[network]
+avatar_interpolation=adaptive
+```
+
+Это дополнительный ключ существующей подготовленной visual session, не полный
+конфиг сети. Отсутствие ключа означает fixed; явно допустимы fixed/adaptive
+без учёта регистра. Неизвестное/пустое/обрезанное значение отклоняет visual Start
+с кодом2 и interpolation_config_refused. Адаптивные пределы остаются100..200ms,
+warmup8. Никакого получения policy из peer payload, wire change или автоматического
+включения по latency. Offline visual_once этот параметр не использует.
+
+Лаунчер/UI, presets, session/game_bridge и packaging не менялись. Лаунчер может
+заново создавать INI без этого ключа: постоянного пользовательского переключателя
+пока нет. Не изменять текущий игровой процесс или опубликованный ZIP ради opt-in;
+первый прогон требует отдельно подготовленной согласованной сборки/сессии.
+
+Для будущего физического backend до создания actor:
+
+```c
+CoopTimelineConfig config;
+CoopRemoteTimelineDefaultConfig(&config);
+config.mode = COOP_INTERPOLATION_ADAPTIVE;
+/* actor уже инициализирован; owned/retiring handle отсутствует. */
+if (!CoopRemoteActorConfigureSmoothing(&actor, &config)) {
+    /* Отказ: не считать smoothing включённым. */
+}
+```
+
+Configure принимает все bounds timeline. Неверный config/live handle даёт отказ
+без изменения actor. EnableSmoothing с тем же флагом — no-op; смена флага
+очищает playback через существующий Reset, сохраняя config/watermark. Состояние
+может изменять только owner thread; API не делает actor потокобезопасным.
+Новый физический backend/AI suppression в этой работе не подключаются.
+
+## Cadence и диагностика
+
+Visual network pose использует position и heading/heading_valid одного
+presentation time. Unknown heading не синтезируется. Обе позы — raw и delayed —
+должны оставаться в20XY/3Z от текущего локального игрока; delayed pose не может
+обойти дистанционный guard. Physics/control/teleport authority не добавляются.
+
+`visual_sample` остаётся в прежнем формате с периодом500ms. Дополнительно
+не чаще раза в500ms после применения позы пишется `visual_timeline`:
+mode, policy delay, available-pose age, history size, holding/warming,
+last reset/refusal reason и latency clamp count. Это receiver-local diagnostics,
+не RTT и не оценка качества сети. Причины исторические, не текущий authority.
+Существующий session report эту строку не разбирает; новый parser вне этой задачи.
+Начальный interpolation_mode фиксирует выбранную policy. Логи остаются private.
+
+## Что проверить после отдельного разрешения
+
+Сейчас выполнены только чтение/diff и проверка состава файлов. Новые тестовые
+файлы/runner не добавлялись; прежние O0/O2/replay результаты PR22 относятся
+к прежней версии и не доказывают работоспособность новых consumers/API.
+
+1. Withdraw: config/lifetime counters сохраняются; history/watermark/receive
+   window очищены; повтор пустого Withdraw идемпотентен; чужой scope не смешан.
+2. Actor: config bounds/live-handle refusal/idempotent enable, create отказами
+   несколько ticks, retry при новых пакетах без повторного сброса warm-up;
+   removal/rejoin, scope change и clock/sequence/mutated duplicate refusal.
+3. Visual config: отсутствующий/fixed/adaptive/mixed case/empty/unknown/long
+   key, offline mode, конфликты с другими diagnostic modes.
+4. Все прежние timeline/actor/foundation/visual event regressions; полная
+   runtime сборка с pinned Toolchain и Werror. Команды — существующие
+   tests/run-adaptive-interpolation.ps1, tests/test-remote-timeline.ps1,
+   scripts/build-probe.ps1/test-probe.ps1; **не запускать до снятия запрета**.
+5. Затем fixed/adaptive на одном согласованном ZIP: movement/turn±pi,
+   jitter/stall/stop, pause/reload/disconnect/rejoin без дублей и старых поз.
+   Замерить callback cadence, нагрузку/frametime и добавочную задержку;
+   синтетические peer не заменяют два настоящих клиента/ПК.
+
+Игровая приёмка только после явного возобновления: окно/DISPLAY2, mute только
+Mafia до старта, отдельный профиль, не закрывать пользовательскую игру;
+после штатного выхода child/launcher exits, original profile diff и lifetime
+balance. Пока остаётся Draft/source-only, без merge, release и установки.

@@ -106,6 +106,11 @@ int CoopRemoteTimelineAt(CoopRemoteTimeline *timeline,
 void CoopRemoteTimelineDefaultConfig(CoopTimelineConfig *out);
 int CoopRemoteTimelineConfigure(CoopRemoteTimeline *timeline, const CoopTimelineConfig *config);
 void CoopRemoteTimelineReset(CoopRemoteTimeline *timeline);
+/* True receiver/scene withdrawal: discard poses AND stream identity, retaining
+   local config and lifetime diagnostics. Repeated withdrawal is idempotent;
+   do not use it for model-only removal or a rejected packet in the same scope.
+   The next pose must come from a new CURRENT authorized receiver read. */
+void CoopRemoteTimelineWithdraw(CoopRemoteTimeline *timeline);
 int CoopRemoteTimelineReadDiagnostics(const CoopRemoteTimeline *timeline,
     CoopTimelineDiagnostics *out);
 #endif

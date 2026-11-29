@@ -94,6 +94,13 @@ void CoopRemoteTimelineReset(CoopRemoteTimeline *t) {
     ensure_config(t);
     reset_stream(t,COOP_TIMELINE_RESET_EXPLICIT,1,0); t->last_now=0;
 }
+void CoopRemoteTimelineWithdraw(CoopRemoteTimeline *t) {
+    if (!t) return;
+    ensure_config(t);
+    if (t->have_newest || t->count || t->diagnostics.presentation_valid)
+        reset_stream(t,COOP_TIMELINE_RESET_WITHDRAWAL,0,0);
+    t->last_now=0;
+}
 int CoopRemoteTimelineReadDiagnostics(const CoopRemoteTimeline *t, CoopTimelineDiagnostics *out) {
     if (!out) return 0;
     if (!t) {memset(out,0,sizeof(*out)); return 0;}

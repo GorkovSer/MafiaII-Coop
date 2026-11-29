@@ -35,6 +35,10 @@ typedef struct {
 void CoopRemoteActorInit(CoopRemoteActor *actor, const CoopRemoteActorOps *ops, void *context);
 /* Configure before actor creation only. Off by default pending acceptance. */
 int CoopRemoteActorEnableSmoothing(CoopRemoteActor *actor, int enabled);
+/* Opt-in fixed/adaptive policy before actor creation only. Invalid config or
+   an owned/retiring handle leaves all state unchanged. Enabling/disabling
+   smoothing and stream withdrawal retain the selected local configuration. */
+int CoopRemoteActorConfigureSmoothing(CoopRemoteActor *actor, const CoopTimelineConfig *config);
 /* NULL/expired/unagreed remote retires the owned actor. Repeat while removal
    is pending, including in menus. Never reset a live controller to discard it. */
 CoopRemoteActorStatus CoopRemoteActorTick(CoopRemoteActor *actor,

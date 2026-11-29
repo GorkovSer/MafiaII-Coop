@@ -1,5 +1,10 @@
 # Adaptive interpolation — код и синтетические проверки
 
+Текущий consumer follow-up: [AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md](AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md).
+Новый Withdraw API, visual cadence/opt-in и actor config **не собраны и не
+тестированы** по текущему указанию пользователя. Результаты ниже относятся
+к прежнему timeline PR22, не к новым изменениям потребителей.
+
 Основа: `4ee648a`, актуальный origin/development при создании ветки
 `codex/adaptive-interpolation`. PR21 уже включён. Первые четыре коммита были
 подготовлены без сборки и тестов по действовавшему тогда ограничению.

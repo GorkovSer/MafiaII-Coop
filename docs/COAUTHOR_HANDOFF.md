@@ -1,6 +1,9 @@
 # Текущее состояние и передача работы
 
-Сверено 2026-11-29. Это рабочая сводка, а не журнал разрешений. Текущая задача
+Сверено 2026-11-29. Текущая задача: сетевые аватары и adaptive consumers,
+**пока без тестов** по прямому указанию пользователя. Новый follow-up не собран
+и не запущен; прежние PASS не распространяются на него.
+Это рабочая сводка, а не журнал разрешений. Текущая задача
 и границы файлов в чате имеют приоритет. Старые запреты/разрешения тестов
 не переносить из исторических отчётов.
 
@@ -12,11 +15,12 @@
 | Лаунчер и потребители аватара | codex/launcher-safety-20261129, [PR23](https://github.com/GorkovSer/MafiaII-Coop/pull/23) → development | Draft |
 | Mission foundation и quest diagnostics | codex/mission-core-20261129, [PR24](https://github.com/GorkovSer/MafiaII-Coop/pull/24) → ветка PR23 | Draft, source checkpoint `32e9d54` |
 | Adaptive timeline | codex/adaptive-interpolation, [PR22](https://github.com/GorkovSer/MafiaII-Coop/pull/22) → development | Draft, head `5c8e85c`, R1 исправлен |
-| Текущая чистка | codex/repository-cleanup-20261129 → ветка PR24 | Документы и временные файлы; runtime не меняется |
+| Чистка | codex/repository-cleanup-20261129, [PR25](https://github.com/GorkovSer/MafiaII-Coop/pull/25) → ветка PR24 | Draft; документы и временные файлы |
+| Avatar/adaptive consumers | codex/avatar-adaptive-consumers → ветка PR25 | Текущая code-only работа; timeline lifecycle, visual cadence/opt-in и actor config |
 
-Основной разработчик владеет launcher/session/game consumers и mission
-integration. Timeline-соавтор не меняет их из своей ветки. Чистка не является
-возобновлением разработки миссий или разрешением запуска игры. Код PR22 и R1
+Основной разработчик владеет launcher/session/mission integration. Новое
+поручение timeline-соавтору включает remote_actor и visual consumer; launcher,
+session/game_bridge, protocol, миссии и packaging не затрагиваются. Код PR22 и R1
 fixture уже есть в PR24: сверять дерево, переносить только недостающий follow-up,
 не объединять повторно по названию PR. Решение о merge остаётся за владельцем.
 
@@ -52,13 +56,17 @@ checkpoint producer. Quest keys, text IDs, name tokens и slots могут по�
 и ObjectiveStates различаются; memory reads неатомарны.
 
 Adaptive не включать по replay-таблице: реальный mailbox coalesces events;
-нужно игровое сравнение. Consumer memset при полном withdrawal уничтожает
-config/diagnostics; lifecycle follow-up принадлежит владельцу потребителей.
+нужно игровое сравнение. В новом, ещё не собранном follow-up model retire
+отделён от stream withdrawal, config/diagnostics сохраняются; добавлен только
+локальный opt-in, default fixed100. Сетевая поза применяется на каждом callback
+вместо 50ms throttle. Эти изменения пока не проверены запуском.
 Physical-stop/AI arbitration остаются отдельной незавершённой задачей.
 
 После назначения соответствующей задачи:
 
-1. Интегратору сверить R1/head PR22 с PR24; PR остаётся Draft.
+1. Сначала review нового [consumer handoff](AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md).
+   Не запускать его проверки до снятия текущего запрета. Затем интегратору
+   сверить R1/head PR22 с PR24; PR остаётся Draft.
 2. Mission-владельцу review quest_observation.c/h и questcheck.c, затем только
    opt-in read-only observation на проверенном game thread. Сравнить C/Python
    на load/reload и естественном завершении одной цели.
@@ -75,6 +83,7 @@ Physical-stop/AI arbitration остаются отдельной незавер�
 | Установка / два ПК / сейв | [CODEX_TWO_PC_RUNBOOK.md](CODEX_TWO_PC_RUNBOOK.md), [TWO_PC_TEST.md](TWO_PC_TEST.md), [TEST_SAVE.md](TEST_SAVE.md) |
 | Сборка / Git | [BUILD_PACKAGING.md](BUILD_PACKAGING.md), [GITHUB.md](GITHUB.md) |
 | Timeline | [ADAPTIVE_INTERPOLATION_HANDOFF.md](ADAPTIVE_INTERPOLATION_HANDOFF.md), [PR22_REVIEW.md](PR22_REVIEW.md) |
+| Avatar/adaptive consumers | [AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md](AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md) — новый код, не собран/не тестирован |
 | Mission foundation | [MISSION_STATE_HANDOFF.md](MISSION_STATE_HANDOFF.md) |
 | Quest / restore / identity | [STORY_IDENTITY.md](STORY_IDENTITY.md), [SAVE_RESTORE.md](SAVE_RESTORE.md), [SCRIPT_CHECKPOINTS.md](SCRIPT_CHECKPOINTS.md) |
 | Human / ownership | [HUMAN_CONTROL.md](HUMAN_CONTROL.md), [SCRIPT_MOVE.md](SCRIPT_MOVE.md) |

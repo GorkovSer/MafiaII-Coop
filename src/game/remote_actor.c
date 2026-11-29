@@ -32,8 +32,15 @@ static CoopRemoteActorStatus retire(CoopRemoteActor *a) {
 }
 int CoopRemoteActorEnableSmoothing(CoopRemoteActor *a, int enable) {
     if (!a || a->handle || a->retiring) return 0;
-    memset(&a->timeline, 0, sizeof(a->timeline));
+    if (a->smoothing_enabled == (unsigned int)(enable != 0)) return 1;
+    CoopRemoteTimelineReset(&a->timeline);
     a->smoothing_enabled = enable != 0;
+    return 1;
+}
+int CoopRemoteActorConfigureSmoothing(CoopRemoteActor *a, const CoopTimelineConfig *config) {
+    if (!a || a->handle || a->retiring) return 0;
+    if (!CoopRemoteTimelineConfigure(&a->timeline,config)) return 0;
+    a->smoothing_enabled=1;
     return 1;
 }
 CoopRemoteActorStatus CoopRemoteActorTick(CoopRemoteActor *a, const CoopRemoteSnapshot *remote, uint64_t now) {
@@ -42,7 +49,10 @@ CoopRemoteActorStatus CoopRemoteActorTick(CoopRemoteActor *a, const CoopRemoteSn
     int authorized = CoopRemoteSnapshotAt(remote, now, &s) && s.active && s.world_authorized && !s.visual_only;
     int changed = authorized && (s.session_id != a->session || s.connection_generation != a->connection ||
         s.world_generation != a->generation || s.epoch != a->epoch || s.player_id != a->player);
-    if (!authorized || changed) memset(&a->timeline, 0, sizeof(a->timeline));
+    /* Receiver withdrawal ends packet identity, not local policy/diagnostics.
+       A changed scope is handled by TimelineAt after old ownership is retired.
+       Do not repeatedly wipe warm-up while create() is retrying without a handle. */
+    if (!authorized) CoopRemoteTimelineWithdraw(&a->timeline);
     if (a->handle && (a->retiring || !authorized || changed)) return retire(a);
     if (!authorized) return a->status = COOP_ACTOR_WAIT_WORLD;
     float target[3]; memcpy(target, s.position, sizeof(target));

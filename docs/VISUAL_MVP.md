@@ -1,5 +1,11 @@
 # Visual-only MVP
 
+Current source-only follow-up (not built/tested):
+[avatar/adaptive consumer handoff](AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md).
+It separates model/stream lifetime, adds local adaptive opt-in and removes the
+network renderer's 50ms pose throttle. Fixed100 remains default; earlier game
+results below do not validate this new code. Tests are currently paused by user.
+
 ## Local real-client checkpoint — 2026-11-27
 
 Two simultaneous actual Mafia II clients now passed local appearance,
