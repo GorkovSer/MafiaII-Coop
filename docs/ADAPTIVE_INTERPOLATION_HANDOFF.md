@@ -1,20 +1,26 @@
-# Adaptive interpolation — работа только с кодом
-
-## Интеграционное дополнение основного разработчика, 2026-11-29
-
-Пользователь разрешил проверки. В нашей ветке исправлено R1 review: legacy
-clock fixture теперь проверяет отказ rollback, сохранение watermark/floor и
-восстановление; production guard не менялся. Legacy17/17, clock regression,
-16 adaptive groups при O0/O2 и actor/foundation regressions PASS в изолированной
-копии; выполнены6 replay. Сводка и ограничения в docs/PR22_REVIEW.md.
-Код включён локально в интеграционную ветку для полной пересборки. Исходный
-remote PR22 пока не изменён/не merged, adaptive в игре не включён. Далее текст
-автора о прежнем code-only этапе; он не отменяет более новое разрешение тестов.
+# Adaptive interpolation — код и синтетические проверки
 
 Основа: `4ee648a`, актуальный origin/development при создании ветки
-`codex/adaptive-interpolation`. PR21 уже включён. Весь новый блок **не собран
-и не тестирован**: пользователь запретил компилятор, fixtures, тесты и игру.
-Разрешены чтение исходников/diff, редактирование, коммиты и Draft PR.
+`codex/adaptive-interpolation`. PR21 уже включён. Первые четыре коммита были
+подготовлены без сборки и тестов по действовавшему тогда ограничению.
+2026-11-29 пользователь направил к новым инструкциям соавтора в
+`origin/codex/mission-core-20261129` (head `32e9d54`): исправить R1 PR22 и
+повторить runner. Ниже записаны результаты собственного повторного прогона.
+Игровая проверка adaptive не проводилась, Draft PR22 не объединён.
+
+## Ответ на review R1, 2026-11-29
+
+Перенесена точечная правка `alias_and_clock_rollback` из интеграционной ветки.
+Прежнее ожидание успеха при now1001→1000 противоречило новому clock guard.
+Теперь проверяются отказ с пустым frame/history, сохранение watermark и clock
+floor, отказ старому sequence и восстановление новым пакетом при now>=floor.
+Production guard не ослаблен; production исходники этим follow-up не менялись.
+До исправления основной разработчик воспроизвёл 16/17 на head `663f5f8`
+(см. его `docs/PR22_REVIEW.md` в указанной ветке). Собственный повтор после
+исправления: 17/17 legacy, clock regression и все 16 adaptive groups при O0/O2
+PASS; существующие actor/foundation regressions PASS. Оба runner завершились 0.
+Сборка синтетических проверок: pinned clang23.1.5, C11, Wall/Wextra/Werror,
+static. Игры, лаунчер, runtime DLL и релизный ZIP здесь не запускались/не собирались.
 
 ## Аудит исходной версии
 
@@ -52,9 +58,9 @@ delay; warm-up/underflow/overflow и gap/discontinuity явно диагност
 Никаких прогнозов, динамических аллокаций или сетевых/игровых вызовов.
 
 Все части написаны в этой ветке: production API/алгоритм, собственные сценарии,
-автономный runner и trace replay. Ни одна часть не запускалась.
+автономный runner и trace replay. Синтетические проверки выполнены 2026-11-29.
 
-## Production API — написано, запуск запрещён
+## Production API
 
 Добавлены DefaultConfig, Configure, Reset, ReadDiagnostics. Zero-init остаётся
 fixed 100 мс; adaptive только по явному Configure. Недопустимые параметры
@@ -197,7 +203,7 @@ Adaptive overflow сохраняет оба конца текущего playback
 Fixed по-прежнему вытесняет самый старый элемент FIFO. Ring capacity — 8,
 interval window — 16, дополнительной production .c единицы нет, аллокаций нет.
 
-## Написанные, НО НЕ ЗАПУЩЕННЫЕ сценарии
+## Проверенные синтетические сценарии
 
 `tests/test_adaptive_interpolation.c`: 16 групп — config bounds/reconfigure/reset,
 стабильные 20 Гц, repeated mailbox/read-only diagnostics, timestamp bursts,
@@ -214,7 +220,7 @@ Runner также включает прежние 17 групп `test_remote_tim
 Все новые проверки проверяют наблюдаемый frame/diagnostics/return; внутренние
 формулы адаптации не копируются в тесты.
 
-## Replay и метрики — только подготовлено
+## Replay и метрики
 
 `tests/interpolation_trace.c` вызывает тот же production CoopRemoteTimelineAt.
 Шесть заранее заданных трасс: stable, jitter, gap-burst, recovery, stop-turn,
@@ -238,32 +244,45 @@ jitter. Ошибка считается относительно truth в presen
 Replay явно наблюдает каждое delivery event и затем render tick. Настоящий
 mailbox может coalesce несколько пакетов между callback; replay такой потери
 наблюдений не моделирует. Буфер не способен восстановить невидимые снимки.
-Файл CSV/результаты заранее не сгенерированы; никакой второй реализации policy
-в replay нет, truth-функции описывают только исходную траекторию.
+CSV созданы собственным прогоном в ignored `build/adaptive-interpolation`;
+никакой второй реализации policy в replay нет, truth-функции описывают только
+исходную траекторию. Все шесть трасс выполнены. В таблице holding только во
+время доставки, без финального TTL-хвоста. Rewinds равны нулю в обоих режимах.
 
-| Трасса | Fixed holding/error/delay | Adaptive holding/error/delay | Статус |
-| --- | --- | --- | --- |
-| stable | — | — | не запускалась |
-| jitter | — | — | не запускалась |
-| gap-burst | — | — | не запускалась |
-| recovery | — | — | не запускалась |
-| stop-turn | — | — | не запускалась |
-| relocation | — | — | не запускалась |
+| Трасса | Fixed holding, ms | Adaptive holding, ms | Position RMSE fixed / adaptive |
+| --- | ---: | ---: | --- |
+| stable | 0 | 0 | 0.036488 / 0.036488 |
+| jitter | 2750 | 400 | 0.078127 / 0.077550 |
+| gap-burst | 3960 | 2620 | 0.089067 / 0.087963 |
+| recovery | 2200 | 400 | 0.044156 / 0.044239 |
+| stop-turn | 0 | 0 | 0.036488 / 0.036488 |
+| relocation | 0 | 0 | 0.036488 / 0.036488 |
 
-## Команды ТОЛЬКО после снятия запрета
+Улучшение holding не означает уменьшения каждой ошибки: в jitter средняя
+угловая ошибка 0.037660→0.037885 rad, в recovery 0.022402→0.022543 rad;
+position RMSE в recovery немного вырос. Эти метрики относятся к искусственной
+траектории и её presentation time. Для выбора default их недостаточно.
+
+## Воспроизведение синтетических проверок и сборка
 
 Из корня ветки, закреплённый LLVM-MinGW 20261104 / clang 23.1.5:
 
 ```powershell
 ./tests/run-adaptive-interpolation.ps1 -Toolchain '<LLVM-MinGW>' -ReplayTraces
 ./tests/test-remote-timeline.ps1 -Toolchain '<LLVM-MinGW>'
+```
+
+Оба указанных runner выполнены в этой ветке. Полная runtime-сборка здесь не
+выполнялась; её команда для интегратора:
+
+```powershell
 ./scripts/build-probe.ps1 -Toolchain '<LLVM-MinGW>' -OutputDirectory build/adaptive-full
 ```
 
 Первый runner компилирует legacy/clock/adaptive tests в O0/O2, затем optional
 replay, второй включает существующие actor/foundation regressions. Продукты
 ignored build/adaptive-interpolation; при дефекте runner отказывает, а не
-записывает успех. Для одной трассы после будущей сборки:
+записывает успех. Для одной трассы после сборки:
 
 ```powershell
 ./build/adaptive-interpolation/interpolation_trace.exe jitter build/adaptive-interpolation/manual-jitter
@@ -292,6 +311,10 @@ relocation и параметры MAD/votes, качество stop/start и ча�
 кооператива, анимаций/боёв/транспорта. Ветка предназначена для Draft PR и review,
 не для самостоятельного merge или изменения потребителей.
 
-**Новый код не собирался и не тестировался.** Итоговая проверка в этой задаче —
-чтение исходников и diff, проверка разрешённого состава файлов; таблицы намеренно
-пустые. Общие COAUTHOR_HANDOFF.md/TESTING.md не изменялись по поручению пользователя.
+**Синтетические проверки пройдены; игровой приёмки adaptive нет.** Default
+остаётся fixed100ms. Consumer memset всё ещё уничтожает config/diagnostics при
+полном withdrawal; исправление lifecycle перед opt-in принадлежит основному
+разработчику. Полная runtime-сборка и его проверки из интеграционной ветки
+не являются собственным результатом этого PR. Общие COAUTHOR_HANDOFF.md/TESTING.md
+не изменялись по поручению пользователя. Передать основному разработчику
+обновлённый Draft PR22; самостоятельный merge не выполнять.

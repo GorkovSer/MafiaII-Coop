@@ -1,13 +1,13 @@
-# Основа общих миссий — кодовый draft
+# Основа общих миссий — проверенная модель, без игровой интеграции
 
 ## 2026-11-29 — первые выполненные проверки и ENet adapter
 
-Пользователь разрешил тесты. tests/test-mission-state.ps1: все10 fixtures прошли
+tests/test-mission-state.ps1: все10 fixtures прошли
 при O0 и O2, pinned clang23.1.5, warnings-as-errors. SPSC stress20k: O0
 received20000/overflow0, O2 received19992/overflow1; drops намеренные по политике
 overflow, это не gameplay throughput. Последующий общий native fixture прогон
 также прошёл (stress received19968/overflow4). Новый код теперь собран/проверен
-синтетически; старые записи «не запускалось» ниже относятся к прежнему этапу.
+синтетически. Разделы ниже описывают архитектуру, не новые разрешения тестов.
 
 mission_enet.c/h — отдельный adapter для БУДУЩЕГО negotiated channel2(3rd channel).
 Перед каждым send/receive reader должен подтвердить approved peer, M2MJv2,
@@ -52,7 +52,7 @@ wrappers или явно применить retirement на owner thread. Live i
 host goals, guest closure, late fault/current recovery, повторное чтение без
 nonce churn, fault во время copy callback и передача policy timeout. Это
 последовательные source fixtures с имитацией точки пересечения, не новый
-two-thread/game PASS. Рunners дополнены; ни сборки, ни запуска не было.
+two-thread/game PASS. Fixture включён в пройденный O0/O2 suite выше.
 
 ## Дополнение: optional send pacing
 
@@ -78,7 +78,7 @@ Pump sink и reliable sender теперь принимают ТОЛЬКО result
 negative callback, clock rollback/floor, fresh-ticket recovery, overflow priority,
 timestamp arithmetic overflow и reentry. Числа10/50ms в fixture — только границы
 сценария, не рекомендации для игры. Добавлен negative sink в pump fixture.
-Все checks остаются исходниками; compilation/execution не выполнялись.
+Fixture включён в пройденный O0/O2 suite выше.
 
 ## Дополнение: причинная связь resync и baseline
 
@@ -103,7 +103,7 @@ Version1 не поддерживается. Это не изменение live 
 Fixtures адаптированы под initial request/reply barrier; добавлен
 test_mission_baseline: retry ID stability, reply для старого запроса, snapshot0
 во время ожидания, persistent serial/exhaustion и сохранение ID при изменении
-целей до отправки host reply. Все сценарии только написаны, НЕ запускались.
+целей до отправки host reply. Fixture прошёл в O0/O2 suite выше.
 Механизм доказывает лишь причинность model reply относительно запроса;
 он не доказывает подлинность engine checkpoint или application freshness
 после длительного сетевого молчания. Это остаётся обязанностью будущего gate.
@@ -153,7 +153,7 @@ connection_id строго больше. Только delivery ACK и last_delta
 Написаны test_mission_pump и test_mission_outbox: backpressure, coalescing,
 overflow->snapshot repair, reentry/owner, closed-ticket reuse refusal, late-join
 ledger и двусторонний обмен через реальные codec/queues с fixture callbacks.
-Оба будущих runner дополнены. НИ ОДНОГО прогона, сборки или game acceptance нет.
+Оба fixture прошли в suite выше; игровой приёмки нет.
 Блокирующие условия реальной интеграции прежние: verified checkpoint producer,
 connection/ticket allocator, protocol negotiation и проверенный game-event adapter.
 
@@ -189,11 +189,10 @@ ticket, overflow и Ready gate) и Windows test_mission_inbox_threads (две н
 20k сообщений, проверка порядка/целостности при deliberate overflow и wrap).
 Стартовый handshake требует хотя бы одну реальную передачу между потоками,
 чтобы all-dropped flood не проходил пустую проверку. Fixture bounded по времени,
-без игры/UI/сети. Оба включены в будущие standalone/common runners; НЕ запускались.
+без игры/UI/сети. Оба прошли в standalone/common runners выше.
 
 Новые `src/coop/mission_state`, `mission_wire` и `mission_replica` реализуют
-независимую от движка модель общих целей. Код не компилировался и не запускался:
-пользователь сейчас разрешает только исходники и пользуется компьютером.
+независимую от движка модель общих целей. Сборка и синтетические проверки пройдены.
 Совместное прохождение кампании ещё не работает.
 
 ## Реализованное поведение по исходникам
@@ -225,7 +224,7 @@ ticket, overflow и Ready gate) и Windows test_mission_inbox_threads (две н
 
 Модуль не вызывается observer/DLL и не меняет wire protocol3, version6 или
 64-byte packet limit существующего visual MVP. Добавлены только исходники
-будущих fixtures и их сборка/вызов в общих scripts. Новая сборка пока не делалась.
+fixtures и их сборка/вызов в общих scripts; результаты приведены выше.
 
 Scope требует одинаковые canonical session_id, connection_id, world_generation,
 host_epoch и checkpoint_key у обоих участников. connection_id должен быть новым
@@ -251,9 +250,9 @@ loaded checkpoint по-прежнему отсутствует; см. STORY_IDEN
 
 ## Продолжение
 
-1. После разрешения выполнить tests/test-mission-state.ps1 с pinned Toolchain:
-   state/codec/replica при O0/O2, затем общие build-probe/test-probe. До этого
-   нет утверждений о PASS или даже успешной компиляции.
+1. При изменении модели повторить tests/test-mission-state.ps1 с pinned
+   Toolchain и соответствующие общие проверки. Прежний PASS не подтверждает
+   изменённый код или игровой адаптер.
 2. Подтвердить read-only источник loaded checkpoint с lifecycle, отличающий
    load request от завершённой загрузки. Зафиксировать одну реальную миссию
    и её проверенные ID целей/событий как первый вертикальный срез.
@@ -270,4 +269,4 @@ loaded checkpoint по-прежнему отсутствует; см. STORY_IDEN
 Fixtures написаны для host-only mutation, baseline, gaps, replay/conflict,
 scope/reconnect, capacity/exhaustion, codec endian/truncation/bounds и полного
 обмена snapshot->ACK / пропуск delta->resync->snapshot через реальный codec.
-Это будущие синтетические проверки, не два клиента Mafia и не игровые события.
+Это выполненные синтетические проверки, не два клиента Mafia и не игровые события.

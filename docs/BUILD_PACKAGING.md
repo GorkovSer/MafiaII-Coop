@@ -1,7 +1,9 @@
 # Сборка согласованного preview
 
-Новый механизм написан без запуска по просьбе пользователя. До проверок это
-код для следующей сборки, не подтверждение готовности существующего ZIP.
+Runtime/frontend provenance и его regressions проверены в интеграционной
+ветке 2026-11-29; см. [TESTING.md](../TESTING.md). Конкретный ZIP всё равно
+требует проверки manifest/hash и соответствия source commit. Успех прежней
+сборки не подтверждает готовность нового пакета.
 
 ## Что сохраняется
 
@@ -12,7 +14,7 @@ build-probe.ps1 и build-launcher.ps1 создают build-provenance.json в с
 не оставляет новый complete=true. Тесты и успешный игровой запуск этим полем
 не подтверждаются: оно описывает только завершение сборки.
 
-## После разрешения сборки и тестов
+## Порядок согласованной сборки
 
 1. Сохранить исходники коммитом. Забрать согласованные изменения соавтора.
 2. Собрать native runtime через scripts/build-probe.ps1 с закреплённым Toolchain
@@ -44,3 +46,19 @@ Regression runner: scripts/test-build-provenance.ps1. Проверяет так�
 launcher sources из src/launcher: probe_launcher.c, window.c, user_process.c
 входят в runtime provenance; только frontend.c/manifest исключены из runtime.
 Старая запись, построенная с исключением всей этой папки, больше не принимается.
+
+## Отдельная диагностическая утилита questcheck
+
+`src/tools/questcheck.c` пока не входит в build-probe/portable ZIP. Проверенный
+ручной способ сборки (LLVM-MinGW i686, из корня checkout):
+
+```text
+<toolchain>/bin/i686-w64-mingw32-clang.exe -std=c11 -Wall -Wextra -Werror -O2 -static -municode src/tools/questcheck.c src/game/quest_observation.c -o <output>/coop_questcheck.exe -ladvapi32
+coop_questcheck PID CREATION_FILETIME CANDIDATE_KEY
+```
+
+Exit0=observed, 2=arguments, 3=process/image refusal, 4=no candidate/read refusal.
+Вывод содержит game candidate values: хранить локально. Утилита не пишет память
+и не вызывает game API; observation/status не дают authority. Результат external
+проверки — [STORY_IDENTITY.md](STORY_IDENTITY.md). Подключение отдельной сборочной
+цели/включение в пакет остаётся задачей владельца инструмента.

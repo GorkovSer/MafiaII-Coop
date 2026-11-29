@@ -4,6 +4,11 @@
 через `coop_input`; обычные `sky.press_key` со стрелками/Return давали сообщения
 окна, но не игровые события DirectInput. Не повторять эту диагностику.
 
+Применять при разрешённом игровом тесте: окно на втором экране, Mafia muted
+до запуска отдельным audio watchdog; звук других приложений не менять.
+Не закрывать игру пользователя. Историческое разрешение fullscreen отменено
+более поздним требованием windowed/DISPLAY2. Этот документ сам не запускает тест.
+
 ## Быстрый вход — основной способ
 
 По прямому указанию пользователя повторять Enter со стартового меню до начала
@@ -69,14 +74,15 @@ native child exit 0 и ноль изменений исходного профи
 импортировать `@oai/sky`, не использовать старое окно завершённого процесса.
 
 `coop_input inspect PID` возвращает creation, затем:
-`coop_input key PID CREATION up|down|left|right|enter [hold_ms]`.
+`coop_input key PID CREATION up|down|left|right|enter|escape [hold_ms]`.
 Срок удержания 50–2000 мс, по умолчанию 100 мс.
 В меню Up/Down меняют выделение, Enter подтверждает. На стандартном пути
 все нужные пункты уже выделены: стрелки не нужны. Не выбирать Load Chapter/New Game.
 В игре Up действительно двигает Вито; проверено удержание 1000 мс.
 После ограниченного движения наблюдать сцену/координаты.
 Нельзя ориентироваться на системный курсор: игровой курсор отдельный.
-Escape через sky не открыл паузу.
+Для intro skip и pause использовать guarded native `escape`, не оконные
+сообщения sky. Escape intro/pause и Enter resume приняты в visual-network batch.
 
 В пошаговом режиме объединять одно нативное нажатие и последующий
 `sky.get_window_state({window, include_text:false})` в один последовательный
@@ -84,8 +90,8 @@ Escape через sky не открыл паузу.
 `state.window`. Не выполнять независимую работу между готовым меню и действием.
 При неизвестном результате сначала наблюдать, а не повторять нажатие.
 
-Полный экран разрешён позднейшим указанием пользователя. Видео менять только
-в изолированном профиле; окно на втором мониторе включается `-SecondScreen`.
+Видео менять только в изолированном профиле; окно на втором мониторе
+включается `-SecondScreen`. Соблюдать текущее требование windowed/DISPLAY2.
 Не перестраивать неизменённый код, не повторять inspect/list_windows/Down-Up
 между пунктами и не выводить уже показанные снимки второй раз.
 
@@ -105,8 +111,5 @@ native exit 0, исходный профиль не изменился.
 Два реальных сетевых клиента этим тестом не проверялись.
 
 
-2026-11-24: the guarded native helper additionally accepts `escape` (scan 0x01)
-for the user-requested intro skip and bounded pause/resume acceptance. It retains
-full game hash, PID/start-time and continuous foreground checks and key release.
-The fixed immediate Alt+F4/Enter exit is unchanged. Escape intro/pause and Enter
-resume were accepted in the combined visual-network batch.
+Native escape сохраняет те же guards EXE/PID/creation/foreground и отпускание
+клавиши. Немедленный Alt+F4 → Enter остаётся основным способом выхода.

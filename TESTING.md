@@ -1,5 +1,12 @@
 # Проверки
 
+Это исторический журнал: формулировки «не выполнено», запреты и разрешения
+относятся к дате соответствующего раздела, не задают текущую задачу агента.
+Актуальная сводка и границы доказательств — в
+[COAUTHOR_HANDOFF.md](docs/COAUTHOR_HANDOFF.md); текущий timeline follow-up —
+в [ADAPTIVE_INTERPOLATION_HANDOFF.md](docs/ADAPTIVE_INTERPOLATION_HANDOFF.md).
+Чистка документации не повторяла runtime/game tests и не меняла их результаты.
+
 ## 2026-11-29 — приёмка mission core и реальный loopback UDP
 
 После нового разрешения пользователя pinned clang23.1.5/Werror собрал и выполнил
