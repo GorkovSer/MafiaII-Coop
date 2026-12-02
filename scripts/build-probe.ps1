@@ -15,7 +15,7 @@ $common = @('-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-static')
 $missionSources=@(foreach($name in @('mission_state','mission_wire','mission_replica','mission_inbox','mission_pump','mission_outbox','mission_send_policy','mission_fence')) {
     Join-Path $root ('src/coop/'+$name+'.c')
 })
-foreach($name in @('test_mission_state','test_mission_wire','test_mission_replica','test_mission_inbox','test_mission_inbox_threads','test_mission_pump','test_mission_outbox','test_mission_baseline','test_mission_send_policy','test_mission_fence')) {
+foreach($name in @('test_mission_state','test_mission_wire','test_mission_replica','test_mission_inbox','test_mission_inbox_threads','test_mission_pump','test_mission_outbox','test_mission_baseline','test_mission_send_policy','test_mission_fence','test_mission_wire_fuzz')) {
     & $cc @common (Join-Path $root ('tests/'+$name+'.c')) @missionSources -o (Join-Path $out ($name+'.exe'))
     if($LASTEXITCODE -ne 0){throw "$name fixture build failed"}
 }

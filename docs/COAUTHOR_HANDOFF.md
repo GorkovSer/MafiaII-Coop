@@ -1,6 +1,6 @@
 # Текущее состояние и передача работы
 
-Сверено 2026-12-02. Текущая ветка codex/quest-goal-acceptance-20261202 продолжает PR31 (chaos validation), PR30 (adaptive lifecycle), PR29 (mailbox clock) и PR28 (quest owner diagnostics), основанный на PR27 47d46ae. Новое opt-in наблюдение целей: docs/QUEST_OBSERVATION_HANDOFF.md; synthetic O0/O2, общая сборка/test-probe и static analysis PASS, одна реальная load/pause/reload сессия PASS: 240 полных снимков, все6 children совпали с external C/Python, exits0/profile0; естественное завершение цели pending. Пользователь разрешил необходимые тесты; игра только windowed/DISPLAY2 и muted. Пользователь возобновил тесты: «Мы готовы делать тесты».
+Сверено 2026-12-02. Продолжаем в одной рабочей ветке codex/quest-goal-acceptance-20261202 / PR32, включающей предыдущие изменения PR28–31 поверх базы PR27. Development не объединяли. Пользователь разрешил необходимые тесты: окно/DISPLAY2, mute до запуска, отдельный профиль. Последний этап — actual M2MJv2 reconnect/late-scope refusal через LAN/bad_wifi O0/O2 PASS; 100k guarded codec cases O0/O2 и общий runtime/probe PASS; MISSION_RECOVERY_VALIDATION.md. Прогресс миссий в игру ещё не подключён.
 Timeline17/17, clock и adaptive19 groups O0/O2, actor/foundation, test-probe
 и visual loopback прошли; первый loopback в песочнице не соединился,
 повтор вне ограничения прошёл. Все6 replay, rewind0; актуальные числа — в
@@ -49,7 +49,7 @@ merge запрещён пользователем; тесты разрешены
   в [ADAPTIVE_INTERPOLATION_HANDOFF.md](ADAPTIVE_INTERPOLATION_HANDOFF.md).
   PR24 ранее прошёл полную интеграционную сборку и default fixed100 smoke.
   Adaptive в игре **не включён**, игровой приёмки adaptive нет.
-- Mission model: 10 fixtures O0/O2, SPSC stress и отдельный ENet loopback PASS.
+- Mission model: 10 fixtures O0/O2, SPSC stress, ENet loopback и actual pinned LAN/bad_wifi recovery PASS (MISSION_RECOVERY_VALIDATION.md).
   Цели/authorization синтетические. Live transport остаётся protocol3,
   два канала, limit64; future M2MJv2 adapter в него не подключён.
 - Load-cycle diagnostics реально различили load/reload counter1→2 при том же

@@ -1,5 +1,8 @@
 # Основа общих миссий — проверенная модель, без игровой интеграции
 
+Дополнение 2026-12-02: полный32-goal/596-byte journal, overflow/resync и scope guards проверены через actual pinned LAN/bad_wifi relay O0/O2. См. [MISSION_RECOVERY_VALIDATION.md](MISSION_RECOVERY_VALIDATION.md). Это synthetic authority и реальные UDP, без engine apply/кампании.
+
+
 ## 2026-11-29 — первые выполненные проверки и ENet adapter
 
 tests/test-mission-state.ps1: все10 fixtures прошли
