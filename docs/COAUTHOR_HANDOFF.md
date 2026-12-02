@@ -1,6 +1,6 @@
 # Текущее состояние и передача работы
 
-Сверено 2026-12-02. Текущая ветка codex/chaos-validation-20261202 продолжает PR30 (adaptive lifecycle), PR29 (mailbox clock) и PR28 (quest owner diagnostics), основанный на PR27 47d46ae. Новое opt-in наблюдение целей: docs/QUEST_OBSERVATION_HANDOFF.md; synthetic O0/O2, общая сборка/test-probe и static analysis PASS, одна реальная load/pause/reload сессия PASS: 240 полных снимков, все6 children совпали с external C/Python, exits0/profile0; естественное завершение цели pending. Пользователь разрешил необходимые тесты; игра только windowed/DISPLAY2 и muted. Пользователь возобновил тесты: «Мы готовы делать тесты».
+Сверено 2026-12-02. Текущая ветка codex/quest-goal-acceptance-20261202 продолжает PR31 (chaos validation), PR30 (adaptive lifecycle), PR29 (mailbox clock) и PR28 (quest owner diagnostics), основанный на PR27 47d46ae. Новое opt-in наблюдение целей: docs/QUEST_OBSERVATION_HANDOFF.md; synthetic O0/O2, общая сборка/test-probe и static analysis PASS, одна реальная load/pause/reload сессия PASS: 240 полных снимков, все6 children совпали с external C/Python, exits0/profile0; естественное завершение цели pending. Пользователь разрешил необходимые тесты; игра только windowed/DISPLAY2 и muted. Пользователь возобновил тесты: «Мы готовы делать тесты».
 Timeline17/17, clock и adaptive19 groups O0/O2, actor/foundation, test-probe
 и visual loopback прошли; первый loopback в песочнице не соединился,
 повтор вне ограничения прошёл. Все6 replay, rewind0; актуальные числа — в
@@ -127,3 +127,5 @@ peer ready/seen/withdrawn1 и exit0, relay exit0. Игра/два ПК чере�
 Результаты tooling и Radmin route limitations — [COOP_ANYTHING_INTEGRATION.md](COOP_ANYTHING_INTEGRATION.md).
 
 Chaos follow-up: отказы/timeout wrapper и local ENet LAN/bad_wifi seed1003 PASS; gameplay_acceptance=false. Подробности CHAOS_VALIDATION_HANDOFF.md. Следующая mission задача — естественное завершение цели и доказанная checkpoint/attempt identity.
+
+Natural goal follow-up: вход в правильный подъезд подтверждён, завершение goToJoe НЕ получено; exits0/profile0. Новый guarded map/vault/camera helper и границы проверки — QUEST_GOAL_ACCEPTANCE.md. Не считать это завершением миссии.

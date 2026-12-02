@@ -50,9 +50,10 @@ int wmain(int argc, wchar_t **argv) {
     int quit = argc == 4 && !wcscmp(argv[1], L"quit");
     if ((!inspect && !quit && ((argc != 5 && argc != 6) || wcscmp(argv[1], L"key"))) ||
         !number(argv[2], &pid64) || !pid64 || pid64 > MAXDWORD) {
-        fputs("usage: coop_input inspect PID | quit PID CREATION | key PID CREATION up|down|left|right|enter|escape|w|a|s|d|e [hold_ms:50..2000]\n", stderr); return 2;
+        fputs("usage: coop_input inspect PID | quit PID CREATION | key PID CREATION up|down|left|right|enter|escape|w|a|s|d|e|m|space [hold_ms:50..2000] | key PID CREATION look_left|look_right|look_up|look_down\n", stderr); return 2;
     }
     WORD scan = 0; DWORD flags = KEYEVENTF_SCANCODE;
+    LONG mouse_dx=0,mouse_dy=0;
     if (!inspect) {
         if (!number(argv[3], &expected_creation)) return 2;
     }
@@ -65,6 +66,12 @@ int wmain(int argc, wchar_t **argv) {
         else if (!wcscmp(argv[4], L"s")) scan = 0x1f;
         else if (!wcscmp(argv[4], L"d")) scan = 0x20;
         else if (!wcscmp(argv[4], L"e")) scan = 0x12;
+        else if (!wcscmp(argv[4], L"m")) scan = 0x32;
+        else if (!wcscmp(argv[4], L"space")) scan = 0x39;
+        else if (!wcscmp(argv[4], L"look_left")) mouse_dx=-40;
+        else if (!wcscmp(argv[4], L"look_right")) mouse_dx=40;
+        else if (!wcscmp(argv[4], L"look_up")) mouse_dy=-20;
+        else if (!wcscmp(argv[4], L"look_down")) mouse_dy=20;
         else {
             flags |= KEYEVENTF_EXTENDEDKEY;
             if (!wcscmp(argv[4], L"up")) scan = 0x48;
@@ -73,6 +80,7 @@ int wmain(int argc, wchar_t **argv) {
             else if (!wcscmp(argv[4], L"right")) scan = 0x4d;
             else return 2;
         }
+        if ((mouse_dx || mouse_dy) && argc!=5) return 2;
     }
     HANDLE process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, FALSE, (DWORD)pid64);
     FILETIME created, exited, kernel, user;
@@ -122,6 +130,17 @@ int wmain(int argc, wchar_t **argv) {
             keys, (unsigned long long)(GetTickCount64() - begin), exited_ok, exit_code);
         CloseHandle(process);
         return exited_ok && exit_code == 0 ? 0 : 5;
+    }
+    if (mouse_dx || mouse_dy) {
+        /* One bounded relative camera step, no button or held-key state.
+           The same image/creation/foreground guards above precede all input. */
+        INPUT mouse={0};mouse.type=INPUT_MOUSE;mouse.mi.dx=mouse_dx;mouse.mi.dy=mouse_dy;
+        mouse.mi.dwFlags=MOUSEEVENTF_MOVE;
+        UINT sent=SendInput(1,&mouse,sizeof(mouse));
+        int retained_focus=focused((DWORD)pid64,process);
+        CloseHandle(process);
+        printf("mouse_dx=%ld mouse_dy=%ld sent=%u focus_retained=%d\n",mouse_dx,mouse_dy,sent,retained_focus);
+        return sent==1 && retained_focus ? 0 : 5;
     }
     INPUT input = {0}; input.type = INPUT_KEYBOARD; input.ki.wScan = scan; input.ki.dwFlags = flags;
     if (SendInput(1, &input, sizeof(input)) != 1) { CloseHandle(process); return 5; }
