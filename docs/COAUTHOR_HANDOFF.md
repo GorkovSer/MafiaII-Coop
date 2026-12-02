@@ -77,7 +77,7 @@ fixed100 игра с synthetic peer прошла lifecycle/exit/profile пров
 Полная плавность, нагрузка, adaptive в игре и два ПК требуют отдельных проверок.
 Числа, команды, source hashes и ограничения — в consumer handoff.
 
-Замечание game_bridge.c исправлено отдельно: время проверки и удалённый/локальный mailbox теперь согласованы одной блокировкой. Исходный код воспроизводит clock-регрессию; исправление PASS O0/O2. См. MAILBOX_CLOCK_HANDOFF.md; TTL/future/world guards сохранены.
+Замечание game_bridge.c исправлено отдельно: время проверки и удалённый/локальный mailbox теперь согласованы одной блокировкой. Исходный код воспроизводит clock-регрессию; исправление PASS O0/O2, общий runtime/probe/network/visual loopback PASS; одна fixed100 игра с synthetic guest: пауза/rejoin, модели2/2, exits0/profile0. См. MAILBOX_CLOCK_HANDOFF.md; TTL/future/world guards сохранены.
 
 Статический [animation audit](AVATAR_ANIMATION_AUDIT.md) и50 fingerprints
 проверены чтением pinned EXE. HumanScript/Human proxy/FrameWrapper используют

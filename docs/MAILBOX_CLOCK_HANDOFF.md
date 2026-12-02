@@ -21,6 +21,12 @@ paths, exact TTL edge, future remote/local timestamps, epoch mismatch, local
 withdrawal, remote authorization withdrawal, stop and null arguments. The
 fixture's physical success is synthetic authorization, not a real game world.
 
-Full runtime build, ordinary network suite (actual local ENet UDP, retry, scope, expiry and reconnect) and Clang static analysis passed. Probe and visual loopback checks are in progress. No game has
-been run with this particular follow-up yet. This is separate from PR28's
-successful actual quest load/pause/reload observation.
+Full runtime build, ordinary network suite (actual local ENet UDP, retry, scope, expiry and reconnect) and Clang static analysis passed. Full test-probe and visual loopback suites also passed.
+Actual game fixed100 acceptance: session20261202-152920-502, source6770dc1.
+Windowed DISPLAY2 with scoped audio watchdog ready before launch, isolated save,
+normal intro skip/load confirmed. Synthetic guest30s: connections2, sent212,
+received170. Avatar visible; pause invalidated/removed the model, resume plus
+peer reconnect created it again; subsequent scope withdrawal removed it. Two
+confirmed model creations/removals, lifetime balance true. Normal exit1593ms,
+child/launcher0, original profile changes0, audio/peer error files empty.
+No second actual game, two-PC campaign or adaptive gameplay acceptance.
