@@ -25,6 +25,7 @@ static uint32_t local_epoch;
 static CoopRemoteSnapshot owner_scope;
 static CoopRemoteTimeline timeline;
 static ULONGLONG retry_at;
+static ULONGLONG next_timeline_sample;
 typedef void *(__attribute__((stdcall)) *ModelFactory)(void *);
 typedef void *(__attribute__((cdecl)) *EntityFactory)(unsigned int);
 typedef int (__attribute__((thiscall)) *Clone)(void *, void *);
@@ -79,7 +80,8 @@ static void poll_removed(void) {
     }
 }
 static void retire(void) {
-    memset(&timeline,0,sizeof(timeline));
+    /* Model lifetime is not stream lifetime. Keep packet watermark, adaptive
+       warm-up and diagnostics unless the receiver/scene explicitly withdraws. */
     if(!entity) return;
     if(GetCurrentThreadId()!=owner_thread) return; /* Keep ownership for the game thread. */
     if(!valid()) {record("lost_identity_no_release",guid); entity=model=0; return;}
@@ -182,25 +184,36 @@ static void tick(void) {
     apply_pose(p,direction,phase,now);
 }
 static void network_tick(void) {
-    ULONGLONG now=GetTickCount64();
     CoopRemoteSnapshot s;
     if(!CoopNetworkReadRemoteVisual(&s)) {
         if(entity) record("scope_withdrawn",guid);
+        CoopRemoteTimelineWithdraw(&timeline);
         retire(); return;
     }
+    /* Read first, then sample the comparison clock. The worker can publish
+       a newer millisecond between an earlier clock read and this mailbox copy. */
+    ULONGLONG now=GetTickCount64();
     if(entity && (s.session_id!=owner_scope.session_id ||
         s.connection_generation!=owner_scope.connection_generation ||
         s.world_generation!=owner_scope.world_generation || s.epoch!=owner_scope.epoch ||
-        s.player_id!=owner_scope.player_id)) {record("scope_changed",guid); retire(); return;}
+        s.player_id!=owner_scope.player_id)) {
+        record("scope_changed",guid); CoopRemoteTimelineWithdraw(&timeline);
+        retire(); return;
+    }
     CoopRemoteFrame frame;
     if(!CoopRemoteTimelineAt(&timeline,&s,now,&frame)) {
         if(entity) record("timeline_refused",s.received_sequence);
+        /* Timeline owns its rejection watermark. Removing the visible model
+           must not let the same rejected mailbox seed an empty timeline. */
         retire(); return;
     }
     uint32_t source; float local[3];
     if(!local_source(&source,local)) {retire(); return;}
     float dx=s.position[0]-local[0],dy=s.position[1]-local[1];
-    if(dx*dx+dy*dy>400 || fabsf(s.position[2]-local[2])>3) {retire(); return;}
+    float render_dx=frame.position[0]-local[0],render_dy=frame.position[1]-local[1];
+    if(dx*dx+dy*dy>400 || fabsf(s.position[2]-local[2])>3 ||
+        render_dx*render_dx+render_dy*render_dy>400 ||
+        fabsf(frame.position[2]-local[2])>3) {retire(); return;}
     if(!entity) {
         if(pending || now<retry_at) return;
         retry_at=now+500;
@@ -209,10 +222,23 @@ static void network_tick(void) {
         return;
     }
     if(!valid()) {retire(); return;}
-    if(now<next_pose) return;
-    next_pose=now+50;
-    float direction[3]={cosf(s.heading),sinf(s.heading),0};
-    apply_pose(frame.position,s.heading_valid ? direction : NULL,4,now);
+    /* Present on each owner callback, independently of 20Hz packet delivery.
+       Offline diagnostics retain their separate next_pose timer. Raw s above
+       still owns scope/distance checks; no new game API or authority is used. */
+    float direction[3]={cosf(frame.heading),sinf(frame.heading),0};
+    apply_pose(frame.position,frame.heading_valid ? direction : NULL,4,now);
+    if(entity && now>=next_timeline_sample) {
+        next_timeline_sample=now>UINT64_MAX-500 ? UINT64_MAX : now+500;
+        CoopTimelineDiagnostics d;
+        if(CoopRemoteTimelineReadDiagnostics(&timeline,&d)) {
+            char line[320]; int n=snprintf(line,sizeof(line),
+                "visual_timeline ms=%llu mode=%u delay=%u age=%u snapshots=%u holding=%u warming=%u reset=%u refusal=%u clamps=%llu\r\n",
+                (unsigned long long)now,d.mode,d.delay_ms,d.effective_delay_ms,
+                d.snapshot_count,d.holding,d.warming,d.last_reset_reason,
+                d.last_refusal_reason,(unsigned long long)d.delivery.latency_clamps);
+            append(line,n);
+        }
+    }
 }
 int CoopVisualTestStart(const wchar_t *path) {
     if(!path || wcslen(path)>=MAX_PATH) return 1;
@@ -228,6 +254,22 @@ int CoopVisualTestStart(const wchar_t *path) {
     if(offline && network_mode) return 2;
     enabled=offline || network_mode;
     if(!enabled) return 0;
+    if(network_mode) {
+        /* Local opt-in only; never negotiated or accepted from a peer. */
+        wchar_t mode[16];
+        DWORD count=GetPrivateProfileStringW(L"network",L"avatar_interpolation",L"fixed",
+            mode,sizeof(mode)/sizeof(mode[0]),ini);
+        if(count>=sizeof(mode)/sizeof(mode[0])-1 ||
+            (lstrcmpiW(mode,L"fixed") && lstrcmpiW(mode,L"adaptive"))) {
+            enabled=0; record("interpolation_config_refused",0); return 2;
+        }
+        CoopTimelineConfig config; CoopRemoteTimelineDefaultConfig(&config);
+        if(!lstrcmpiW(mode,L"adaptive")) config.mode=COOP_INTERPOLATION_ADAPTIVE;
+        if(!CoopRemoteTimelineConfigure(&timeline,&config)) {
+            enabled=0; record("interpolation_config_refused",0); return 2;
+        }
+        record("interpolation_mode",config.mode);
+    }
     const wchar_t *conflicts[]={L"\\coop-session.ini",L"\\human-test.ini",
         L"\\model-test.ini",L"\\story-test.ini"};
     for(unsigned int i=0;i<sizeof(conflicts)/sizeof(conflicts[0]);++i) {
@@ -261,7 +303,11 @@ void CoopVisualTestEvent(unsigned int id) {
     }
     if(busy) return;
     busy=1; poll_removed();
-    if(invalidate) {if(entity) record("scene_invalidated",id); retire();}
+    if(invalidate) {
+        if(network_mode) CoopRemoteTimelineWithdraw(&timeline);
+        if(entity) record("scene_invalidated",id);
+        retire();
+    }
     else if(id==3 && initialized && loaded && !paused) {
         if(network_mode) {
             if(!ready_at) ready_at=GetTickCount64()+3000;
@@ -272,6 +318,9 @@ void CoopVisualTestEvent(unsigned int id) {
             if(GetTickCount64()>=ready_at) create(NULL);
         }
     }
-    if(invalidate) {retire(); if(!entity) invalidate=0;}
+    if(invalidate) {
+        if(network_mode) CoopRemoteTimelineWithdraw(&timeline);
+        retire(); if(!entity) invalidate=0;
+    }
     busy=0;
 }

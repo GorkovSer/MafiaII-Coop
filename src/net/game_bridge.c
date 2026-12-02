@@ -199,18 +199,21 @@ void CoopNetworkPublishVisualScene(uint32_t epoch) {
 int CoopNetworkVisualMode(void) {return visual_mode && worker!=NULL;}
 static int read_agreed(CoopRemoteSnapshot *out) {
     if (!out) return 0;
-    if (CoopNetworkReadRemote(out) && out->active && out->world_authorized) {
-        uint64_t now = GetTickCount64();
-        AcquireSRWLockShared(&mailbox_lock);
-        int local = remote.world_authorized && remote.world_generation == out->world_generation &&
-            remote.session_id == out->session_id && remote.connection_generation == out->connection_generation &&
-            remote.epoch == out->epoch && latest.active && latest.epoch == loaded_world.epoch &&
-            now >= latest.published && now - latest.published < COOP_STATE_MAX_AGE_MS &&
-            now >= loaded_world.published && now - loaded_world.published < COOP_STATE_MAX_AGE_MS;
-        ReleaseSRWLockShared(&mailbox_lock);
-        if (local) return 1;
-    }
-    memset(out, 0, sizeof(*out)); return 0;
+    memset(out, 0, sizeof(*out));
+    if (!worker || !stop_event || WaitForSingleObject(stop_event,0)!=WAIT_TIMEOUT) return 0;
+    CoopRemoteSnapshot snapshot;
+    AcquireSRWLockShared(&mailbox_lock);
+    snapshot=remote;
+    /* The worker may publish while this reader waits for the lock. Take time
+       after acquiring the coherent mailbox, never compare newer fields to a
+       pre-wait clock. Remote and local gates refer to this same locked state. */
+    uint64_t now=GetTickCount64();
+    int local=latest.active && latest.epoch==loaded_world.epoch &&
+        now>=latest.published && now-latest.published<COOP_STATE_MAX_AGE_MS &&
+        now>=loaded_world.published && now-loaded_world.published<COOP_STATE_MAX_AGE_MS;
+    ReleaseSRWLockShared(&mailbox_lock);
+    if (local && CoopRemoteSnapshotAt(&snapshot,now,out) && out->active && out->world_authorized) return 1;
+    memset(out,0,sizeof(*out));return 0;
 }
 int CoopNetworkReadRemoteWorld(CoopRemoteSnapshot *out) {
     if(!out) return 0;

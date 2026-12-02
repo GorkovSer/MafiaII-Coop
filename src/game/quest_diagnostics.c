@@ -1,0 +1,107 @@
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include "quest_diagnostics.h"
+#include "quest_observation.h"
+
+int CoopProfileWasRedirected(void);
+static wchar_t evidence[MAX_PATH];
+static int enabled;
+static uint32_t key, samples;
+static volatile LONG owner_thread;
+static ULONGLONG next_sample;
+#ifdef COOP_QUEST_DIAGNOSTICS_TEST
+extern ULONGLONG CoopQuestDiagnosticsTestNow(void);
+extern DWORD CoopQuestDiagnosticsTestThread(void);
+extern int CoopQuestDiagnosticsTestRead(void *,uint32_t,void *,size_t);
+#define NOW() CoopQuestDiagnosticsTestNow()
+#define THREAD() CoopQuestDiagnosticsTestThread()
+#define READER CoopQuestDiagnosticsTestRead
+#else
+#define NOW() GetTickCount64()
+#define THREAD() GetCurrentThreadId()
+static int read_memory(void *context,uint32_t at,void *out,size_t size) {
+    (void)context;
+    SIZE_T copied=0;
+    /* Unlike VirtualQuery + memcpy, an intervening page unmap refuses the
+       read rather than dereferencing an unprotected candidate pointer. */
+    return ReadProcessMemory(GetCurrentProcess(),(const void *)(uintptr_t)at,
+        out,size,&copied) && copied==size;
+}
+#define READER read_memory
+#endif
+static void record(const char *line,int size) {
+    if (size<=0 || size>=512) return;
+    HANDLE file=CreateFileW(evidence,FILE_APPEND_DATA,FILE_SHARE_READ|FILE_SHARE_WRITE,
+        NULL,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,NULL);
+    if (file==INVALID_HANDLE_VALUE) return;
+    DWORD written;
+    WriteFile(file,line,(DWORD)size,&written,NULL);
+    CloseHandle(file);
+}
+int CoopQuestDiagnosticsStart(const wchar_t *log_path) {
+    enabled=0;key=samples=0;owner_thread=0;next_sample=0;evidence[0]=0;
+    if (!log_path || wcslen(log_path)>=MAX_PATH) return 1;
+    wchar_t ini[MAX_PATH],value[32];
+    wcscpy(ini,log_path);
+    wchar_t *tail=wcsrchr(ini,L'\\');
+    /* No directory/configuration is the ordinary disabled fixture path. */
+    if (!tail) return 0;
+    *tail=0;
+    if (wcslen(ini)+wcslen(L"\\quest-observe.ini")>=MAX_PATH) return 1;
+    wcscat(ini,L"\\quest-observe.ini");
+    GetPrivateProfileStringW(L"quest_observation",L"enabled",L"0",value,32,ini);
+    if (!wcscmp(value,L"0")) return 0;
+    if (wcscmp(value,L"1")) return 1;
+    DWORD length=GetPrivateProfileStringW(L"quest_observation",L"candidate_key",L"",value,32,ini);
+    if (!length || length>=31) return 1;
+    uint64_t number=0;
+    for (DWORD i=0;i<length;++i) {
+        if (value[i]<L'0' || value[i]>L'9') return 1;
+        number=number*10+(unsigned int)(value[i]-L'0');
+        if (number>UINT32_MAX) return 1;
+    }
+    key=(uint32_t)number;wcscpy(evidence,log_path);enabled=1;
+    return 0;
+}
+void CoopQuestDiagnosticsEvent(unsigned int event_id) {
+    /* Once configured, enabled stays immutable until the serialized owner's
+       shutdown/budget event. Other threads do not touch diagnostic state. */
+    if (!evidence[0]) return;
+    DWORD thread=THREAD();
+    LONG owner=InterlockedCompareExchange(&owner_thread,(LONG)thread,0);
+    if (owner && (DWORD)owner!=thread) return;
+    if (!enabled) return;
+    if (event_id==39) {enabled=0;return;}
+    if (event_id!=3 && event_id!=4 && event_id!=22) return;
+    /* Installation precedes the first SHGetFolderPath call. Wait for actual
+       redirection, rather than rejecting a correctly isolated startup. */
+    if (!CoopProfileWasRedirected()) return;
+    ULONGLONG now=NOW();
+    if (now<next_sample) return;
+    next_sample=now+500;
+    CoopQuestObservation observation;
+    CoopQuestObservationStatus status=CoopObserveQuest(READER,NULL,key,&observation);
+    ++samples;
+    char line[512];
+    int size=snprintf(line,sizeof(line),
+        "quest_observation sample=%lu ms=%llu event=%u thread=%lu status=%u key=%lu kind=%lu state=%lu children=%lu identity_verified=0\r\n",
+        (unsigned long)samples,(unsigned long long)now,event_id,(unsigned long)thread,
+        (unsigned int)status,(unsigned long)key,(unsigned long)observation.kind,
+        (unsigned long)observation.state,(unsigned long)observation.child_count);
+    record(line,size);
+    for (uint32_t i=0;i<observation.child_count;++i) {
+        const CoopObjectiveObservation *child=&observation.children[i];
+        size=snprintf(line,sizeof(line),
+            "quest_child sample=%lu slot=%lu text_id=%lu state=%lu name0=%lu name1=%lu\r\n",
+            (unsigned long)samples,(unsigned long)child->slot,(unsigned long)child->text_id,
+            (unsigned long)child->state,(unsigned long)child->name_words[0],(unsigned long)child->name_words[1]);
+        record(line,size);
+    }
+    size=snprintf(line,sizeof(line),"quest_sample_end sample=%lu budget_end=%d\r\n",
+        (unsigned long)samples,samples==240);
+    record(line,size);
+    if (samples==240) enabled=0;
+}

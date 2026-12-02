@@ -1,6 +1,10 @@
 param([string]$BuildDirectory='build/network')
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
+& (Join-Path (Join-Path $root $BuildDirectory) 'test_bridge_clock.exe')
+if($LASTEXITCODE -ne 0){throw 'Coherent mailbox clock fixture failed'}
+& (Join-Path (Join-Path $root $BuildDirectory) 'test_mission_enet.exe')
+if($LASTEXITCODE -ne 0){throw 'Mission loopback UDP fixture failed'}
 $exe=Join-Path (Join-Path $root $BuildDirectory) 'session_peer.exe'
 & (Join-Path (Join-Path $root $BuildDirectory) 'test_wire.exe')
 if($LASTEXITCODE -ne 0) {throw 'Wire tests failed'}
@@ -104,3 +108,6 @@ for($i=0;$i -lt 2;$i++) {
 }
 Write-Output 'PASS network worker maintains session while producer stalls and expires stale position'
 Write-Output 'These are loopback transport fixtures, not two-PC Radmin or gameplay acceptance.'
+# Negative endpoint cases intentionally return3. All checks above have passed;
+# do not leak that expected native status to callers/CI as a suite failure.
+$global:LASTEXITCODE=0

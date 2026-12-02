@@ -8,6 +8,10 @@ foreach($invalid in @('', "child_exit=0`nchild_exit=7", 'child_exit=unknown',
     if($null -ne $unknown.child_exit_code) {throw 'Ambiguous launcher result incorrectly accepted'}
 }
 $out = Join-Path $root $BuildDirectory
+foreach($name in @('test_mission_state','test_mission_wire','test_mission_replica','test_mission_inbox','test_mission_inbox_threads','test_mission_pump','test_mission_outbox','test_mission_baseline','test_mission_send_policy','test_mission_fence','test_mission_wire_fuzz')) {
+    & (Join-Path $out ($name+'.exe'))
+    if($LASTEXITCODE -ne 0){throw "$name fixture failed"}
+}
 & (Join-Path $out 'test_instance_test.exe')
 if($LASTEXITCODE -ne 0){throw 'Instance import fixture failed'}
 & (Join-Path $out 'test_entity_registry.exe')
@@ -22,6 +26,12 @@ if ($LASTEXITCODE -ne 0) { throw 'Script movement state fixture failed' }
 if ($LASTEXITCODE -ne 0) { throw 'Script movement reentry fixture failed' }
 & (Join-Path $out 'test_script_progress.exe')
 if ($LASTEXITCODE -ne 0) { throw 'Production script progress fixture failed' }
+& (Join-Path $out 'test_load_cycle.exe')
+if ($LASTEXITCODE -ne 0) { throw 'Load cycle fixture failed' }
+& (Join-Path $out 'test_quest_observation.exe')
+if ($LASTEXITCODE -ne 0) { throw 'Quest observation fixture failed' }
+& (Join-Path $out 'test_quest_diagnostics.exe')
+if ($LASTEXITCODE -ne 0) { throw 'Quest diagnostics fixture failed' }
 & (Join-Path $out 'test_world_sync.exe')
 if ($LASTEXITCODE -ne 0) { throw 'World agreement fixture failed' }
 & (Join-Path $out 'test_remote_actor.exe')

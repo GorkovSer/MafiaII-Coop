@@ -15,6 +15,9 @@ from audit_game import PE
 from factory_audit import inspect_factory
 from story_audit import inspect_story
 from entity_audit import inspect_entity
+from story_trace import collect_story_trace, validate_trace_options
+from datastore_audit import inspect_datastore
+from quest_audit import inspect_selected_quest, inspect_quest_tree
 
 
 def main():
@@ -22,14 +25,33 @@ def main():
     parser.add_argument('pid', type=int)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--sample-seconds', type=float, default=0)
+    parser.add_argument('--story-sample-seconds', type=float, default=0)
+    parser.add_argument('--story-interval-ms', type=int, default=100)
+    parser.add_argument('--story-variables', action='store_true',
+                        help='Include bounded named-variable candidates in the private story report')
+    parser.add_argument('--story-quest', action='store_true',
+                        help='Include bounded quest object candidates in the private story report')
+    parser.add_argument('--story-objectives', action='store_true',
+                        help='Include bounded nested objectives; implies --story-quest')
     parser.add_argument('--entity-guid', type=lambda value: int(value, 0), action='append', default=[])
     args = parser.parse_args()
+    if args.story_objectives:
+        args.story_quest = True
+    try:
+        validate_trace_options(args.story_sample_seconds, args.story_interval_ms)
+        if not math.isfinite(args.sample_seconds) or not 0 <= args.sample_seconds <= 60:
+            raise ValueError('Sample duration must be between 0 and 60 seconds')
+        if args.sample_seconds and args.story_sample_seconds:
+            raise ValueError('Choose position sampling or story sampling for one observation window')
+    except ValueError as error:
+        parser.error(str(error))
     k = c.WinDLL('kernel32', use_last_error=True)
     k.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
     k.OpenProcess.restype = w.HANDLE
     k.CloseHandle.argtypes = [w.HANDLE]
     k.QueryFullProcessImageNameW.argtypes = [w.HANDLE, w.DWORD, w.LPWSTR, c.POINTER(w.DWORD)]
     k.ReadProcessMemory.argtypes = [w.HANDLE, c.c_void_p, c.c_void_p, c.c_size_t, c.POINTER(c.c_size_t)]
+    k.GetExitCodeProcess.argtypes = [w.HANDLE, c.POINTER(w.DWORD)]
     handle = k.OpenProcess(0x1000 | 0x10, False, args.pid)  # QUERY_LIMITED_INFORMATION | VM_READ
     if not handle:
         raise c.WinError(c.get_last_error())
@@ -113,13 +135,39 @@ def main():
                 result['save_manager_candidate']['ids'].append(u32(record+8) if record else None)
         result['story_context_candidates'] = inspect_story(
             game, u32, read, result['save_manager_candidate']['ids'])
+        if args.story_variables:
+            result['story_context_candidates']['datastore'] = inspect_datastore(u32, read)
+        if args.story_quest:
+            result['story_context_candidates']['quest'] = inspect_selected_quest(read)
+            result['story_context_candidates']['quest_tree'] = inspect_quest_tree(read, args.story_objectives)
+        if args.story_sample_seconds:
+            def alive():
+                exit_code = w.DWORD()
+                if not k.GetExitCodeProcess(handle, c.byref(exit_code)):
+                    raise c.WinError(c.get_last_error())
+                return exit_code.value == 259  # STILL_ACTIVE, retained handle.
+
+            def sample_story():
+                observation = inspect_story(u32(0x1abfe14), u32, read,
+                                            result['save_manager_candidate']['ids'])
+                if args.story_variables:
+                    observation['datastore'] = inspect_datastore(u32, read)
+                if args.story_quest:
+                    observation['quest'] = inspect_selected_quest(read)
+                    observation['quest_tree'] = inspect_quest_tree(read, args.story_objectives)
+                return observation
+
+            trace_started_utc_ms = time.time_ns() // 1000000
+            result['story_trace'] = collect_story_trace(
+                sample_story,
+                alive, args.story_sample_seconds, args.story_interval_ms)
+            result['story_trace']['started_utc_ms'] = trace_started_utc_ms
+            result['story_trace']['catalogue_sampled_at_start'] = True
         model = u32(player + 0x60) if player else None
         if model:
             values = [read(model + offset, 4) for offset in (0x44, 0x54, 0x64)]
             if all(values):
                 result['local_player_candidate']['model_position'] = [struct.unpack('<f', v)[0] for v in values]
-        if not 0 <= args.sample_seconds <= 60:
-            raise ValueError('Sample duration must be between 0 and 60 seconds')
         if args.sample_seconds:
             samples = []
             until = time.monotonic() + args.sample_seconds
@@ -142,7 +190,13 @@ def main():
         args.output.write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
         public = {k: v for k, v in result.items() if k not in (
             'local_player_candidate', 'position_samples', 'entity_factory_candidate',
-            'story_context_candidates', 'release_context_candidate', 'entity_manager_candidate', 'entity_lookups')}
+            'story_context_candidates', 'story_trace', 'release_context_candidate', 'entity_manager_candidate', 'entity_lookups')}
+        if 'story_trace' in result:
+            trace = result['story_trace']
+            public['story_trace'] = {key: trace[key] for key in (
+                'schema', 'identity_verified', 'checkpoint_mapping_verified',
+                'samples', 'stop_reason', 'elapsed_ms')}
+            public['story_trace']['retained_observations'] = len(trace['transitions'])
         public['entity_lookups'] = [dict(status=item['status']) for item in result['entity_lookups']]
         public['entity_manager_candidate'] = dict(present=bool(entity_manager))
         public['release_context_candidate'] = dict(

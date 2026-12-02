@@ -1,8 +1,9 @@
-# Avatar smoothing — 2026-11-28
+# Avatar smoothing — исторический handoff PR21, 2026-11-28
 
-Ветка: `codex/avatar-smoothing`. Основа: `origin/development` на
-`b9d7735` (launcher/game discovery соавтора сохранён). Назначение PR:
-`development`, **не объединять автоматически**.
+PR21 уже включён в development (`4ee648a`). Ниже сохранены исходные изменения
+и результаты этого этапа, а не новое назначение. Следующий этап —
+[ADAPTIVE_INTERPOLATION_HANDOFF.md](ADAPTIVE_INTERPOLATION_HANDOFF.md).
+Исходная ветка: `codex/avatar-smoothing`, основа `b9d7735`.
 
 Изменены только `src/net/remote_timeline.c/.h`, отдельные тесты
 `tests/test_remote_timeline.c`, `tests/test-remote-timeline.ps1` и этот документ.

@@ -28,6 +28,14 @@ Feed "network=ready_guest thread=1`n" waiting_scene
 Feed "visual_test=network_bound value=3`n" avatar_visible
 Feed "network=remote_expired thread=1`n" waiting_scene
 Feed "network=retry_refused thread=1`n" refused
+Feed "network=disconnected thread=1`n" refused
+Feed "network=ready_guest thread=1`nvisual_test=network_bound value=4`n" avatar_visible
+Feed "visual_test=lost_identity_no_release value=4`n" waiting_scene
+Feed "visual_test=network_bound value=5`n" avatar_visible
+Feed "network=retry_wait thread=1`nnetwork=ready_guest thread=1`n" waiting_scene
+Feed "visual_test=network_bound value=6`n" avatar_visible
+Feed "network=stopped thread=1`nobserver=game_paused value=1`n" stopped
+Feed "network=ready_guest thread=1`nobserver=game_unpaused value=1`n" waiting_scene
 Feed "network=ready_guest thread=1`nvisual_test=scene_approval_ended value=32`nvisual_test=network_bound value=4`n" scene_ended
 # A partial line cannot be acted on, and unrelated files are never discovered.
 if(!$state.scene_ended){throw 'Scene withdrawal lost'}
@@ -50,5 +58,43 @@ $refused=$false;try {Get-CoopExitSummary $good | Out-Null} catch {$refused=$true
 if(!$refused){throw 'Leaked avatar evidence accepted'}
 $good.visual_events=@{}
 if((Get-CoopExitSummary $good).avatar_created){throw 'No-avatar exit invented a visual success'}
+function New-StatusCase([string]$Name,[string]$Text) {
+    $caseRoot=Join-Path $fixture $Name
+    $caseRun=Join-Path $caseRoot 'run'
+    $caseSession=Join-Path $caseRoot 'work/probe-sessions/20261128-000000-001'
+    [void][IO.Directory]::CreateDirectory($caseRun)
+    [void][IO.Directory]::CreateDirectory($caseSession)
+    Write-CoopRunJson (Join-Path $caseRun 'session-info.json') @{schema=1;session_id='20261128-000000-001'}
+    $caseLog=Join-Path $caseSession 'probe.log'
+    [IO.File]::WriteAllText($caseLog,$Text,[Text.Encoding]::ASCII)
+    return [pscustomobject]@{root=$caseRoot;run=$caseRun;log=$caseLog;state=(New-CoopLiveState)}
+}
+# A reopened launcher must not present an old avatar event as current while
+# later disconnect events are still beyond the bounded read window.
+$prefix="network=ready_guest thread=1`nobserver=load_finished value=1`nvisual_test=network_bound value=1`n"
+$case=New-StatusCase 'backlog' ($prefix+(('x'*100+"`n")*1000)+"network=disconnected thread=1`n")
+Read-CoopLiveState $case.root $case.run $case.state
+if((Get-CoopLiveCode $case.state) -ne 'reading_log'){throw 'Old avatar status exposed during backlog catch-up'}
+for($attempt=0;$attempt -lt 10 -and $case.state.catching_up;$attempt++) {
+    Read-CoopLiveState $case.root $case.run $case.state
+}
+if((Get-CoopLiveCode $case.state) -ne 'reconnecting'){throw 'Final disconnect event lost after catch-up'}
+# Reject the entire malformed batch without advancing past it or applying
+# earlier events in that same batch; repeated polls must also refuse it.
+foreach($terminated in @($false,$true)) {
+    $text=$prefix+('x'*4097)
+    if($terminated){$text+="`n"}
+    $case=New-StatusCase ('oversize-'+$terminated) $text
+    for($attempt=0;$attempt -lt 2;$attempt++) {
+        $rejected=$false
+        try {Read-CoopLiveState $case.root $case.run $case.state} catch {$rejected=$true}
+        if(!$rejected -or $case.state.offset -ne 0 -or $case.state.carry -ne '' -or
+            $case.state.avatar -or $case.state.network -ne 'starting'){throw 'Malformed batch partially committed or skipped'}
+    }
+}
+$case=New-StatusCase 'exact-line-limit' (('x'*4096)+"`nnetwork=listening thread=1`n")
+Read-CoopLiveState $case.root $case.run $case.state
+if((Get-CoopLiveCode $case.state) -ne 'waiting_guest'){throw 'Valid exact-limit line rejected'}
 Write-Output 'PASS launch/loading/avatar/pause/expiry/reconnect/refusal/reload, partial lines, link validation and exit evidence'
+Write-Output 'PASS backlog catch-up and atomic line-limit refusal'
 Write-Output "Fixtures=$fixture"

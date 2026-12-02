@@ -213,6 +213,117 @@ def audit(path):
     match(0x597ff4, bytes.fromhex('8bbeb404000083ff647c08'))
     match(0x5981f2, bytes.fromhex('8b5424108d04408d0486b9020000006689480c895008'))
 
+    # Datastore's separately registered DATA reader. This restores a generic
+    # variable table, not an independently verified loaded-checkpoint token.
+    match(0x58b1a9, bytes.fromhex('8dbec02500006a118bcf'))
+    match(0x58b1dc, bytes.fromhex('c70710aa9001893524feab01'))
+    match(0x597fd0, bytes.fromhex('81c1c02500006a05518b0d480cac01e8bc23c300c20400'))
+    match(0x190aa10, struct.pack('<III', 0x597d70, 0x597d80, 0x597d90))
+    match(0x597d80, bytes.fromhex('8b0d24feab01e9a53cffff'))
+    match(0x597d70, bytes.fromhex('8b0d24feab01e9053bffff'))
+    match(0x58b880, bytes.fromhex('8b4424048378040553568b308bd90f858d010000'))
+    match(0x58b896, bytes.fromhex('e875fbffff8b068b106a08bd01000000558bceffd2'))
+    match(0x58b919, bytes.fromhex('0fb74f0833c090'))
+    match(0x58b936, bytes.fromhex('0fb74f0a33c08d642400'))
+    match(0x58b99b, bytes.fromhex('6a208b47048b168b12508bceffd2'))
+    match(0x58ba18, bytes.fromhex('8bcee8717729015f5d5eb0015bc20400'))
+    match(0x58ba30, bytes.fromhex('8b4424048378040553568b308bd90f8533010000'))
+    match(0x58ba6e, bytes.fromhex('8983b404000085c0'))
+    match(0x58bab5, bytes.fromhex('6689470833c0eb038d4900'))
+    match(0x58bad5, bytes.fromhex('6689470a0fb747086683f802742e6683f80574286683f801'))
+    match(0x58bb11, bytes.fromhex('6a208b168b42048bceffd08947044583c70c'))
+    match(0x58bb4d, bytes.fromhex('89abb824000085ed7617'))
+    match(0x58bb62, bytes.fromhex('88841fb8040000473bfd72e9'))
+    match(0x58bb6e, bytes.fromhex('8bcee83b7629015f5d5eb0015bc20400'))
+
+    # A distinct serialized QUEST_MANAGER, not an authorization source. The
+    # selected object's +0x0c is a serialized lookup key, not yet a checkpoint.
+    match(0x11bcac3, bytes.fromhex('83f81c7506b84cc29001c3'))
+    match(0x190c24c, b'QUEST_MANAGER\0')
+    match(0xa224d0, bytes.fromhex('566a1c8bf1e8d6a67900c706ccae9601'))
+    match(0xef96d0, bytes.fromhex('b9d8fecb01e81685baff'))
+    match(0xaa1c0d, bytes.fromhex('c707ccae9601c7470c00000000'))
+    match(0x196aecc, struct.pack('<III', 0xa995b0, 0xaa1ef0, 0xa3de80))
+    match(0xaab50e, bytes.fromhex('897610'))
+    match(0xaab526, bytes.fromhex('68a0dea3005668aa0000008bc88b421c6a1bffd0'))
+    match(0xa3dea0, bytes.fromhex('568d71048b0d480cac016a0256e8eec47800'))
+    match(0xa3deb2, bytes.fromhex('8b0d480cac016a0356e8e0c47800'))
+    match(0xa3dec0, bytes.fromhex('8b0d480cac016a0656e8d2c478005ec20400'))
+    match(0xaa1ef0, bytes.fromhex('8b490ce9a8feffff'))
+    match(0xaa1db8, bytes.fromhex('83f802751c'))
+    match(0xaa1dd9, bytes.fromhex('83f8030f8599000000'))
+    match(0xaa1e03, bytes.fromhex('56e88778ffff8b480c83c404'))
+    match(0xaa1e6a, bytes.fromhex('8b4010894320'))
+    match(0xaa1e7b, bytes.fromhex('83f8067529'))
+    match(0xa996d0, bytes.fromhex('6a208bceffd289470c'))
+    match(0xaa1bf9, bytes.fromhex('8d7e046a1c8bcfc70694c39601'))
+    match(0xaa1c4f, bytes.fromhex('8946188848158b46188940048b461889008b4618894008'))
+    match(0xa92dc4, bytes.fromhex('c70194be9601894108894114'))
+    match(0xa5b001, bytes.fromhex('8b51048b420480781500'))
+    match(0xa5b015, bytes.fromhex('39700c76058b4008eb048bd08b00'))
+    quest_states = (
+        ('IN_PROGRESS', 0x196b6c8, 0xa32270, 0xa3227f, 0, None),
+        ('TIMEOUT', 0x196b6e4, 0xa322e0, 0xa322ef, 1, None),
+        ('FINISHED', 0x196b6fc, 0xa32320, 0xa3232f, 2, 0x18f121c),
+        ('UNCOMPLETED', 0x196b714, 0xa32360, 0xa3236f, 3, 0x18f12ec),
+        ('FAILED', 0x196b730, 0xa323a0, 0xa323af, 4, 0x18f80d0),
+        ('CANCELED', 0x196b744, 0xa323e0, 0xa323ef, 5, 0x18f12e8),
+    )
+    for index, (name, string, getter, load, value, constant) in enumerate(quest_states):
+        match(string, ('E_QUESTSTATE_' + name).encode() + b'\0')
+        match(0x1aa9658 + index * 16, struct.pack('<4I', string, getter, string, 0xa322a0))
+        if constant is None:
+            match(load, bytes.fromhex('d9ee' if value == 0 else 'd9e8'))
+        else:
+            match(load, b'\xd9\x05' + struct.pack('<I', constant))
+            match(constant, struct.pack('<f', value))
+    for table, name, function in ((0x1aa9940, b'GetState\0', 0xa46f10),
+                                  (0x1aa9948, b'SetState\0', 0xa46f40)):
+        match(table + 4, struct.pack('<I', function))
+        match(struct.unpack('<I', read(table, 4))[0], name)
+    match(0xa46f20, bytes.fromhex('8b40148d4c2410515689442418e82eb1feff'))
+    match(0xa32060, bytes.fromhex('8b442408f30f2a00518b4c2408f30f11042451e8d812baff'))
+    match(0xa46f5d, bytes.fromhex('508bcfe83b70ffff'))
+    match(0xa3dfa0, bytes.fromhex('8b442404568bf189461483f804'))
+    objective_states = (
+        ('IN_PROGRESS', 0x196b674, 0xa31e00, 0xa31e0f, 0),
+        ('FINISHED', 0x196b694, 0xa31e70, 0xa31e7f, 1),
+        ('FAILED', 0x196b6b0, 0xa31eb0, 0xa31ebf, 2),
+    )
+    for index, (name, string, getter, load, value) in enumerate(objective_states):
+        match(string, ('E_OBJECTIVESTATE_' + name).encode() + b'\0')
+        match(0x1aa9620 + index * 16, struct.pack('<4I', string, getter, string, 0xa31e30))
+        if value < 2:
+            match(load, bytes.fromhex('d9ee' if value == 0 else 'd9e8'))
+        else:
+            match(load, bytes.fromhex('d9051c128f01'))
+    match(0xa46ec0, bytes.fromhex('8b400c8d4c2410515689442418e81eadfeff'))
+    match(0xa46efd, bytes.fromhex('89470c'))
+    match(0xa2284a, bytes.fromhex('89480833c9c700d8ae960189480c895010'))
+    match(0xa996d6, bytes.fromhex('89470c'))
+    match(0xa99780, bytes.fromhex('8d5f34894424105756e8324bfaff'))
+    match(0xa3dfe0, bytes.fromhex('8b413c2b4138c1f802c3'))
+    # AddObjective converts its text argument, allocates a fresh 32-byte child,
+    # then appends its pointer. No text-ID uniqueness lookup precedes allocation.
+    match(0xa99666, bytes.fromhex('6a0a6a00578bf1e850be3d0083c40c57508bcee842ffffff'))
+    match(0xa995c5, bytes.fromhex('6a208bd9e8628296ff'))
+    match(0xa995d5, bytes.fromhex('8b4c244c51538bc8e85e92f8ff'))
+    match(0xa99614, bytes.fromhex('893a83c204895108'))
+    # Name lookup is a reverse vector scan comparing both stored token words.
+    match(0x1aa9980, struct.pack('<2I', 0x196c2e0, 0xa53f00))
+    match(0x196c2e0, b'FindObjectiveByName\0')
+    match(0xa4de5f, bytes.fromhex('e86cf2dc008d4c2404518bcee89001ffff'))
+    match(0xa3e020, bytes.fromhex('8b4ffc83ef04534ee8e348feff84c0750d'))
+    match(0xa22910, bytes.fromhex('8b51188b4424043b1075108b491c3b48047508'))
+    match(0xa22900, bytes.fromhex('83c118e9c8a7df00'))
+    # Save/read reconstructs a fresh child and restores state and name token.
+    match(0xa3e274, bytes.fromhex('8b4f108b068b106a20518bceffd2'))
+    match(0xa3e2a4, bytes.fromhex('8b4f1c8b571851528bcee8bdc5a2ff'))
+    match(0xa3e2dc, bytes.fromhex('6a208bf8e84b359cff'))
+    match(0xa3e2ec, bytes.fromhex('8b4c241057518bc8e84745feff'))
+    match(0xa3e31c, bytes.fromhex('89470ce8ecc6a2ff89471889571c'))
+    match(0xa99787, bytes.fromhex('5756e8324bfaff'))
+
     return dict(schema=1, sha256=EXPECTED, game_api_calls=0, memory_writes=0,
                 mode_values={name: value for _, _, name, _, value in modes},
                 playing_chapter_is_chapter_number=False,
@@ -256,6 +367,38 @@ def audit(path):
                 script_variables_global='01abfe24',
                 script_progress_names=['missionNumber', 'missionPart'],
                 script_progress_checkpoint_mapping_verified=False,
+                datastore_save_callback_vtable='0190aa10',
+                datastore_save_registered_layer=5,
+                datastore_save_read_callback='0058ba30',
+                datastore_save_write_callback='0058b880',
+                datastore_save_prefix_byte=1,
+                datastore_callback_subobject_offset=0x25c0,
+                datastore_restored_count_offset=0x4b4,
+                datastore_restored_pool_offset=0x4b8,
+                datastore_restored_pool_length_offset=0x24b8,
+                datastore_read_success_is_world_completion=False,
+                quest_manager_static_address='01cbfed8',
+                quest_save_callback_vtable='0196aecc',
+                quest_save_registered_layers=[2, 3, 6],
+                quest_save_read_callback='00aa1da0',
+                quest_selected_object_offset=0x20,
+                quest_serialized_lookup_key_offset=0x0c,
+                quest_lookup_key_is_checkpoint_verified=False,
+                quest_script_state_values={name: value for name, _, _, _, value, _ in quest_states},
+                quest_state_getter_offset=0x14,
+                quest_state_setter_has_manager_callbacks=True,
+                objective_script_state_values={name: value for name, _, _, _, value in objective_states},
+                objective_state_getter_offset=0x0c,
+                objective_parent_offset=8, objective_text_id_offset=0x10,
+                objective_text_id_is_unique=False,
+                objective_add_allocates_new_instance=True,
+                objective_name_token_offset=0x18,
+                objective_name_token_unique_verified=False,
+                objective_name_lookup_order='reverse_vector',
+                objective_restore_allocates_new_instance=True,
+                objective_save_method='00a3e260',
+                objective_restore_method='00a3e2c0',
+                quest_objective_vector_begin_offset=0x38,
                 candidate_meaning_verified=False,
                 candidate_lifetime_verified=False, world_identity_verified=False)
 

@@ -220,6 +220,14 @@ static int invalid_and_expired(void) {
         }
         CHECK(!CoopRemoteTimelineAt(&t,&s,1001,&f));
         CHECK(!t.count && !f.authority.ready && f.position[0]==0);
+        if (invalid>=3) {
+            CHECK(t.have_newest && t.newest.received_sequence==1 && t.last_now==1001);
+            CHECK(!CoopRemoteTimelineAt(&t,&s,1002,&f) && !t.count);
+            CHECK(t.diagnostics.resets[COOP_TIMELINE_RESET_INVALID]==1);
+            CoopRemoteSnapshot older=sample(1002,0,9);
+            CHECK(!CoopRemoteTimelineAt(&t,&older,1003,&f) && !f.authority.ready);
+            CHECK(t.have_newest && t.newest.received_sequence==1);
+        } else CHECK(!t.have_newest); /* Explicit inactive/unagreed/withdrawn. */
     }
     return 1;
 }
@@ -239,8 +247,35 @@ static int alias_and_clock_rollback(void) {
     CHECK(CoopRemoteTimelineAt(&t,&s,1000,&f));
     CHECK(CoopRemoteTimelineAt(&t,&f.authority,1001,&f));
     s=sample(1000,2,1);
-    CHECK(CoopRemoteTimelineAt(&t,&s,1000,&f) && t.count==1);
+    /* A receiver clock rollback closes presentation, retaining packet identity. */
+    CHECK(!CoopRemoteTimelineAt(&t,&s,1000,&f) && !t.count && !f.authority.ready);
+    CHECK(t.have_newest && t.newest.received_sequence==1 && t.last_now==1001);
+    CoopRemoteSnapshot older=sample(1000,0,-1);
+    CHECK(!CoopRemoteTimelineAt(&t,&older,1001,&f) && !t.count);
+    CHECK(CoopRemoteTimelineAt(&t,&s,1001,&f) && t.count==1);
+    CHECK(t.newest.received_sequence==2 && t.last_now==1001);
     CHECK(!CoopRemoteTimelineAt(&t,&s,999,&f) && !f.authority.ready);
+    /* Withdrawal is not a timestamped candidate: it must clear the revoked
+       stream even below the old clock floor. */
+    for (unsigned int kind=0;kind<4;++kind) {
+        CoopRemoteTimeline stream={0};
+        CoopRemoteSnapshot connected=sample(1000,10,1), withdrawn=connected;
+        CHECK(CoopRemoteTimelineAt(&stream,&connected,1100,&f));
+        if (kind==1) withdrawn.ready=0;
+        if (kind==2) withdrawn.active=0;
+        if (kind==3) withdrawn.world_authorized=0;
+        const CoopRemoteSnapshot *input=kind ? &withdrawn : NULL;
+        CHECK(!CoopRemoteTimelineAt(&stream,input,900,&f));
+        CHECK(!f.authority.ready && !stream.count && !stream.have_newest && !stream.last_now);
+        CHECK(stream.diagnostics.last_refusal_reason==COOP_TIMELINE_REFUSAL_WITHDRAWAL);
+        CHECK(stream.diagnostics.resets[COOP_TIMELINE_RESET_WITHDRAWAL]==1);
+        CHECK(!stream.diagnostics.refusals[COOP_TIMELINE_REFUSAL_CLOCK]);
+        CHECK(!CoopRemoteTimelineAt(&stream,input,899,&f));
+        CHECK(stream.diagnostics.resets[COOP_TIMELINE_RESET_WITHDRAWAL]==1);
+        connected=sample(950,1,2); connected.session_id=10;
+        CHECK(CoopRemoteTimelineAt(&stream,&connected,950,&f));
+        CHECK(stream.count==1 && f.authority.session_id==10 && near(f.position[0],2));
+    }
     return 1;
 }
 static int independent_freshness_clocks(void) {

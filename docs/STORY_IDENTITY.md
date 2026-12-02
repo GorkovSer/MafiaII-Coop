@@ -152,7 +152,183 @@ identity_verified. В консоль выводятся только флаги 
    а затем реализовать подтверждение совпадения обоими игровыми клиентами.
 
 Действующий способ ввода и загрузки описан в [GAME_UI.md](GAME_UI.md).
-Сейчас тесты отложены по указанию пользователя: не запускать игру, тестовые
-программы или ввод до явного возобновления. Разрешён статический анализ файла.
+Пользователь вновь разрешил тесты 29 ноября. Игровые проверки проводить только
+в окне на DISPLAY2 с работающим watchdog отключения звука и изолированным профилем.
 Тест story_audit использует искусственную память только для
 проверки границ чтения; он не является вторым клиентом или приёмкой миссии.
+
+## 2026-11-29 — C-reader для будущего owner-thread наблюдения
+
+`CoopObserveQuest` в `src/game/quest_observation.c/h` принимает callback чтения
+и candidate lookup key, возвращает parent key/kind/raw state и максимум32
+children с slot/text/raw state/opaque name words. Process pointers не выдаются.
+Код ещё не вызван observer/DLL/session и не меняет live mission protocol.
+
+Верификация охватывает pinned manager tables/save-kind/owner, один map path
+с unsigned descending bounds/parent links/cycles/count budget128, object
+table/key, vector begin/end/capacity и child table/parent/duplicate pointers.
+Повторяются children, array, vector, parent, path, sentinel и root. Видимый
+conflict очищает весь result. Missing key также повторно проверяет path/root.
+Это не полная валидация map, не snapshot atomicity, не ABA/reference protection.
+Диагностические budgets не являются engine capacities. Caller отвечает за
+полный EXE hash и lifetime read callback. Unknown state остаётся raw word;
+parent/child enums различны. Duplicate text/name допускаются, slots непостоянны.
+
+Synthetic C fixture прошла O0/O2 Werror: owner/layout/path, unsigned high/zero
+keys, empty/missing/cyclic trees, vector/budgets/bounds, foreign/duplicate child,
+повторяющийся текст/именной token, unknown enum, mutation rereads и zero-output
+на отказе. Полная Werror/provenance сборка и общая test-probe suite PASS;
+clang static analyzer не сообщил замечаний. Позднее external acceptance через
+`src/tools/questcheck.c`, session20261129-102444-216, дала точное совпадение
+всех6 children quest2 с независимым Python snapshot: slot/text/state/name words.
+Menu absence, unknown EXE и wrong creation token refusal проверены. Exit codes0,
+original profile changes0. Утилита read-only, hash/PID/creation-gated, вручную
+собрана Werror/O2; в build-probe/portable ZIP ещё не включена. Это не game-owner
+thread acceptance и не world authority. Следующий этап — opt-in passive
+сравнение на game owner thread. Никаких SetState/SaveGame/apply вызовов здесь нет.
+
+## 2026-11-29 — счётчик наблюдаемых запусков загрузки
+
+`src/game/load_cycle.c/h` — локальная диагностика на существующем owner thread.
+В `script_progress` добавлены `load_starts` и `load_phase`:0 UNOBSERVED,
+1 START_OBSERVED,2 FINISH_OBSERVED,3 WITHDRAWN,4 EXHAUSTED. Counter uint32
+растёт на каждом callback32; максимальное значение не переиспользуется,
+следующий start делает exhaustion sticky. Не сбрасывать live owner вручную.
+
+Реальный старый runtime в session20261129-095136-458 наблюдал initial
+32->9->10->13->33, затем reload32->33 без нового mission_open. Этот порядок
+покрыт fixture вместе с повторным start, unpaired finish, открытием без pending
+start, close/done/shutdown, irrelevant events и overflow. Finish без observed
+pending start не меняет фазу. Initial before_open/open сохраняет pending start;
+open после завершённой/отозванной фазы отзывает старое наблюдение.
+
+Callback33 не содержит correlation token: delayed finish нельзя доказанно
+связать с конкретным start, duplicate start нельзя отличить от новой загрузки.
+Поэтому FINISH_OBSERVED не означает completed load/script ready. Это НЕ
+canonical host world_generation и не checkpoint identity. Нельзя подключать
+его напрямую к mission gate, apply или повторному visual approval. Wire,
+published pose epoch и существующие permissions не изменены. O0/O2 fixture,
+полная сборка Werror/provenance и финальная общая test-probe suite PASS.
+Private package source d7fdfea, session20261129-101144-247: initial start/finish
+counter1, reload start/finish counter2, mission epoch остался1. Native normal
+exit1578ms, child/launcher0, profile changes0, muted watchdog errors0,
+DISPLAY2/windowed, без peer/avatar. Проверена диагностика, не campaign authority.
+
+`visual-session-report.ps1` включает `load_cycle_diagnostics`: количество строк
+с полями/без них/с неверными или повторными полями, первые/последние корректные
+значения и observed_counter_nondecreasing. Последнее null при недостаточной
+или смешанной истории; видимый rewind даёт false. Это только порядок видимых
+строк, не полнота журнала. uint32 overflow и unknown phase отвергаются.
+world_identity_verified/proves_script_ready всегда false. PS7 и native PS5.1
+fixtures PASS: absent/legacy/reload/rewind/mixed/malformed/duplicates/exhaustion.
+Реальный отчёт:176 rows, missing/invalid0, counter0->2, final phase WITHDRAWN,
+observed counter nondecreasing=true. Original report exit/profile evidence
+сохраняется; данные старых logs не дополняются выдуманными counters.
+
+## 2026-11-29 — состояния и вложенные цели
+
+Позднее расширение: opaque name token words child+0x18/+0x1c читаются в том же
+32-byte блоке. Native SetName0xa22900 записывает эту пару через0x181d0d0;
+FindObjectiveByName сканирует children с конца и сравнивает оба слова.
+Алгоритм преобразования текста не воспроизводится и уникальность не обещается.
+20 synthetic groups PASS, включая одинаковые unsigned64-bit пары у разных
+instances и неизвестный child state без выдуманного label.
+
+В session20261129-095136-458 initial trace45s/50ms883 observations/7 retained
+показала13 FINISHED restored children, затем14th IN_PROGRESS. Reload trace
+60s/50ms1176 observations/7 retained:14 ->0 ->13 ->14. В обоих случаях
+no_operation у load request наступил раньше появления новой активной задачи.
+Её name token совпадает со старым finished child. Это аргумент против ранней
+готовности по load request и против identity по тексту/токену. Не checkpoint
+proof и не atomic lifecycle trace: короткие состояния могли быть пропущены.
+Native entry в подъезд проверен; goToJoe completion остаётся непроверенным.
+Оба exit codes0, profile changes0, audio errors0; без peer/avatar.
+
+Более поздний pinned native audit установил различие двух enum. Quest state
+`0..5` означает IN_PROGRESS, TIMEOUT, FINISHED, UNCOMPLETED, FAILED, CANCELED.
+Objective state `0..2` означает IN_PROGRESS, FINISHED, FAILED. Неизвестные
+значения остаются без label. Это семантика полей, не checkpoint identity.
+
+`--story-objectives` подразумевает `--story-quest` и включает private nested
+vector snapshot. Проверяются begin/end/capacity/alignment, бюджеты32 per parent
+и128 children total, table/parent и повтор pointer. Затем повторяются child,
+array, vector, tree и manager bytes. Видимый conflict возвращает пустые objects.
+Это не atomic snapshot/ABA protection. Public stdout не содержит nested IDs.
+
+В session20261129-093744-547 наблюдались 3 quests/14 children; у quest2 были
+две разные child instances с одинаковым text ID251010003, одна FINISHED,
+другая IN_PROGRESS. Native/script evidence — SCRIPT_CHECKPOINTS.md.
+Text ID не уникален; slot не является стабильной identity между snapshots.
+18 synthetic groups PASS, включая duplicate text с разными pointers,
+duplicate pointer refusal, owner/vector bounds и child reread mutation.
+Реальная trace60s/100ms:595 observations/2 retained, завершение цели не
+наблюдалось. Normal exit0/profile changes0/audio errors0, без peer/avatar.
+Game writes/calls0; authority flags остаются false.
+
+## 2026-11-29 — ограниченная история кандидатов
+
+Опция `--story-quest` добавляет два независимых private наблюдения: выбранный
+объект QUEST_MANAGER и ограниченное полное дерево. Проверяются static main
+table/callback table/save-kind28/owner link, максимум128 nodes, alignment,
+nil sentinel, parent links, cycles, unsigned descending order, count, object
+vtable и совпадение object key с node key. Затем повторяются bytes и owner.
+Возвращаются только candidate key/kind byte/state word; никакой интерпретации
+state word как Active/Done, world authorization или game API calls.
+MAX128 — diagnostic budget, не ограничение движка. Reread не исключает ABA.
+
+13 synthetic groups PASS, включая descending high unsigned keys, отсутствие
+selection, неверные связи/count/order, cycles, чужой object, reread changes.
+Реальный60s trace дал1187 samples/5 retained; selected pointer оставался пустым.
+Отдельный loaded snapshot полного дерева корректно прочитал3 objects с keys
+1/2/0, kind byte12 и state words2/0/0. Эти небольшие ключи НЕ объявляются
+глобальными mission/checkpoint IDs; HUD mapping ещё нет. Отсутствие selected
+pointer не означает отсутствие объектов или целей. Сессия закончилась штатно:
+child/launcher0, original profile changes0, audio errors0, DISPLAY2/windowed.
+
+Опция `--story-variables` дополнительно включает ограниченный datastore reader:
+точная callback vtable, максимум100 records/8192-byte pool/128-byte ASCII name,
+повтор records/pool и затем owner/metadata. Duplicates/order сохраняются.
+Только kind2 интерпретируется как конечный float; остальные kinds и auxiliary
+не получают выдуманной семантики. Любой видимый conflict даёт пустой список.
+Reread не делает чтение атомарным и не исключает ABA. Имена/значения остаются
+только в частном JSON, stdout не расширяется ими. Опция не включена по умолчанию.
+
+10 synthetic groups PASS: manager/callback/bounds/truncation/names/encoding,
+duplicate order, finite values, opaque kinds, empty table и owner/table changes.
+Реальный windowed/muted trace45s/50ms:889 observations/11 retained. В меню count0,
+на первом load request2, при ещё живом request12, после начала игрового скрипта13.
+При штатном reload count13->12->13, script pair2/1 сохраняется. В рассмотренной
+таблице дополнительных уникальных checkpoint IDs не выявлено: встретились
+общие story/shop/status/translocator variables. Это ограниченный отрицательный
+результат одной сцены, не доказательство отсутствия checkpoint во всей игре.
+Worker завершился child/launcher0, profile changes0, watchdog errors0; новых
+avatars в этой диагностической сессии не создавалось.
+
+`inspect_runtime.py <pid> --output <private.json> --story-sample-seconds 45
+--story-interval-ms 50` наблюдает уже запущенный pinned EXE через один read-only
+process handle. Параметры проверяются до OpenProcess. Лимиты: 60 секунд,
+интервал20..1000ms, не более3001 чтений; медленный reader не вызывает catch-up
+burst. Сохраняются изменения и крайние наблюдения. Exit/rollback clock
+останавливают сбор. Это внешние неатомарные чтения: короткий переход между
+снимками может быть пропущен. Catalogue фиксируется в начале, не обновляется
+при каждом наблюдении. При sampling позиция отдельно не собирается.
+
+Полная история, ID и resource roots остаются в локальном ignored отчёте.
+В stdout только counts/status, без истории/значений. `started_utc_ms` в частном
+отчёте помогает сопоставить наблюдения с UTC-тегами сетевого журнала; не путать
+относительные времена Python trace с абсолютным GetTickCount64 game log.
+Никакие результаты не открывают world gate, identity/checkpoint flags=false.
+
+Реальный гостевой запуск: за45s при50ms получено891 наблюдение, сохранено5.
+Замечены no_operation/missing_variables в меню, затем observed_load_request
+ещё при game_open=false, позже game_open=true с тем же request, затем
+no_operation при script pair2/1. Это подтверждает различие запроса и доступной
+карты, но не завершённый уникальный checkpoint. Штатный перезапуск задания
+повторно дал load_started/load_finished без нового mission_open epoch; прежняя
+пара2/1 сохранилась. Visual scene approval отзывается, автоматического
+повторного допуска после reload нет. Не обходить это флагом готовности карты.
+
+Синтетические проверки `python tests/test_story_trace.py`: 10 PASS — границы,
+неизменность истории при reused mutable result, exit, clock rollback, stationary
+clock ceiling, slow reader, missing/changed states и retention. Это проверка
+сборщика, не доказательство правильности прочитанных игровых кандидатов.

@@ -1,5 +1,119 @@
 # Проверки
 
+Это исторический журнал: формулировки «не выполнено», запреты и разрешения
+относятся к дате соответствующего раздела, не задают текущую задачу агента.
+Актуальная сводка и границы доказательств — в
+[COAUTHOR_HANDOFF.md](docs/COAUTHOR_HANDOFF.md); текущий timeline follow-up —
+в [ADAPTIVE_INTERPOLATION_HANDOFF.md](docs/ADAPTIVE_INTERPOLATION_HANDOFF.md).
+Чистка документации не повторяла runtime/game tests и не меняла их результаты.
+
+## 2026-11-29 — приёмка mission core и реальный loopback UDP
+
+После нового разрешения пользователя pinned clang23.1.5/Werror собрал и выполнил
+все10 mission fixtures при O0/O2: journal, codec, replica, inbox, two-thread
+stress, pump, outbox, baseline correlation, pacing policy и retirement fence.
+SPSC O0: received20000/full0; O2: received19992/full1. Последующий common run:
+received19968/full4. Это намеренные drops с явным overflow, не результат игры.
+Runtime build/acceptance-20261129 и frontend build/launcher-acceptance-20261129
+для c7f989b прошли. test-probe завершился успешно, включая x86 loader/early load,
+negative image, profile redirect и user-token. Timeline17/17 O0/O2 и actor/
+foundation PASS. PS5.1 launcher files/status/game/guard/reattach/worker/provenance
+PASS; PS7 files/status/provenance/reattach PASS.
+
+Новый tests/test-mission-enet.ps1 O0/O2 PASS: реальные ENet hosts, loopback-only
+bind127.0.0.1 с динамическим портом; 596-byte snapshot32goals, revision43,
+inbound full1 -> correlated baseline repair. Default/physical/visual/version/
+ticket/role/legacy-two-channel/wrong-peer/unreliable gates отказали как ожидалось.
+Gate declarations и objectives — синтетические. Игровых процессов, shared
+campaign или two-PC acceptance нет. Live protocol3 и его packet limit64 не
+расширялись; новая передача пока только отдельный opt-in adapter/fixture.
+После добавления adapter runtime заново собран с Werror/provenance. Обновлённый
+test-network PASS: mission UDP и прежние retry/handshake/world/expiry/
+compatibility/reconnect/producer-stall проверки. Игра в этом пакете не запускалась.
+
+## 2026-11-29 — повтор запуска с исправленным audio watcher
+
+ZIP e7ea02a SHA256 d9c2d6cde0fbddcb46accbebb1269f7f28d6effd8fe7b67bb1fe1319abf2941b.
+Session20261129-003232-995: DISPLAY2 x2877 y141, client1280x720, contained1.
+Watcher PID15936 готов до игры; audio-muted.txt pid25040 sessions1;
+error file0bytes. Watcher жив во время игры и сам завершился после неё,
+last_sessions1. Измерения аудиовыхода нет: подтверждено применение mute API,
+не доказано отсутствие любого короткого звука до первого обнаружения сессии.
+Два Escape, stock Continue, визуальная сцена подтверждены.
+Первый synthetic visual_peer60s: connections2, sent794/received772;
+второй8s: connections1, sent102/received155. Expiry/reconnect и pause/resume
+отозвали модели; registry5create/5remove, balanced_after_exit=true, samples119.
+Normal quit1609ms, child_exit0, launcher_exit0, original_profile_changed_files0.
+Только один игровой процесс и синтетическая траектория. Плавность с реальным
+вторым игроком, two-PC и full campaign этим не подтверждены.
+
+test-launcher-worker.ps1 Windows PowerShell5.1: 6/6 PASS (clean,
+invalid_request, unsupported_game, report_failed, session_busy, clean_after_failures).
+Production worker с stub game entry/report, без запуска игр. Проверены
+result/phase/error files, обязательный порт28960 вопреки request.port1234,
+освобождение общей блокировки после каждого пути ошибки. GUI не проверялся.
+
+## 2026-11-29 — launcher recovery и проверки consumers
+
+test-launcher-status PS5.1/PS7 PASS после воспроизведённого отказа:
+retry_refused->disconnected раньше ошибочно давал reconnecting. Теперь refused
+сохраняется до нового ready. Добавлены loss-of-identity, retry без старого avatar
+и stopped при старой pause. Production transport не изменён.
+test-launcher-reattach PS5.1/PS7 PASS на отдельном fixture worker: PID/start/path,
+stale identity, traversal, invalid role, retained ExitCode17, dead reference.
+Это helper tests без игры и GUI; test worker штатно завершён собственным сигналом.
+test_remote_actor дополнен delayed/unknown heading, raw distance veto и отказом
+повторному старому mailbox после удаления. Runner timeline O0/O2 и actor/
+foundation PASS. Первый новый unknown fixture имел запрещённый ненулевой angle
+при valid0; исправлена входная fixture, production validation сохранена.
+test-build-provenance PS5.1/PS7 PASS: missing/incomplete/wrong kind, changed
+artifact/source/script, added source, source mutation during build, frontend
+exclusion и runtime launcher inclusion. Сценарий changed probe_launcher.c
+воспроизвёл дыру до исправления списка runtime inputs; повтор прошёл.
+В этих проверках Mafia не запускалась, аудио и мониторы не менялись.
+
+## 2026-11-29 — игровой smoke, audio regression и PR22
+
+Локальный ZIP source ad108fd, SHA256
+8af7856928e9dfe3857edacb50d97c5a8544f583388d41fc25abec5639a30ecc,
+session20261129-001955-516. Native evidence DISPLAY2 x2877 y141,
+client1280x720, window_contained=1. Два Escape пропустили интро; stock Continue,
+визуально подтверждённый переулок, движение, pause/resume и normal exit PASS.
+Выход1625ms, child_exit0, launcher_exit0, original_profile_changed_files0.
+Второго клиента/моделей нет: это standalone smoke, не two-PC проверка сглаживания.
+Запуск через start-visual-session -SecondScreen, не полный worker/UI cycle.
+
+Звук на старте присутствовал вопреки требованию пользователя: заранее готовый
+watcher упал на Get-FileHash, недоступном через унаследованный PSModulePath.
+Отдельный mute-owned-game сообщил 1 обработанную сессию Mafia; игра штатно закрыта.
+Исправлено: inbox Utility/Management импортируются из PSHOME, зависимые commands
+проверяются до ready. -PreflightOnly PASS в Windows PowerShell5.1 с PSModulePath,
+указывающим на отсутствующий каталог. Этот прогон не запускает игру и не меняет
+звук; полного повторного беззвучного старта после исправления пока нет.
+test-launcher-guard.ps1 PS5.1 PASS: cross-process busy и acquisition после release.
+
+Draft PR22 head663f5f8: isolated source, штатный runner с ReplayTraces запросом
+остановился на legacy O0 (16 passed/1 failed, test_remote_timeline.c:242).
+Clock/adaptive/O2/replay не достигнуты. Подтверждён статический R1;
+PR22 не объединён и в игровом smoke не использовался.
+
+## 2026-11-29 — интеграция PR21 и metadata launcher
+
+Пользователь разрешил тесты; игровые запуски только на втором экране без звука.
+Runtime build/integration-20261129 и frontend build/launcher-integration-20261129
+собраны pinned clang23.1.5 с warnings-as-errors и новой build provenance.
+test-probe.ps1 завершился успешно: production fixtures, real x86 loader,
+early load, отказ неизвестному image, profile redirect, user-token normal exit.
+test-remote-timeline.ps1: 17/17 O0, 17/17 O2, actor/foundation regressions PASS.
+Это fixed100 PR21 + локальные consumers; адаптивный PR22 не входит в сборку.
+Windows PowerShell5.1: test-launcher-status/game PASS. PS5.1 и PS7:
+test-launcher-files PASS (BOM/no BOM, malformed JSON/UTF-8, root types,
+byte limits, atomic replacement with shared reader, preservation on failure).
+Первый прогон files выявил ошибку File.Replace backup=$null в PS5.1;
+после замены на [NullString]::Value повтор в обоих runtimes прошёл.
+Фиктивные EXE из game discovery не исполнялись. Игровой результат новой
+сборки пока отсутствует; эти результаты не доказывают two-PC gameplay.
+
 ## 2026-11-28 — ограниченный поиск установки для launcher
 
 scripts/test-launcher-game.ps1 проверяет root/pc/EXE, конечный разделитель,
@@ -1036,3 +1150,42 @@ transport/startup, not a second game client, Radmin link or remote avatar.
 Full-campaign readiness remains approximately 10% (subjective). Physical stop,
 AI arbitration, verified loaded-world production, combat/vehicles/NPC authority,
 two-PC mission failure/reload and host-save acceptance remain incomplete.
+# 2026-11-29: integrated adaptive source, default remains fixed
+
+Additional diagnostics: test_datastore_audit10/10 and test_quest_audit13/13 PASS;
+pinned static SAVE/DATA/QUEST callback and tree-layout byte checks PASS.
+Real private variable trace45s889samples/11 retained, quest trace60s1187samples/
+5 retained. Selected quest was absent while complete validated tree contained
+3 candidate objects; no HUD/state meaning or checkpoint identity inferred.
+Both diagnostics workers exited0 with original profile changes0, DISPLAY2,
+windowed/muted and audio errors0. These scripts do not change the game DLL.
+
+Local merge of PR22 head663f5f8 plus corrected legacy clock fixture: complete
+adaptive runner O0/O2 PASS (legacy17/17, clock,16 adaptive groups), six replay
+traces generated. Expanded actor/foundation regressions PASS; full runtime
+rebuild in build/integrated-20261129 PASS with Werror/provenance. This is separate
+from the earlier real worker game sessions below, which used local4b2f387.
+Adaptive remains disabled in game consumers. See docs/PR22_REVIEW.md.
+Integrated test-probe and full test-network PASS. The network runner now clears
+the expected invalid-endpoint native exit3 after all assertions succeed; the
+complete rerun returned LASTEXITCODE0. Failure throws remain unchanged.
+Integrated fixed100 runtime then passed one real host worker session with a
+35s synthetic guest, state expiry/reconnect, pause5s/resume and normal exit:
+4/4 model lifetimes, child/launcher0, profile changes0, audio/worker errors0,
+DISPLAY2/windowed1280x720 and mute confirmed. No adaptive game mode tested.
+
+# 2026-11-29: real launcher workers and passive story sampling
+
+Both roles ran sequentially through the real portable launcher-session worker,
+one pinned Mafia II process at a time: DISPLAY2, windowed1280x720, owned audio
+watchdog sessions1, zero watcher errors. Host6/6 and guest2/2 model lifetimes;
+both worker results finished, child/launcher exit0, original profile changes0.
+Pause/reconnect used synthetic peers, not two Mafia clients. Normal task reload
+and clean exits passed; reload withdraws visual scene approval and does not
+automatically restore the avatar. This is a known boundary, not campaign proof.
+
+`python tests/test_story_trace.py`:10 synthetic cases PASS; existing
+test_story_audit.py and test_script_progress_audit.py PASS. Real guest trace45s,
+50ms:891 observations/5 retained; request visible before game_open and while open,
+then absent. Identity remains unverified. See docs/STORY_IDENTITY.md; raw traces
+stay private. Updated inspect_runtime affects diagnostics only, not DLL/package.

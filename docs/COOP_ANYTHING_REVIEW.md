@@ -1,13 +1,21 @@
 # coop-anything: applicability to Mafia II Classic
 
-Reviewed 2026-11-21 at the user's request:
+Updated 2026-11-30 at the user's request:
 [cranebeaker/coop-anything](https://github.com/cranebeaker/coop-anything).
-This review read upstream pages and selected source files; no upstream tools,
-MCP server, installer, tests or games were executed. Main-branch pages can
-change; no immutable upstream commit was obtained. Pin and review the actual
-files before importing anything. A clone was not obtained: the escalated call
-timed out in approval review and the sandbox retry could not resolve GitHub.
-Browser-backed source reads succeeded. No dependency has been added.
+The earlier browser review is now backed by a local clone pinned at
+`836ec31f0926ee64f52b4699ae7aa5c613d1a1f7`. Read upstream AGENTS, the
+coop-sync-testing skill, chaos CLI/imports and selected flight/animcheck formats.
+The pinned chaos relay now passed a local synthetic ENet check. No upstream
+MCP server, installer, full test suite or game was run for this adapter check.
+
+Optional integration: dependencies/coop-anything.json pins the chaos
+tool's blobs and LICENSE; scripts/coop_anything_chaos.py prepares verified private
+staging and starts relay only with --run. Prepare passed; a bounded LAN-profile
+relay carried matching visual host/guest fixtures, both exiting0 with observed
+withdrawal. This is not a runtime dependency, two-PC test or gameplay acceptance.
+See [COOP_ANYTHING_INTEGRATION.md](COOP_ANYTHING_INTEGRATION.md) for the Radmin
+route, current launcher limitation and first-mission effect-capture mapping.
+The candidate findings below remain design references, not tested features.
 
 ## Highest-value findings
 

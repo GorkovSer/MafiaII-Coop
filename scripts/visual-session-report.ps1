@@ -71,6 +71,42 @@ foreach($event in $network) {
 # Preserve old logs honestly: no timestamps inferred from adjacent player samples.
 $timelineDropped=[Math]::Max(0,$timeline.Count-256)
 $timeline=@($timeline | Select-Object -Last 256)
+# Optional diagnostics from newer runtime logs. Missing/partial rows never
+# become an invented zero or a claim of complete load/script readiness.
+$cycleRows=[regex]::Matches($text,'(?m)^script_progress [^\r\n]*')
+$cycleValid=0;$cycleMissing=0;$cycleInvalid=0;$cycleOrdered=$true
+$cycleFirst=$null;$cycleLast=$null;$cyclePhase=$null
+foreach($row in $cycleRows) {
+    $startFields=[regex]::Matches($row.Value,'(?<!\S)load_starts=([^ ]*)(?= |$)')
+    $phaseFields=[regex]::Matches($row.Value,'(?<!\S)load_phase=([^ ]*)(?= |$)')
+    if(!$startFields.Count -and !$phaseFields.Count) {$cycleMissing++;continue}
+    if($startFields.Count -ne 1 -or $phaseFields.Count -ne 1) {$cycleInvalid++;continue}
+    $starts=$startFields[0];$phase=$phaseFields[0]
+    [uint32]$startValue=0;[uint32]$phaseValue=0
+    if(!$starts.Success -or !$phase.Success -or
+       $starts.Groups[1].Value -notmatch '^\d+$' -or $phase.Groups[1].Value -notmatch '^\d+$' -or
+       ![uint32]::TryParse($starts.Groups[1].Value,[ref]$startValue) -or
+       ![uint32]::TryParse($phase.Groups[1].Value,[ref]$phaseValue) -or $phaseValue -gt 4) {
+        $cycleInvalid++;continue
+    }
+    if($null -ne $cycleLast -and $startValue -lt $cycleLast) {$cycleOrdered=$false}
+    if($null -eq $cycleFirst) {$cycleFirst=$startValue}
+    $cycleLast=$startValue;$cyclePhase=$phaseValue;$cycleValid++
+}
+$cycleOrderVerdict=if(!$cycleOrdered) {$false}
+    elseif($cycleValid -ge 2 -and !$cycleMissing -and !$cycleInvalid) {$true}
+    else {$null}
+$cycleSummary=[pscustomobject]@{
+    rows_with_cycle_fields=$cycleValid
+    rows_without_cycle_fields=$cycleMissing
+    invalid_cycle_rows=$cycleInvalid
+    first_valid_starts=$cycleFirst
+    last_valid_starts=$cycleLast
+    last_valid_phase=$cyclePhase
+    observed_counter_nondecreasing=$cycleOrderVerdict
+    world_identity_verified=$false
+    proves_script_ready=$false
+}
 [pscustomobject]@{
     schema=1
     evidence_only=$true
@@ -85,6 +121,7 @@ $timeline=@($timeline | Select-Object -Last 256)
     network_timeline_dropped=$timelineDropped
     network_events_without_tick=($network.Count-$timedEvents)
     network_clock_note='tick_ms is local monotonic time; utc_ms requires synchronized PC clocks; null means unavailable'
+    load_cycle_diagnostics=$cycleSummary
     launch_result=$exitResult
     exit_evidence_wait_timed_out=($WaitForExitSeconds -gt 0 -and
         ($null -eq $exitResult -or $exitResult.waited_for_exit -ne $true))
