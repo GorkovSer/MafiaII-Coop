@@ -3,13 +3,16 @@ param([Parameter(Mandatory=$true)][string]$GameDirectory, [switch]$WaitForExit,
       [ValidateSet('off','host','guest')][string]$NetworkRole='off',
       [string]$Address='127.0.0.1', [ValidateRange(1,65535)][int]$Port=28960,
       [ValidatePattern('^\d{8}-\d{6}-\d{3}$')][string]$TestProfileFrom,
-      [string]$SessionInfoPath,
+      [string]$SessionInfoPath, [uint32]$QuestObservationKey,
       [switch]$ContinueMainStory, [switch]$TestModelClone, [switch]$TestHuman,
       [switch]$TestScriptMove, [switch]$TestVisualAvatar, [switch]$VisualNetwork,
       [ValidatePattern('^[A-Za-z0-9_.-]{1,64}$')][string]$VisualScene='classic-alley-mvp-v1',
       [ValidatePattern('^\d{8}-\d{6}-\d{3}$')][string]$ConcurrentHostSession)
 $ErrorActionPreference = 'Stop'
 $NetworkRole=$NetworkRole.ToLowerInvariant()
+if($PSBoundParameters.ContainsKey('QuestObservationKey') -and (!$Observer -or !$TestProfileFrom)) {
+    throw 'Quest observation requires an isolated observer profile; no game started'
+}
 $root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'launch-result.ps1')
 . (Join-Path $PSScriptRoot 'launcher-files.ps1')
@@ -45,6 +48,10 @@ if($TestVisualAvatar -and (!$Observer -or !$TestProfileFrom -or $NetworkRole -ne
 }
 if($BackgroundVisualTest -and (!$Observer -or !$VisualNetwork -or !$TestProfileFrom)){throw 'Background diagnostic requires isolated visual networking'}
 New-Item -ItemType Directory -Path $local -Force | Out-Null
+if($PSBoundParameters.ContainsKey('QuestObservationKey')) {
+    "[quest_observation]`r`nenabled=1`r`ncandidate_key=$QuestObservationKey`r`n" |
+        Set-Content -LiteralPath (Join-Path $local 'quest-observe.ini') -Encoding ascii
+}
 if($SessionInfoPath) {
     Write-CoopRunJson $SessionInfoPath @{schema=1;session_id=$stamp}
 }

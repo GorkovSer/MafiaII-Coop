@@ -30,6 +30,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Production script progress fixture failed' }
 if ($LASTEXITCODE -ne 0) { throw 'Load cycle fixture failed' }
 & (Join-Path $out 'test_quest_observation.exe')
 if ($LASTEXITCODE -ne 0) { throw 'Quest observation fixture failed' }
+& (Join-Path $out 'test_quest_diagnostics.exe')
+if ($LASTEXITCODE -ne 0) { throw 'Quest diagnostics fixture failed' }
 & (Join-Path $out 'test_world_sync.exe')
 if ($LASTEXITCODE -ne 0) { throw 'World agreement fixture failed' }
 & (Join-Path $out 'test_remote_actor.exe')

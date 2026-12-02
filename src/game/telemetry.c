@@ -6,6 +6,7 @@
 #include "story_test.h"
 #include "script_progress.h"
 #include "load_cycle.h"
+#include "quest_diagnostics.h"
 #include "player_control.h"
 #include <math.h>
 #include <stdio.h>
@@ -148,11 +149,13 @@ static void log_script_progress(unsigned int event_id) {
 
 int CoopTelemetryStart(const wchar_t *path) {
     if (path && wcslen(path) < MAX_PATH) wcscpy(evidence_path, path);
+    if(CoopQuestDiagnosticsStart(path))return 1;
     if(CoopStoryTestStart(path))return 1;
     return CoopNetworkStart(path);
 }
 
 void CoopTelemetryEvent(unsigned int event_id) {
+    CoopQuestDiagnosticsEvent(event_id);
     /* Diagnostic only: published pose/world epochs and permissions unchanged. */
     CoopLoadCycleObserve(&load_cycle,event_id);
     CoopStoryTestEvent(event_id);

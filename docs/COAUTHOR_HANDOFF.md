@@ -1,6 +1,6 @@
 # Текущее состояние и передача работы
 
-Сверено 2026-11-30. Пользователь возобновил тесты: «Мы готовы делать тесты».
+Сверено 2026-12-02. Текущая ветка codex/quest-owner-observation-20261202 основана на PR27 47d46ae. Новое opt-in наблюдение целей: docs/QUEST_OBSERVATION_HANDOFF.md; synthetic O0/O2, общая сборка/test-probe и static analysis PASS, игровая приёмка пока pending. Пользователь разрешил необходимые тесты; игра только windowed/DISPLAY2 и muted. Пользователь возобновил тесты: «Мы готовы делать тесты».
 Timeline17/17, clock и adaptive19 groups O0/O2, actor/foundation, test-probe
 и visual loopback прошли; первый loopback в песочнице не соединился,
 повтор вне ограничения прошёл. Все6 replay, rewind0; актуальные числа — в
@@ -54,7 +54,7 @@ merge запрещён пользователем; тесты разрешены
   два канала, limit64; future M2MJv2 adapter в него не подключён.
 - Load-cycle diagnostics реально различили load/reload counter1→2 при том же
   mission epoch1; это не canonical checkpoint identity.
-- Quest C-reader: synthetic O0/O2 и общая сборка PASS. Внешний questcheck,
+- Quest C-reader: synthetic O0/O2, общая сборка/test-probe и static analysis PASS. Внешний questcheck,
   session20261129-102444-216: все6 children quest2 совпали с Python snapshot;
   menu/чужой EXE/неверный creation отказали, exits0/profile0. Это external read,
   **не** game-owner-thread acceptance. questcheck собирается отдельно,

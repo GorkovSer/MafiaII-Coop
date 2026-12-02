@@ -49,7 +49,7 @@ launcher sources из src/launcher: probe_launcher.c, window.c, user_process.c
 
 ## Отдельная диагностическая утилита questcheck
 
-`src/tools/questcheck.c` пока не входит в build-probe/portable ZIP. Проверенный
+`src/tools/questcheck.c` теперь собирается build-probe как coop_questcheck.exe, но не входит в portable ZIP. Отдельный
 ручной способ сборки (LLVM-MinGW i686, из корня checkout):
 
 ```text

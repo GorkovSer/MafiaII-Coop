@@ -44,6 +44,7 @@ uintptr_t CoopTelemetryTestGameSlot(void) {return (uintptr_t)&game_pointer;}
 ULONGLONG CoopTelemetryTestNow(void) {return now;}
 
 int CoopStoryTestStart(const wchar_t *path) {(void)path; return 0;}
+int CoopProfileWasRedirected(void) {return 0;}
 void CoopStoryTestEvent(unsigned int event) {(void)event;}
 int CoopNetworkStart(const wchar_t *path) {(void)path; return 0;}
 void CoopNetworkStop(void) {stopped=1;}
