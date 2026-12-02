@@ -74,6 +74,17 @@ class AuditTests(unittest.TestCase):
         self.reject(row + sample())
         self.reject(sample(status=0, children=0).replace("quest_sample_end", row + "quest_sample_end"))
 
+    def test_named_refuses_older_duplicate_even_when_payload_matches(self):
+        old = "quest_named sample=1 matched=1 slot=0 text_id=42 state=1 name0=1 name1=2\n"
+        self.reject(sample().replace("quest_sample_end", old + "quest_sample_end"))
+
+    def test_named_rows_are_all_or_none_for_one_configured_log(self):
+        row = "quest_named sample=1 matched=0 slot=0 text_id=0 state=0 name0=0 name1=0\n"
+        first = sample().replace("quest_sample_end", row + "quest_sample_end")
+        self.reject(first + sample(2, 1500))
+        second = sample(2, 1500).replace("quest_sample_end", row.replace("sample=1", "sample=2") + "quest_sample_end")
+        self.reject(sample() + second)
+
     def test_extra_unknown_and_missing_fields(self):
         for text in [sample().replace("state=1", "state="), sample().replace("kind=12", "kind=12 extra=0"),
                      sample().replace("quest_child ", "quest_child\t"),

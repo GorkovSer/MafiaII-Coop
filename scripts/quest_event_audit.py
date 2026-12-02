@@ -32,6 +32,7 @@ def audit(text):
     samples = []
     pending = None
     owner = None
+    named_mode = None
     for line in text.splitlines():
         if line.startswith("quest_observation "):
             row = fields(line, HEADER)
@@ -74,10 +75,16 @@ def audit(text):
             if len(pending["objectives"]) != pending["children"]:
                 raise ValueError("missing child")
             named = pending.get("named")
+            if named_mode is not None and named_mode != (named is not None):
+                raise ValueError("named observation row missing or configuration changed")
+            named_mode = named is not None
             if named and named["matched"]:
                 child = pending["objectives"][named["slot"]]
                 if any(named[key] != child[key] for key in CHILD):
                     raise ValueError("named result differs from selected child")
+                if any(child["name0"] == named["name0"] and child["name1"] == named["name1"]
+                       for child in pending["objectives"][named["slot"] + 1:]):
+                    raise ValueError("named result selected an older duplicate")
             samples.append(pending)
             pending = None
         elif line.startswith(("quest_observation", "quest_child", "quest_named", "quest_sample_end")):
@@ -91,6 +98,8 @@ def audit(text):
         "complete_samples": len(samples),
         "observed_samples": sum(row["status"] == 5 for row in samples),
         "budget_exhausted": len(samples) == 240,
+        "named_samples": sum("named" in row for row in samples),
+        "matched_named_samples": sum(row.get("named", {}).get("matched", 0) for row in samples),
         "samples": samples,
     }
 

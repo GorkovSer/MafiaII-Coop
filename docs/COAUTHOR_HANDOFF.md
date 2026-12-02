@@ -9,6 +9,16 @@ groups PASS; полная runtime/Werror сборка, test-probe/network и72 P
 Named game smoke20261203-003036-799:72 полные группы/42OBSERVED, slot5
 совпадает с external C; pause/resume, exits0/profile0. Natural completion
 и authority/apply остаются pending.
+Следующий кодовый этап: quest_transition.c/h — только pure read-only candidate
+comparison, без observer/network hookup. Focused O0/O2/Werror и static analysis
+PASS, full build/test-probe9180633 PASS; private72-row replay0 terminal events.
+QUEST_TRANSITION_EVIDENCE.md. Named audit hardening: old-duplicate/missing-row
+false acceptance reproduced and fixed;12 audit groups / full74 Python PASS. New launch-option
+refusals PS7/PS5.1 and INI size boundaries O0/O2 PASS.
+One-game fixed100 bad_wifi session20261203-003801-282:1605 forwarded/83drops,
+synthetic peer reconnect2,3/3 model lifetimes, exits0/profile0. Это не два ПК
+и не fixed/adaptive quality comparison; ADAPTIVE_GAME_ACCEPTANCE.md. Требуется natural completion и verified
+checkpoint/attempt перед host event producer; не подменять authority именами.
 Исторические инструкции ниже читать с учётом уже завершённого PR33.
 
 Состояние предыдущей передачи 2026-12-02. По прямому поручению пользователя «загрузи все изменения

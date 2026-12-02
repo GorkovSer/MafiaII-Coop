@@ -42,3 +42,19 @@ matrix and local ENet relay checks have since passed; see
 CHAOS_VALIDATION_HANDOFF.md and VALIDATION_FIXES_HANDOFF.md. Next: fixed/adaptive
 game comparisons with measured delivery conditions, then an identical package
 on two real clients. Do not claim a campaign-ready release.
+
+## Fixed-mode one-game impaired lifecycle, 2026-12-03
+
+Session20261203-003801-282 used immutable native source46f69b3 (fixed100ms),
+windowed DISPLAY2/mute ready before launch, isolated supplied alley. Source
+9180633's transition helper was tested separately and is not in this runtime.
+Actual pinned836ec31f bad_wifi relay, seed1003,48s; synthetic guest40s including
+its delivery stall and reconnect. Observed1605 forwarded datagrams (767c2s/
+838s2c) and83 drops (33c2s/50s2c). Peer connections2, last-lifetime sent408/
+received373; peer/relay exits0, errors empty. Counts depend on scheduling.
+Avatar was visually confirmed in the scene. Live pause/resume, synthetic stall/
+expiry and reconnect were exercised;3 model lifetimes created/removed, balanced
+after normal exit1625ms. Child/launcher exits0, original profile changes0.
+One real game plus a synthetic peer is NOT two clients, two-PC acceptance or
+fixed/adaptive quality comparison. Sparse500ms timeline samples are insufficient
+to measure smoothness, input latency or frame-time impact. Raw logs stay private.

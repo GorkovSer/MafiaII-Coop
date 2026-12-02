@@ -7,6 +7,7 @@ foreach($invalid in @('', "child_exit=0`nchild_exit=7", 'child_exit=unknown',
     $unknown=Get-CoopLaunchResult -LauncherOutput $invalid -LauncherExit 0 -WaitedForExit $true -OriginalProfileChanges 0
     if($null -ne $unknown.child_exit_code) {throw 'Ambiguous launcher result incorrectly accepted'}
 }
+& (Join-Path $root 'tests/test_quest_launch_options.ps1')
 $out = Join-Path $root $BuildDirectory
 foreach($name in @('test_mission_state','test_mission_wire','test_mission_replica','test_mission_inbox','test_mission_inbox_threads','test_mission_pump','test_mission_outbox','test_mission_baseline','test_mission_send_policy','test_mission_fence','test_mission_wire_fuzz')) {
     & (Join-Path $out ($name+'.exe'))
@@ -32,6 +33,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Load cycle fixture failed' }
 if ($LASTEXITCODE -ne 0) { throw 'Quest observation fixture failed' }
 & (Join-Path $out 'test_quest_name.exe')
 if($LASTEXITCODE -ne 0){throw 'Quest name fixture failed'}
+& (Join-Path $out 'test_quest_transition.exe')
+if($LASTEXITCODE -ne 0){throw 'Quest transition evidence fixture failed'}
 & (Join-Path $out 'test_quest_diagnostics.exe')
 if ($LASTEXITCODE -ne 0) { throw 'Quest diagnostics fixture failed' }
 & (Join-Path $out 'test_world_sync.exe')

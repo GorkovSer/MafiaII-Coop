@@ -72,3 +72,15 @@ resume were exercised before normal exit1594ms; child/launcher exits0 and
 original_profile_changed_files0. No peer/model was created in this observer run.
 No natural goal completion, atomicity, checkpoint identity or campaign apply
 is established by this read-only smoke. Raw reports remain private.
+
+## Evidence-checker hardening
+
+Two additional negative tests reproduced false acceptance: selecting an earlier
+duplicate with otherwise matching child payload, and omitting named rows from
+part of an otherwise configured log. The checker now requires the last matching
+name pair and all-or-none named rows for the immutable per-launch query.
+Twelve audit tests pass after the fix; the captured72-group private log still
+passes with42 matches. A log with every named row removed is indistinguishable
+from a legacy unconfigured log; named_samples makes that absence explicit.
+Launch-option refusal tests pass in PS7 and native PS5.1 without opening a game
+or reading an executable. Native INI boundary tests128/129/259 bytes pass O0/O2.

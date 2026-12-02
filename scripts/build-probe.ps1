@@ -75,6 +75,8 @@ if ($LASTEXITCODE -ne 0) {throw 'Quest observation fixture build failed'}
 if($LASTEXITCODE -ne 0){throw 'Quest diagnostics fixture build failed'}
 & $cc @common (Join-Path $root 'tests/test_quest_name.c') $questNameSource -o (Join-Path $out 'test_quest_name.exe')
 if($LASTEXITCODE -ne 0){throw 'Quest name fixture build failed'}
+& $cc @common (Join-Path $root 'tests/test_quest_transition.c') (Join-Path $root 'src/game/quest_transition.c') $questNameSource -o (Join-Path $out 'test_quest_transition.exe')
+if($LASTEXITCODE -ne 0){throw 'Quest transition evidence fixture build failed'}
 & $cc @common -municode (Join-Path $root 'src/tools/questcheck.c') $questSource $questNameSource -o (Join-Path $out 'coop_questcheck.exe') -ladvapi32
 if($LASTEXITCODE -ne 0){throw 'Quest diagnostic utility build failed'}
 & $cc @common (Join-Path $root 'tests/test_entity_registry.c') $registrySource -o (Join-Path $out 'test_entity_registry.exe')

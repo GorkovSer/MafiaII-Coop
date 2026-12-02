@@ -52,6 +52,17 @@ int main(void) {
     CHECK(WritePrivateProfileStringW(L"quest_observation",L"candidate_key",L"2",ini));
     CHECK(WritePrivateProfileStringW(L"quest_observation",L"candidate_name",L"\x0410",ini));
     CHECK(CoopQuestDiagnosticsStart(log)==1);
+    wchar_t long_name[260];
+    for(unsigned int i=0;i<259;++i) long_name[i]=L'a';
+    long_name[259]=0;
+    CHECK(WritePrivateProfileStringW(L"quest_observation",L"candidate_name",long_name,ini));
+    CHECK(CoopQuestDiagnosticsStart(log)==1);
+    long_name[129]=0;
+    CHECK(WritePrivateProfileStringW(L"quest_observation",L"candidate_name",long_name,ini));
+    CHECK(CoopQuestDiagnosticsStart(log)==1);
+    long_name[128]=0;
+    CHECK(WritePrivateProfileStringW(L"quest_observation",L"candidate_name",long_name,ini));
+    CHECK(CoopQuestDiagnosticsStart(log)==0 && !memory.reads);
     CHECK(WritePrivateProfileStringW(L"quest_observation",L"candidate_name",L"0251010003",ini));
     redirected=0;CHECK(CoopQuestDiagnosticsStart(log)==0);
     CoopQuestDiagnosticsEvent(22);CHECK(!memory.reads);redirected=1;
