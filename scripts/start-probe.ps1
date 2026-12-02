@@ -4,12 +4,16 @@ param([Parameter(Mandatory=$true)][string]$GameDirectory, [switch]$WaitForExit,
       [string]$Address='127.0.0.1', [ValidateRange(1,65535)][int]$Port=28960,
       [ValidatePattern('^\d{8}-\d{6}-\d{3}$')][string]$TestProfileFrom,
       [string]$SessionInfoPath, [uint32]$QuestObservationKey,
+      [ValidateSet('fixed','adaptive')][string]$AvatarInterpolation='fixed',
       [switch]$ContinueMainStory, [switch]$TestModelClone, [switch]$TestHuman,
       [switch]$TestScriptMove, [switch]$TestVisualAvatar, [switch]$VisualNetwork,
       [ValidatePattern('^[A-Za-z0-9_.-]{1,64}$')][string]$VisualScene='classic-alley-mvp-v1',
       [ValidatePattern('^\d{8}-\d{6}-\d{3}$')][string]$ConcurrentHostSession)
 $ErrorActionPreference = 'Stop'
 $NetworkRole=$NetworkRole.ToLowerInvariant()
+if($AvatarInterpolation -eq 'adaptive' -and !$VisualNetwork) {
+    throw 'Adaptive avatar presentation requires visual network diagnostics; no game started'
+}
 if($PSBoundParameters.ContainsKey('QuestObservationKey') -and (!$Observer -or !$TestProfileFrom)) {
     throw 'Quest observation requires an isolated observer profile; no game started'
 }
@@ -94,7 +98,7 @@ if($NetworkRole -ne 'off') {
         try {$sceneDigest=$sceneHasher.ComputeHash([Text.Encoding]::UTF8.GetBytes("MafiaII-Coop visual-only scene approval/v1`n$VisualScene"))}
         finally {$sceneHasher.Dispose()}
         $sceneKey=([BitConverter]::ToString($sceneDigest)).Replace('-','').ToLowerInvariant()
-        $visualSettings="visual_only=1`r`nscene_key=$sceneKey`r`n"
+        $visualSettings="visual_only=1`r`nscene_key=$sceneKey`r`navatar_interpolation=$($AvatarInterpolation.ToLowerInvariant())`r`n"
     }
     [IO.File]::WriteAllText((Join-Path $local 'coop-session.ini'),
         "[network]`r`nrole=$NetworkRole`r`naddress=$Address`r`nport=$Port`r`n$visualSettings",[Text.Encoding]::ASCII)

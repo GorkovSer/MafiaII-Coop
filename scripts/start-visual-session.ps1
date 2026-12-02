@@ -5,6 +5,7 @@ param(
     [ValidateRange(1,65535)][int]$Port=28960,
     [string]$BuildDirectory='build/visual-network-20261124',
     [string]$SessionInfoPath,
+    [ValidateSet('fixed','adaptive')][string]$AvatarInterpolation='fixed',
     [switch]$SecondScreen, [switch]$PrepareOnly
 )
 $ErrorActionPreference='Stop'
@@ -64,6 +65,7 @@ $launch=@{GameDirectory=$GameDirectory;Observer=$true;WaitForExit=$true;
     TestProfileFrom=$seed[0];VisualNetwork=$true;NetworkRole=$Role;Address=$Address;
     Port=$Port;VisualScene='classic-alley-mvp-v1';BuildDirectory=$BuildDirectory;
     Windowed=$true;SecondScreen=[bool]$SecondScreen}
+$launch.AvatarInterpolation=$AvatarInterpolation.ToLowerInvariant()
 $plan=[pscustomobject]@{schema=1;role=$Role;address=$Address;port=$Port;
     scene='classic-alley-mvp-v1';test_profile_from=$seed[0];game_started=$false;
     original_profile_written=$false;arguments=$launch}
