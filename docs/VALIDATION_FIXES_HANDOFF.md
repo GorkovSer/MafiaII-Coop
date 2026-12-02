@@ -5,6 +5,12 @@ PR32 `1f929817ccf313be56810846b425081397e1e8bb`. PR26 and PR27 are already
 ancestors. This follow-up changes test tooling and current instructions;
 native game/network code, protocol, launcher and packaging are unchanged.
 
+Publication update: the user subsequently requested all accumulated changes
+in the main repository. PR33 is retargeted to development to integrate this
+fix together with its PR23–32 ancestors using a normal merge. Future work starts
+from fresh origin/development after that merge, not from an old stacked base.
+This publication does not add gameplay acceptance or create a release.
+
 ## Confirmed defects and changes
 
 1. A fresh checkout had no ignored `work` directory. All11 wrapper tests failed
