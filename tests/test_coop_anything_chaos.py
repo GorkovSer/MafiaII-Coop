@@ -23,6 +23,7 @@ ORIGINAL_GIT_READ = module.git_read
 
 class WrapperTests(unittest.TestCase):
     def setUp(self):
+        (REPO / "work").mkdir(exist_ok=True)
         self.temp = tempfile.TemporaryDirectory(prefix="chaos-fixture-", dir=REPO / "work")
         self.root = Path(self.temp.name)
         self.addCleanup(self.temp.cleanup)

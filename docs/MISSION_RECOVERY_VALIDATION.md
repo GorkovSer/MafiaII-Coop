@@ -1,7 +1,9 @@
 # Mission recovery through a pinned impairment relay
 
-2026-12-02. Remains on the single working branch
-codex/quest-goal-acceptance-20261202 / PR32. This is the future M2MJv2 adapter,
+2026-12-02. The recovery work is in
+codex/quest-goal-acceptance-20261202 / PR32. Acceptance-runner fixes are in
+codex/coop-validation-fixes-20261202; see VALIDATION_FIXES_HANDOFF.md.
+This is the future M2MJv2 adapter,
 not live protocol3 or a game/mission producer.
 
 The existing actual-UDP fixture now optionally accepts two distinct nonzero
@@ -62,3 +64,10 @@ both receiver gates reject them while Ready/acknowledged_revision stay closed.
 Only the new correlated baseline recovers Ready and host ACK. Direct O0/O2 and
 actual LAN/bad_wifi O0/O2 PASS: reconnected1, stale_scope_refused2,
 journal_preserved1. The runner now requires these markers, not just exit0.
+
+The follow-up runner additionally requires forwarded traffic in both directions
+and actual packet loss for bad_wifi. An otherwise successful fixture with empty,
+one-way or loss-free bad_wifi evidence is inconclusive, recovery_pass=false and
+CLI exit1. LAN does not require loss. Full exact fixture markers, child exits,
+relay exit and normal cleanup remain mandatory; malformed evidence fails.
+Packet counts are observed results, not exact deterministic expectations.
