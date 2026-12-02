@@ -8,6 +8,7 @@
 #include <wchar.h>
 #include <string.h>
 #include "../game/quest_observation.h"
+#include "../game/quest_name.h"
 static int pinned_image(HANDLE process) {
     static const char wanted[]="16c79a3be483e582719e43d7b451e887e89414be81ca7ecfc0536dd8185e6c2f";
     wchar_t path[32768];DWORD length=32768;
@@ -47,9 +48,18 @@ static int read_memory(void *context,uint32_t at,void *out,size_t size) {
 }
 int wmain(int argc,wchar_t **argv) {
     uint64_t pid,creation,key;
-    if (argc!=4 || !number(argv[1],&pid) || !pid || pid>UINT32_MAX ||
+    if ((argc!=4 && argc!=5) || !number(argv[1],&pid) || !pid || pid>UINT32_MAX ||
         !number(argv[2],&creation) || !creation || !number(argv[3],&key) || key>UINT32_MAX) {
-        fputs("usage: coop_questcheck PID CREATION_FILETIME CANDIDATE_KEY\n",stderr);return 2;
+        fputs("usage: coop_questcheck PID CREATION_FILETIME CANDIDATE_KEY [ASCII_OBJECTIVE_NAME]\n",stderr);return 2;
+    }
+    char name[COOP_QUEST_NAME_BYTES];size_t name_length=0;
+    if(argc==5) {
+        name_length=wcslen(argv[4]);
+        if(!name_length || name_length>sizeof(name)) return 2;
+        for(size_t i=0;i<name_length;++i) {
+            if(argv[4][i]>127) return 2;
+            name[i]=(char)argv[4][i];
+        }
     }
     HANDLE process=OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION|PROCESS_VM_READ|SYNCHRONIZE,FALSE,(DWORD)pid);
     FILETIME created,exited,kernel,user;
@@ -70,5 +80,13 @@ int wmain(int argc,wchar_t **argv) {
             i?",":"",(unsigned long)child->slot,(unsigned long)child->text_id,(unsigned long)child->state,
             (unsigned long)child->name_words[0],(unsigned long)child->name_words[1]);
     }
-    puts("]}");return status==COOP_QUEST_OBSERVATION_OBSERVED?0:4;
+    printf("]");
+    if(argc==5) {
+        CoopObjectiveObservation selected;
+        int found=status==COOP_QUEST_OBSERVATION_OBSERVED &&
+            CoopQuestFindObjectiveByAsciiName(&result,name,name_length,&selected);
+        printf(",\"name_query_matched\":%s,\"name_query_slot\":",found ? "true" : "false");
+        if(found) printf("%lu",(unsigned long)selected.slot);else printf("null");
+    }
+    puts("}");return status==COOP_QUEST_OBSERVATION_OBSERVED?0:4;
 }

@@ -27,6 +27,44 @@ def shutdown_relay(info):
         control.recv(4096)
 
 
+def evaluate_result(profile, seed, result, relay_exit, forced_cleanup, packets):
+    if profile not in ("lan", "bad_wifi"):
+        raise ValueError("Unsupported mission validation profile")
+    # Parse one complete fixture report, never a numeric prefix (e.g. =10
+    # matching =1) or markers assembled from unrelated/duplicate lines.
+    reports = [line for line in result.stdout.splitlines() if line.startswith("PASS actual UDP:")]
+    match = re.fullmatch(
+        r"PASS actual UDP: max_payload=596 objectives=32 revision=43 inbound_full=([1-9][0-9]*) "
+        r"relay_path=1 exchange_bound_ms=15000 reconnected=1 stale_scope_refused=([0-9]+) "
+        r"journal_preserved=1; synthetic scope only", reports[0]) if len(reports) == 1 else None
+    fixture_pass = result.returncode == 0 and match is not None and int(match.group(2)) >= 2
+    malformed = any(not isinstance(row, dict) or ("verdict" in row and
+                    (row.get("verdict") not in ("fwd", "drop") or row.get("dir") not in ("c2s", "s2c")))
+                    for row in packets)
+    packets = [row for row in packets if isinstance(row, dict) and "verdict" in row]
+    forwarded = {direction: sum(row.get("dir") == direction and row["verdict"] == "fwd"
+                               for row in packets) for direction in ("c2s", "s2c")}
+    dropped = sum(row["verdict"] == "drop" for row in packets)
+    # A configured impairment is not evidence that it affected this run.
+    # Missing traffic/loss is inconclusive, and never exits with acceptance.
+    status, reason = "passed", None
+    if not fixture_pass:
+        status, reason = "failed", "fixture_evidence_failed"
+    elif relay_exit != 0 or forced_cleanup:
+        status, reason = "failed", "relay_exit_or_cleanup_failed"
+    elif malformed:
+        status, reason = "failed", "malformed_packet_evidence"
+    elif not all(forwarded.values()):
+        status, reason = "inconclusive", "bidirectional_traffic_not_observed"
+    elif profile == "bad_wifi" and not dropped:
+        status, reason = "inconclusive", "loss_not_observed"
+    return {"profile": profile, "seed": seed, "fixture_exit_code": result.returncode,
+            "relay_exit_code": relay_exit, "forced_cleanup": forced_cleanup,
+            "packets_seen": len(packets), "dropped": dropped, "forwarded": forwarded,
+            "fixture_pass": fixture_pass, "status": status, "reason": reason,
+            "recovery_pass": status == "passed", "gameplay_acceptance": False}
+
+
 def run_case(upstream, fixture, profile, seed, directory):
     host_port, relay_port = free_port(), free_port()
     while relay_port == host_port:
@@ -94,18 +132,7 @@ def run_case(upstream, fixture, profile, seed, directory):
                 relay.terminate()
                 relay.wait(timeout=5)
     packets = [json.loads(line) for line in (stage / "packets.jsonl").read_text().splitlines()]
-    packets = [row for row in packets if "verdict" in row]
-    stale = re.search(r"stale_scope_refused=([0-9]+)", result.stdout)
-    accepted = (result.returncode == 0 and relay.returncode == 0 and not forced_cleanup and
-                "max_payload=596 objectives=32 revision=43" in result.stdout and
-                "relay_path=1 exchange_bound_ms=15000" in result.stdout and
-                "reconnected=1" in result.stdout and "journal_preserved=1" in result.stdout and
-                stale is not None and int(stale.group(1)) >= 2 and
-                re.search(r"inbound_full=[1-9][0-9]*", result.stdout) is not None)
-    return {"profile": profile, "seed": seed, "fixture_exit_code": result.returncode,
-            "relay_exit_code": relay.returncode, "forced_cleanup": forced_cleanup,
-            "packets_seen": len(packets), "dropped": sum(row["verdict"] == "drop" for row in packets),
-            "recovery_pass": accepted, "gameplay_acceptance": False}
+    return evaluate_result(profile, seed, result, relay.returncode, forced_cleanup, packets)
 
 
 def main():

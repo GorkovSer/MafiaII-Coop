@@ -38,6 +38,10 @@ int main(void) {
     HANDLE file=CreateFileW(log,GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,NULL,CREATE_NEW,0,NULL);
     CHECK(file!=INVALID_HANDLE_VALUE);CloseHandle(file);
     setup(&memory);clock_ms=1000;
+    for(uint32_t i=0;i<2;++i) {
+        set(&memory,0x6000+i*0x100,24,2772642291u);
+        set(&memory,0x6000+i*0x100,28,322605919u);
+    }
     CHECK(CoopQuestDiagnosticsStart(log)==0);CoopQuestDiagnosticsEvent(3);CHECK(!memory.reads);
     CHECK(WritePrivateProfileStringW(L"quest_observation",L"enabled",L"1",ini));
     const wchar_t *bad[]={L"",L"-1",L"+2",L"2x",L"4294967296",L"1844674407370955161600000000000000000000"};
@@ -46,6 +50,9 @@ int main(void) {
         CHECK(CoopQuestDiagnosticsStart(log)==1);CoopQuestDiagnosticsEvent(3);CHECK(!memory.reads);
     }
     CHECK(WritePrivateProfileStringW(L"quest_observation",L"candidate_key",L"2",ini));
+    CHECK(WritePrivateProfileStringW(L"quest_observation",L"candidate_name",L"\x0410",ini));
+    CHECK(CoopQuestDiagnosticsStart(log)==1);
+    CHECK(WritePrivateProfileStringW(L"quest_observation",L"candidate_name",L"0251010003",ini));
     redirected=0;CHECK(CoopQuestDiagnosticsStart(log)==0);
     CoopQuestDiagnosticsEvent(22);CHECK(!memory.reads);redirected=1;
     CHECK(CoopQuestDiagnosticsStart(log)==0);
@@ -55,6 +62,7 @@ int main(void) {
     CHECK(contains(log,"sample=1 ms=1000 event=3 thread=7 status=5 key=2 kind=12 state=0 children=2 identity_verified=0"));
     CHECK(contains(log,"slot=0 text_id=251010003 state=1"));
     CHECK(contains(log,"slot=1 text_id=251010003 state=0"));
+    CHECK(contains(log,"quest_named sample=1 matched=1 slot=1 text_id=251010003 state=0 name0=2772642291 name1=322605919"));
     uint32_t reads=memory.reads;
     clock_ms=1499;CoopQuestDiagnosticsEvent(3);CHECK(memory.reads==reads);
     clock_ms=1500;CoopQuestDiagnosticsEvent(4);CHECK(memory.reads>reads);
@@ -63,6 +71,7 @@ int main(void) {
     memory.deny=MAIN;clock_ms=2000;CoopQuestDiagnosticsEvent(22);
     CHECK(contains(log,"sample=3 ms=2000 event=22 thread=7 status=0 key=2 kind=0 state=0 children=0"));
     CHECK(!contains(log,"quest_child sample=3"));memory.deny=0;
+    CHECK(contains(log,"quest_named sample=3 matched=0 slot=0 text_id=0 state=0 name0=0 name1=0"));
     for (unsigned int i=3;i<240;++i) {clock_ms+=500;CoopQuestDiagnosticsEvent(3);}
     CHECK(contains(log,"quest_sample_end sample=240 budget_end=1"));
     reads=memory.reads;clock_ms+=500;CoopQuestDiagnosticsEvent(3);CHECK(memory.reads==reads);

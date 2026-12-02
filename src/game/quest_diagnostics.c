@@ -5,11 +5,14 @@
 #include <string.h>
 #include "quest_diagnostics.h"
 #include "quest_observation.h"
+#include "quest_name.h"
 
 int CoopProfileWasRedirected(void);
 static wchar_t evidence[MAX_PATH];
 static int enabled;
 static uint32_t key, samples;
+static char name[COOP_QUEST_NAME_BYTES];
+static size_t name_length;
 static volatile LONG owner_thread;
 static ULONGLONG next_sample;
 #ifdef COOP_QUEST_DIAGNOSTICS_TEST
@@ -42,7 +45,7 @@ static void record(const char *line,int size) {
     CloseHandle(file);
 }
 int CoopQuestDiagnosticsStart(const wchar_t *log_path) {
-    enabled=0;key=samples=0;owner_thread=0;next_sample=0;evidence[0]=0;
+    enabled=0;key=samples=0;owner_thread=0;next_sample=0;evidence[0]=0;name_length=0;
     if (!log_path || wcslen(log_path)>=MAX_PATH) return 1;
     wchar_t ini[MAX_PATH],value[32];
     wcscpy(ini,log_path);
@@ -63,6 +66,15 @@ int CoopQuestDiagnosticsStart(const wchar_t *log_path) {
         number=number*10+(unsigned int)(value[i]-L'0');
         if (number>UINT32_MAX) return 1;
     }
+    wchar_t query[COOP_QUEST_NAME_BYTES+2];
+    DWORD query_length=GetPrivateProfileStringW(L"quest_observation",L"candidate_name",L"",query,
+        sizeof(query)/sizeof(query[0]),ini);
+    if(query_length>sizeof(name)) return 1;
+    for(DWORD i=0;i<query_length;++i) {
+        if(query[i]>127) return 1;
+        name[i]=(char)query[i];
+    }
+    name_length=query_length;
     key=(uint32_t)number;wcscpy(evidence,log_path);enabled=1;
     return 0;
 }
@@ -92,6 +104,16 @@ void CoopQuestDiagnosticsEvent(unsigned int event_id) {
         (unsigned int)status,(unsigned long)key,(unsigned long)observation.kind,
         (unsigned long)observation.state,(unsigned long)observation.child_count);
     record(line,size);
+    if(name_length) {
+        CoopObjectiveObservation selected={0};
+        int matched=status==COOP_QUEST_OBSERVATION_OBSERVED &&
+            CoopQuestFindObjectiveByAsciiName(&observation,name,name_length,&selected);
+        size=snprintf(line,sizeof(line),
+            "quest_named sample=%lu matched=%d slot=%lu text_id=%lu state=%lu name0=%lu name1=%lu\r\n",
+            (unsigned long)samples,matched,(unsigned long)selected.slot,(unsigned long)selected.text_id,
+            (unsigned long)selected.state,(unsigned long)selected.name_words[0],(unsigned long)selected.name_words[1]);
+        record(line,size);
+    }
     for (uint32_t i=0;i<observation.child_count;++i) {
         const CoopObjectiveObservation *child=&observation.children[i];
         size=snprintf(line,sizeof(line),

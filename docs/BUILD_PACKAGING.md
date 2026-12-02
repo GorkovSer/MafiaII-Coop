@@ -53,8 +53,8 @@ launcher sources из src/launcher: probe_launcher.c, window.c, user_process.c
 ручной способ сборки (LLVM-MinGW i686, из корня checkout):
 
 ```text
-<toolchain>/bin/i686-w64-mingw32-clang.exe -std=c11 -Wall -Wextra -Werror -O2 -static -municode src/tools/questcheck.c src/game/quest_observation.c -o <output>/coop_questcheck.exe -ladvapi32
-coop_questcheck PID CREATION_FILETIME CANDIDATE_KEY
+<toolchain>/bin/i686-w64-mingw32-clang.exe -std=c11 -Wall -Wextra -Werror -O2 -static -municode src/tools/questcheck.c src/game/quest_observation.c src/game/quest_name.c -o <output>/coop_questcheck.exe -ladvapi32
+coop_questcheck PID CREATION_FILETIME CANDIDATE_KEY [ASCII_OBJECTIVE_NAME]
 ```
 
 Exit0=observed, 2=arguments, 3=process/image refusal, 4=no candidate/read refusal.

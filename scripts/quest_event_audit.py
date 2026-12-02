@@ -7,6 +7,7 @@ MAX_BYTES = 8 * 1024 * 1024
 HEADER = {"sample", "ms", "event", "thread", "status", "key", "kind", "state", "children", "identity_verified"}
 CHILD = {"sample", "slot", "text_id", "state", "name0", "name1"}
 END = {"sample", "budget_end"}
+NAMED = {"sample", "matched", "slot", "text_id", "state", "name0", "name1"}
 
 
 def fields(line, expected):
@@ -55,15 +56,31 @@ def audit(text):
             if len(pending["objectives"]) >= pending["children"]:
                 raise ValueError("excess child")
             pending["objectives"].append(row)
+        elif line.startswith("quest_named "):
+            row = fields(line, NAMED)
+            if pending is None or row["sample"] != pending["sample"] or "named" in pending:
+                raise ValueError("orphan/duplicate named result")
+            if row["matched"] not in (0, 1):
+                raise ValueError("invalid named match flag")
+            if not row["matched"] and any(row[key] for key in NAMED - {"sample", "matched"}):
+                raise ValueError("unmatched result retained candidate")
+            if row["matched"] and (pending["status"] != 5 or row["slot"] >= pending["children"]):
+                raise ValueError("named match outside observed snapshot")
+            pending["named"] = row
         elif line.startswith("quest_sample_end "):
             row = fields(line, END)
             if pending is None or row["sample"] != pending["sample"] or row["budget_end"] != int(row["sample"] == 240):
                 raise ValueError("invalid sample end")
             if len(pending["objectives"]) != pending["children"]:
                 raise ValueError("missing child")
+            named = pending.get("named")
+            if named and named["matched"]:
+                child = pending["objectives"][named["slot"]]
+                if any(named[key] != child[key] for key in CHILD):
+                    raise ValueError("named result differs from selected child")
             samples.append(pending)
             pending = None
-        elif line.startswith(("quest_observation", "quest_child", "quest_sample_end")):
+        elif line.startswith(("quest_observation", "quest_child", "quest_named", "quest_sample_end")):
             raise ValueError("malformed diagnostic row")
     if pending is not None:
         raise ValueError("truncated final sample")

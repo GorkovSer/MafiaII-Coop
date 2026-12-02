@@ -316,6 +316,22 @@ def audit(path):
     match(0xa3e020, bytes.fromhex('8b4ffc83ef04534ee8e348feff84c0750d'))
     match(0xa22910, bytes.fromhex('8b51188b4424043b1075108b491c3b48047508'))
     match(0xa22900, bytes.fromhex('83c118e9c8a7df00'))
+    # Name conversion: empty=>0, nonzero-leading unsigned decimal if it fits,
+    # otherwise FNV-1-64. This is multiply-before-XOR, not FNV-1a.
+    match(0x181d0dd, bytes.fromhex('e82efeffff83c4088906895604'))
+    match(0x181cf28, bytes.fromhex('3c305356570f8e8f0000003c390f8f87000000'))
+    match(0x181cf60, bytes.fromhex('81fb99999919775a720881ff999999997750'))
+    match(0x181cf72, bytes.fromhex('81ff99999999750d81fb999999197505803e357f3b'))
+    match(0x181cf87, bytes.fromhex('6a006a0a5357e82e6265ff'))
+    match(0x181cfcd, bytes.fromhex('68e49cf2cb682523228455e853f8bffe'))
+    match(0x181cff0, bytes.fromhex('33c033d25dc3'))
+    match(0x41c845, bytes.fromhex('680001000068b30100005250e86a69a500'))
+    match(0x41c856, bytes.fromhex('8bc80fb6c38a5e018bfa994633c833fa'))
+    match(0xe74270, bytes.fromhex('8b0d300eab010fb7044183e004'))
+    match(0x1ab0e30, struct.pack('<I', 0x1a6e2d0))
+    default_classes = struct.unpack('<128H', read(0x1a6e2d0, 256))
+    if [i for i, flags in enumerate(default_classes) if flags & 4] != list(range(48, 58)):
+        raise ValueError('Default ASCII numeric predicate does not match')
     # Save/read reconstructs a fresh child and restores state and name token.
     match(0xa3e274, bytes.fromhex('8b4f108b068b106a20518bceffd2'))
     match(0xa3e2a4, bytes.fromhex('8b4f1c8b571851528bcee8bdc5a2ff'))
@@ -394,6 +410,11 @@ def audit(path):
                 objective_add_allocates_new_instance=True,
                 objective_name_token_offset=0x18,
                 objective_name_token_unique_verified=False,
+                objective_name_hash='FNV-1-64 multiply-before-XOR',
+                objective_name_numeric_first_byte='1..9',
+                objective_name_numeric_overflow='whole-string hash fallback',
+                objective_name_default_ascii_digit_class_verified=True,
+                objective_name_runtime_locale_verified=False,
                 objective_name_lookup_order='reverse_vector',
                 objective_restore_allocates_new_instance=True,
                 objective_save_method='00a3e260',

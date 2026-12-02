@@ -57,6 +57,23 @@ class AuditTests(unittest.TestCase):
         self.reject(text + sample(241, 500 * 241))
         self.reject(text.replace("sample=240 budget_end=1", "sample=240 budget_end=0"))
 
+    def test_named_match_and_cleared_miss(self):
+        matched = "quest_named sample=1 matched=1 slot=1 text_id=42 state=0 name0=1 name1=2\n"
+        missed = "quest_named sample=1 matched=0 slot=0 text_id=0 state=0 name0=0 name1=0\n"
+        for row in (matched, missed):
+            result = module.audit(sample().replace("quest_sample_end", row + "quest_sample_end"))
+            self.assertEqual(result["samples"][0]["named"]["matched"], int(row is matched))
+
+    def test_named_rejects_inconsistent_or_orphan_results(self):
+        row = "quest_named sample=1 matched=1 slot=1 text_id=42 state=0 name0=1 name1=2\n"
+        for bad in (row.replace("slot=1", "slot=2"), row.replace("state=0", "state=1"),
+                    row.replace("name0=1", "name0=9"), row.replace("matched=1", "matched=2"),
+                    row.replace("matched=1", "matched=0"), row + row,
+                    row.replace("sample=1", "sample=2"), row.replace("quest_named ", "quest_named\t")):
+            self.reject(sample().replace("quest_sample_end", bad + "quest_sample_end"))
+        self.reject(row + sample())
+        self.reject(sample(status=0, children=0).replace("quest_sample_end", row + "quest_sample_end"))
+
     def test_extra_unknown_and_missing_fields(self):
         for text in [sample().replace("state=1", "state="), sample().replace("kind=12", "kind=12 extra=0"),
                      sample().replace("quest_child ", "quest_child\t"),

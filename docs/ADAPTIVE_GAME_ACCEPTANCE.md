@@ -37,6 +37,8 @@ child/launcher0, original profile changes0, audio error file empty.
 
 This accepts opt-in configuration and one-game lifecycle, not adaptive quality,
 latency/performance, loss/jitter comparison, two actual clients or two-PC Radmin.
-The ordinary launcher still uses fixed100. Next: pinned chaos tool negative
-matrix and fixed/adaptive comparisons with measured delivery conditions; then
-identical package on two real clients. Do not claim a campaign-ready release.
+The ordinary launcher still uses fixed100. The pinned chaos tool negative
+matrix and local ENet relay checks have since passed; see
+CHAOS_VALIDATION_HANDOFF.md and VALIDATION_FIXES_HANDOFF.md. Next: fixed/adaptive
+game comparisons with measured delivery conditions, then an identical package
+on two real clients. Do not claim a campaign-ready release.
