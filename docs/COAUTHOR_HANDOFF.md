@@ -1,6 +1,6 @@
 # Текущее состояние и передача работы
 
-Сверено 2026-12-02. Текущая ветка codex/quest-owner-observation-20261202 основана на PR27 47d46ae. Новое opt-in наблюдение целей: docs/QUEST_OBSERVATION_HANDOFF.md; synthetic O0/O2, общая сборка/test-probe и static analysis PASS, одна реальная load/pause/reload сессия PASS: 240 полных снимков, все6 children совпали с external C/Python, exits0/profile0; естественное завершение цели pending. Пользователь разрешил необходимые тесты; игра только windowed/DISPLAY2 и muted. Пользователь возобновил тесты: «Мы готовы делать тесты».
+Сверено 2026-12-02. Текущая ветка codex/mailbox-clock-20261202 продолжает PR28 (quest owner diagnostics), основанный на PR27 47d46ae. Новое opt-in наблюдение целей: docs/QUEST_OBSERVATION_HANDOFF.md; synthetic O0/O2, общая сборка/test-probe и static analysis PASS, одна реальная load/pause/reload сессия PASS: 240 полных снимков, все6 children совпали с external C/Python, exits0/profile0; естественное завершение цели pending. Пользователь разрешил необходимые тесты; игра только windowed/DISPLAY2 и muted. Пользователь возобновил тесты: «Мы готовы делать тесты».
 Timeline17/17, clock и adaptive19 groups O0/O2, actor/foundation, test-probe
 и visual loopback прошли; первый loopback в песочнице не соединился,
 повтор вне ограничения прошёл. Все6 replay, rewind0; актуальные числа — в
@@ -77,9 +77,7 @@ fixed100 игра с synthetic peer прошла lifecycle/exit/profile пров
 Полная плавность, нагрузка, adaptive в игре и два ПК требуют отдельных проверок.
 Числа, команды, source hashes и ограничения — в consumer handoff.
 
-Предложение владельцу game_bridge.c: clock для проверки согласованного snapshot
-снимать после mailbox lock/coherent copy. Код этого модуля не менялся; future,
-TTL и world gates не ослаблять.
+Замечание game_bridge.c исправлено отдельно: время проверки и удалённый/локальный mailbox теперь согласованы одной блокировкой. Исходный код воспроизводит clock-регрессию; исправление PASS O0/O2. См. MAILBOX_CLOCK_HANDOFF.md; TTL/future/world guards сохранены.
 
 Статический [animation audit](AVATAR_ANIMATION_AUDIT.md) и50 fingerprints
 проверены чтением pinned EXE. HumanScript/Human proxy/FrameWrapper используют

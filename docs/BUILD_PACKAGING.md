@@ -60,5 +60,4 @@ coop_questcheck PID CREATION_FILETIME CANDIDATE_KEY
 Exit0=observed, 2=arguments, 3=process/image refusal, 4=no candidate/read refusal.
 Вывод содержит game candidate values: хранить локально. Утилита не пишет память
 и не вызывает game API; observation/status не дают authority. Результат external
-проверки — [STORY_IDENTITY.md](STORY_IDENTITY.md). Подключение отдельной сборочной
-цели/включение в пакет остаётся задачей владельца инструмента.
+проверки — [STORY_IDENTITY.md](STORY_IDENTITY.md). Включение в portable ZIP остаётся отдельной задачей.
