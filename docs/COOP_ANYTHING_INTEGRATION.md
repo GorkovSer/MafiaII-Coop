@@ -79,10 +79,7 @@ lifetime balance, stale/reorder refusal, pause/disconnect/rejoin. Seed повт�
 impairment только для той же последовательности пакетов; реальное scheduling
 игры/сети этим не фиксируется. Ни один из этих прогонов не выполнен.
 
-Отложенные проверки обёртки: wrong HEAD/hash, dirty checkout, missing tools,
-invalid IPv4/ports/seed, self-target, prepare без socket, mutation environment,
-timeout/cleanup собственного relay и неуспешный exit. Эти negative/cleanup
-сценарии пока не выполнялись; bounded normal exit проверен отдельно.
+Новая матрица отказов/cleanup и actual local ENet LAN/bad_wifi выполнены 2026-12-02; см. [CHAOS_VALIDATION_HANDOFF.md](CHAOS_VALIDATION_HANDOFF.md). Pin/hash/error checks отдельно synthetic, timeout проверен собственным Python fixture child; dirty checkout и два bounded relay прогона проверены на настоящих pinned sources. Это не игра и не два ПК.
 
 ## Результаты, 2026-11-30
 

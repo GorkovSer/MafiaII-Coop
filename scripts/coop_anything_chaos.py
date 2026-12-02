@@ -1,6 +1,6 @@
 """Prepare pinned coop-anything UDP tooling; --run explicitly starts the relay.
 
-Not exercised during the user's test hold. This never starts Mafia, installs
+This never starts Mafia, installs
 software or changes game/session/firewall settings. A clean relay exit is not
 a gameplay or synchronization PASS.
 """
@@ -67,8 +67,7 @@ def unicast_ipv4(value: str) -> str:
         parsed = ipaddress.ip_address(value)
     except ValueError as error:
         raise argparse.ArgumentTypeError("Use a literal unicast IPv4") from error
-    if (parsed.version != 4 or parsed.is_unspecified or parsed.is_multicast or
-            str(parsed) == "255.255.255.255"):
+    if parsed.version != 4 or parsed.packed[0] == 0 or parsed.packed[0] >= 224:
         raise argparse.ArgumentTypeError("Use a literal unicast IPv4")
     return str(parsed)
 
@@ -134,8 +133,17 @@ def main(argv: list[str] | None = None) -> int:
     # Mutation twins must not silently affect a real-client comparison.
     environment = os.environ.copy()
     environment.pop("COOPCHAOS_MUTANT", None)
-    result = subprocess.run(command, cwd=stage, env=environment,
-                            timeout=args.seconds + 15, check=False)
+    try:
+        # run() kills and reaps its own child on TimeoutExpired. Do not mask
+        # that refusal with a successful prepared-only result left on disk.
+        result = subprocess.run(command, cwd=stage, env=environment,
+                                timeout=args.seconds + 15, check=False)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        outcome = {"status": "relay_timed_out" if isinstance(error, subprocess.TimeoutExpired) else "relay_start_failed",
+                   "relay_exit_code": None, "launch_attempted": True,
+                   "gameplay_acceptance": False}
+        (stage / "result.json").write_text(json.dumps(outcome, indent=2) + "\n", encoding="utf-8")
+        raise
     outcome = {"status": "relay_exited", "relay_exit_code": result.returncode,
                "gameplay_acceptance": False}
     (stage / "result.json").write_text(json.dumps(outcome, indent=2) + "\n", encoding="utf-8")
