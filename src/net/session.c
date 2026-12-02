@@ -41,7 +41,7 @@ static void reset_peer(CoopSession *s) {
 }
 static void reject(CoopSession *s, ENetPeer *peer, const char *reason) {
     ++s->rejected; record(s, reason);
-    enet_peer_disconnect_now(peer, 1);
+    enet_peer_disconnect_now(peer, COOP_DISCONNECT_REJECTED);
     if (s->peer == peer) {
         if(s->role==COOP_GUEST && s->config.auto_reconnect)
             s->retry_blocked=1; /* Observed protocol refusal requires operator action. */
@@ -99,6 +99,12 @@ static void receive(CoopSession *s, ENetEvent *event, uint32_t now) {
         reject(s, event->peer, "reject_wire"); return;
     }
     if (event->peer != s->peer) { reject(s, event->peer, "reject_peer"); return; }
+    /* Channels order independently: an unreliable pose can overtake reliable
+       WELCOME. Drop it without caching state, refreshing the deadline or
+       opening authority. Malformed packets/other channels still refuse. */
+    if(s->role==COOP_GUEST && !s->ready && message.type==COOP_STATE && event->channelID==1) {
+        ++s->stale;record(s,"pre_ready_state_ignored");return;
+    }
     if (message.type == COOP_HELLO && s->role == COOP_HOST && !s->ready && event->channelID == 0) {
         if (message.session || message.capabilities != s->config.capabilities ||
             message.module_version!=s->config.module_version || memcmp(message.build, s->config.build, 32)) {
@@ -156,7 +162,12 @@ void CoopSessionTick(CoopSession *s) {
                 reject(s,event.peer,"reject_peer"); continue;
             }
             if (s->role == COOP_HOST) {
-                if (s->peer || event.data != COOP_PROTOCOL) { reject(s, event.peer, "reject_busy_or_protocol"); continue; }
+                if(event.data!=COOP_PROTOCOL) {reject(s,event.peer,"reject_protocol");continue;}
+                if(s->peer) {
+                    ++s->rejected;record(s,"reject_busy");
+                    enet_peer_disconnect_now(event.peer,COOP_DISCONNECT_BUSY);
+                    continue; /* Keep the incumbent, its world and deadline. */
+                }
                 s->peer = event.peer;
             }
             enet_peer_timeout(event.peer, 8, 3000, 10000);
@@ -171,14 +182,16 @@ void CoopSessionTick(CoopSession *s) {
         } else if (event.type == ENET_EVENT_TYPE_RECEIVE) {
             receive(s, &event, now); enet_packet_destroy(event.packet);
         } else if (event.type == ENET_EVENT_TYPE_DISCONNECT && event.peer == s->peer) {
-            if(event.data==1 && s->role==COOP_GUEST && s->config.auto_reconnect) {
+            if(event.data==COOP_DISCONNECT_REJECTED && s->role==COOP_GUEST && s->config.auto_reconnect) {
                 s->retry_blocked=1; record(s,"retry_refused");
+            } else if(event.data==COOP_DISCONNECT_BUSY && s->role==COOP_GUEST && s->config.auto_reconnect) {
+                record(s,"retry_busy"); /* Existing two-second reconnect backoff. */
             }
             reset_peer(s); record(s, "disconnected");
         }
     }
     if (s->peer && (int32_t)(now - s->deadline) >= 0) {
-        enet_peer_disconnect_now(s->peer, 2); reset_peer(s); record(s, "timeout");
+        enet_peer_disconnect_now(s->peer, COOP_DISCONNECT_TIMEOUT); reset_peer(s); record(s, "timeout");
     }
     if (s->remote_active && CoopSessionRemoteAge(s, now) >= COOP_STATE_MAX_AGE_MS) {
         s->remote_active = 0; s->remote.active = 0;

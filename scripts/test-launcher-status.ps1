@@ -26,9 +26,13 @@ Feed "observer=game_unpaused value=1`nvisual_test=network_bound value=2`n" avata
 Feed "network=disconnected thread=1`nnetwork=retry_wait thread=1`n" reconnecting
 Feed "network=ready_guest thread=1`n" waiting_scene
 Feed "visual_test=network_bound value=3`n" avatar_visible
+Feed "network=reject_busy thread=1`n" avatar_visible
+Feed "network=retry_busy thread=1`n" reconnecting
+Feed "network=ready_guest thread=1`nvisual_test=network_bound value=3`n" avatar_visible
 Feed "network=remote_expired thread=1`n" waiting_scene
 Feed "network=retry_refused thread=1`n" refused
 Feed "network=disconnected thread=1`n" refused
+Feed "network=retry_busy thread=1`n" refused
 Feed "network=ready_guest thread=1`nvisual_test=network_bound value=4`n" avatar_visible
 Feed "visual_test=lost_identity_no_release value=4`n" waiting_scene
 Feed "visual_test=network_bound value=5`n" avatar_visible

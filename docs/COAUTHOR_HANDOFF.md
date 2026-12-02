@@ -19,6 +19,13 @@ One-game fixed100 bad_wifi session20261203-003801-282:1605 forwarded/83drops,
 synthetic peer reconnect2,3/3 model lifetimes, exits0/profile0. Это не два ПК
 и не fixed/adaptive quality comparison; ADAPTIVE_GAME_ACCEPTANCE.md. Требуется natural completion и verified
 checkpoint/attempt перед host event producer; не подменять authority именами.
+Две actual ошибки quick rejoin исправлены: busy reason отделён от protocol
+refusal; pre-ready channel1 STATE может обогнать WELCOME и теперь только
+отбрасывается. Native4d9e594 full build/test-probe/network/static analysis PASS.
+Третий прогон двух реальных игр на этом ПК bad_wifi: guest twice busy -> ready,
+свежие poses/model bindings с обеих сторон,6/6 моделей, все exits0/profile0.
+BUSY_REJOIN_HANDOFF.md содержит обе неудачные попытки и accepted run.
+Два ПК/Radmin, качество adaptive и campaign остаются непринятыми.
 Исторические инструкции ниже читать с учётом уже завершённого PR33.
 
 Состояние предыдущей передачи 2026-12-02. По прямому поручению пользователя «загрузи все изменения
