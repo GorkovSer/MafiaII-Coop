@@ -11,7 +11,7 @@
 int CoopProfileWasRedirected(void);
 static wchar_t evidence[MAX_PATH];
 static int enabled;
-static uint32_t key, samples;
+static uint32_t key, samples, sample_limit;
 static char name[COOP_QUEST_NAME_BYTES];
 static size_t name_length;
 static CoopQuestTransition transition;
@@ -48,6 +48,7 @@ static void record(const char *line,int size) {
 }
 int CoopQuestDiagnosticsStart(const wchar_t *log_path) {
     enabled=0;key=samples=0;owner_thread=0;next_sample=0;evidence[0]=0;name_length=0;
+    sample_limit=240;
     CoopQuestTransitionInit(&transition,1000);
     if (!log_path || wcslen(log_path)>=MAX_PATH) return 1;
     wchar_t ini[MAX_PATH],value[32];
@@ -69,6 +70,17 @@ int CoopQuestDiagnosticsStart(const wchar_t *log_path) {
         number=number*10+(unsigned int)(value[i]-L'0');
         if (number>UINT32_MAX) return 1;
     }
+    uint32_t parsed_key=(uint32_t)number;
+    length=GetPrivateProfileStringW(L"quest_observation",L"sample_limit",L"240",value,32,ini);
+    if(!length || length>=31) return 1;
+    number=0;
+    for(DWORD i=0;i<length;++i) {
+        if(value[i]<L'0' || value[i]>L'9') return 1;
+        number=number*10+(unsigned int)(value[i]-L'0');
+        if(number>1200) return 1;
+    }
+    if(!number) return 1;
+    sample_limit=(uint32_t)number;
     wchar_t query[COOP_QUEST_NAME_BYTES+2];
     DWORD query_length=GetPrivateProfileStringW(L"quest_observation",L"candidate_name",L"",query,
         sizeof(query)/sizeof(query[0]),ini);
@@ -78,7 +90,12 @@ int CoopQuestDiagnosticsStart(const wchar_t *log_path) {
         name[i]=(char)query[i];
     }
     name_length=query_length;
-    key=(uint32_t)number;wcscpy(evidence,log_path);enabled=1;
+    key=parsed_key;wcscpy(evidence,log_path);enabled=1;
+    if(sample_limit!=240) {
+        char line[128];int size=snprintf(line,sizeof(line),
+            "quest_budget samples=%lu interval_ms=500\r\n",(unsigned long)sample_limit);
+        record(line,size);
+    }
     return 0;
 }
 void CoopQuestDiagnosticsEvent(unsigned int event_id) {
@@ -139,7 +156,7 @@ void CoopQuestDiagnosticsEvent(unsigned int event_id) {
         record(line,size);
     }
     size=snprintf(line,sizeof(line),"quest_sample_end sample=%lu budget_end=%d\r\n",
-        (unsigned long)samples,samples==240);
+        (unsigned long)samples,samples==sample_limit);
     record(line,size);
-    if (samples==240) enabled=0;
+    if (samples==sample_limit) enabled=0;
 }

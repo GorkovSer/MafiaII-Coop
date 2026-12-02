@@ -95,6 +95,26 @@ class AuditTests(unittest.TestCase):
         self.reject(text + sample(241, 500 * 241))
         self.reject(text.replace("sample=240 budget_end=1", "sample=240 budget_end=0"))
 
+    def test_explicit_small_and_maximum_budgets(self):
+        for limit in (1, 2, 1200):
+            rows = "".join(sample(i, 500 * i).replace(f"sample={i} budget_end={int(i == 240)}",
+                                                    f"sample={i} budget_end={int(i == limit)}")
+                           for i in range(1, limit + 1))
+            text = f"quest_budget samples={limit} interval_ms=500\n" + rows
+            report = module.audit(text)
+            self.assertTrue(report["budget_exhausted"])
+            self.assertEqual(report["sample_limit"], limit)
+            self.reject(text + sample(limit + 1, 500 * (limit + 1)))
+
+    def test_budget_configuration_is_early_unique_and_bounded(self):
+        header = "quest_budget samples=2 interval_ms=500\n"
+        for text in (header + header, sample() + header, header.replace("samples=2", "samples=0"),
+                     header.replace("samples=2", "samples=1201"), header.replace("interval_ms=500", "interval_ms=1"),
+                     header.replace("quest_budget ", "quest_budget\t"),
+                     header + sample() + sample(2, 1500),
+                     header.replace("samples=2", "samples=4294967296")):
+            self.reject(text)
+
     def test_named_match_and_cleared_miss(self):
         matched = "quest_named sample=1 matched=1 slot=1 text_id=42 state=0 name0=1 name1=2\n"
         missed = "quest_named sample=1 matched=0 slot=0 text_id=0 state=0 name0=0 name1=0\n"

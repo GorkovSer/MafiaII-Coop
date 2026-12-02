@@ -5,6 +5,7 @@ param([Parameter(Mandatory=$true)][string]$GameDirectory, [switch]$WaitForExit,
       [ValidatePattern('^\d{8}-\d{6}-\d{3}$')][string]$TestProfileFrom,
       [string]$SessionInfoPath, [uint32]$QuestObservationKey,
       [ValidatePattern('^[A-Za-z0-9_.:-]{1,128}$')][string]$QuestObservationName,
+      [ValidateRange(1,1200)][uint32]$QuestObservationSamples=240,
       [ValidateSet('fixed','adaptive')][string]$AvatarInterpolation='fixed',
       [switch]$ContinueMainStory, [switch]$TestModelClone, [switch]$TestHuman,
       [switch]$TestScriptMove, [switch]$TestVisualAvatar, [switch]$VisualNetwork,
@@ -14,6 +15,9 @@ $ErrorActionPreference = 'Stop'
 $NetworkRole=$NetworkRole.ToLowerInvariant()
 if($PSBoundParameters.ContainsKey('QuestObservationName') -and !$PSBoundParameters.ContainsKey('QuestObservationKey')) {
     throw 'A named observation requires QuestObservationKey; no game started'
+}
+if($PSBoundParameters.ContainsKey('QuestObservationSamples') -and !$PSBoundParameters.ContainsKey('QuestObservationKey')) {
+    throw 'A custom observation budget requires QuestObservationKey; no game started'
 }
 if($AvatarInterpolation -eq 'adaptive' -and !$VisualNetwork) {
     throw 'Adaptive avatar presentation requires visual network diagnostics; no game started'
@@ -58,7 +62,7 @@ if($BackgroundVisualTest -and (!$Observer -or !$VisualNetwork -or !$TestProfileF
 New-Item -ItemType Directory -Path $local -Force | Out-Null
 if($PSBoundParameters.ContainsKey('QuestObservationKey')) {
     $nameSetting=if($PSBoundParameters.ContainsKey('QuestObservationName')){"candidate_name=$QuestObservationName`r`n"}else{''}
-    "[quest_observation]`r`nenabled=1`r`ncandidate_key=$QuestObservationKey`r`n$nameSetting" |
+    "[quest_observation]`r`nenabled=1`r`ncandidate_key=$QuestObservationKey`r`nsample_limit=$QuestObservationSamples`r`n$nameSetting" |
         Set-Content -LiteralPath (Join-Path $local 'quest-observe.ini') -Encoding ascii
 }
 if($SessionInfoPath) {

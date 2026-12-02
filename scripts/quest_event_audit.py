@@ -9,6 +9,7 @@ CHILD = {"sample", "slot", "text_id", "state", "name0", "name1"}
 END = {"sample", "budget_end"}
 NAMED = {"sample", "matched", "slot", "text_id", "state", "name0", "name1"}
 TRANSITION = {"sample", "kind", "before_ms", "after_ms", "slot", "from_state", "to_state"}
+BUDGET = {"samples", "interval_ms"}
 
 
 def fields(line, expected):
@@ -35,10 +36,18 @@ def audit(text):
     owner = None
     named_mode = None
     transition_mode = None
+    sample_limit = 240
+    budget_seen = False
     for line in text.splitlines():
-        if line.startswith("quest_observation "):
+        if line.startswith("quest_budget "):
+            row = fields(line, BUDGET)
+            if budget_seen or pending is not None or samples or not 1 <= row["samples"] <= 1200 or row["interval_ms"] != 500:
+                raise ValueError("invalid/late/duplicate observation budget")
+            sample_limit = row["samples"]
+            budget_seen = True
+        elif line.startswith("quest_observation "):
             row = fields(line, HEADER)
-            if pending is not None or row["sample"] != len(samples) + 1 or row["sample"] > 240:
+            if pending is not None or row["sample"] != len(samples) + 1 or row["sample"] > sample_limit:
                 raise ValueError("incomplete/out-of-order sample")
             if row["event"] not in (3, 4, 22) or not row["thread"] or row["identity_verified"]:
                 raise ValueError("invalid callback/identity claim")
@@ -77,7 +86,7 @@ def audit(text):
             pending["transition"] = row
         elif line.startswith("quest_sample_end "):
             row = fields(line, END)
-            if pending is None or row["sample"] != pending["sample"] or row["budget_end"] != int(row["sample"] == 240):
+            if pending is None or row["sample"] != pending["sample"] or row["budget_end"] != int(row["sample"] == sample_limit):
                 raise ValueError("invalid sample end")
             if len(pending["objectives"]) != pending["children"]:
                 raise ValueError("missing child")
@@ -124,7 +133,7 @@ def audit(text):
                         raise ValueError("transition differs from adjacent observations")
             samples.append(pending)
             pending = None
-        elif line.startswith(("quest_observation", "quest_child", "quest_named", "quest_transition", "quest_sample_end")):
+        elif line.startswith(("quest_observation", "quest_child", "quest_named", "quest_transition", "quest_budget", "quest_sample_end")):
             raise ValueError("malformed diagnostic row")
     if pending is not None:
         raise ValueError("truncated final sample")
@@ -134,7 +143,8 @@ def audit(text):
         "proves_script_ready": False,
         "complete_samples": len(samples),
         "observed_samples": sum(row["status"] == 5 for row in samples),
-        "budget_exhausted": len(samples) == 240,
+        "sample_limit": sample_limit,
+        "budget_exhausted": len(samples) == sample_limit,
         "named_samples": sum("named" in row for row in samples),
         "matched_named_samples": sum(row.get("named", {}).get("matched", 0) for row in samples),
         "candidate_terminal_transitions": sum(row.get("transition", {}).get("kind", 0) >= 3 for row in samples),

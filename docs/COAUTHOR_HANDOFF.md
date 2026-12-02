@@ -17,8 +17,15 @@
   27RESET/2BASELINE/21UNCHANGED/0terminal, pause/resume, exits0/profile0.
   Первый integration smoke не сравнивал снимки из-за routine5/7 callbacks;
   исправлено, regression воспроизведён. QUEST_TRANSITION_EVIDENCE.md.
+- Новый capture budget: optional QuestObservationSamples1..1200, default240,
+  strict INI/preamble/audit bounds. Focused C O0/O2 /18 Python audit groups /
+  launch options PS7/PS5.1 PASS. Native85364df full build/test-probe, Python80
+  PASS; actual1200 complete groups/1182OBSERVED and exact stop, exits0/profile0;
+  предназначено для natural goal capture, не расширяет authority.
 - Названия/слоты/local series не являются instance/checkpoint identity.
-  Natural completion, canonical checkpoint/attempt, host event producer,
+  Natural completion внешне наблюдалась0->1 на пути к Джо (QUEST_GOAL_ACCEPTANCE.md),
+  но owner budget закончился раньше: owner confirmation pending. Canonical
+  checkpoint/attempt, host event producer,
   guest game apply и общий campaign progress ещё не реализованы/не приняты.
   Следующий шаг — получить реальный переход цели с достаточным бюджетом
   наблюдения, затем установить verified checkpoint/attempt до journal/apply.

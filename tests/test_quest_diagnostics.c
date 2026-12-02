@@ -116,6 +116,20 @@ int main(void) {
     clock_ms=3001;CoopQuestDiagnosticsEvent(32);
     clock_ms=3500;set(&memory,0x6100,12,1);CoopQuestDiagnosticsEvent(3);
     CHECK(contains(log,"quest_transition sample=6 kind=1") && !contains(log,"quest_transition sample=6 kind=3"));
+    for(unsigned int i=0;i<6;++i) {
+        const wchar_t *invalid_limits[]={L"0",L"-1",L"+2",L"1201",L"2x",L"18446744073709551616000000000000000000"};
+        CHECK(WritePrivateProfileStringW(L"quest_observation",L"sample_limit",invalid_limits[i],ini));
+        CHECK(CoopQuestDiagnosticsStart(log)==1);
+    }
+    CHECK(swprintf(log,MAX_PATH,L"%ls\\budget.log",directory)>0);
+    file=CreateFileW(log,GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,NULL,CREATE_NEW,0,NULL);
+    CHECK(file!=INVALID_HANDLE_VALUE);CloseHandle(file);
+    CHECK(WritePrivateProfileStringW(L"quest_observation",L"sample_limit",L"2",ini));
+    CHECK(CoopQuestDiagnosticsStart(log)==0 && contains(log,"quest_budget samples=2 interval_ms=500"));
+    clock_ms=4000;CoopQuestDiagnosticsEvent(3);clock_ms=4500;CoopQuestDiagnosticsEvent(3);
+    CHECK(contains(log,"quest_sample_end sample=2 budget_end=1"));
+    reads=memory.reads;clock_ms=5000;CoopQuestDiagnosticsEvent(3);
+    CHECK(memory.reads==reads && !contains(log,"quest_observation sample=3"));
     puts("quest diagnostics: opt-in/config/profile/thread/cadence/raw history/refusal/budget/shutdown PASS; synthetic only");
     return 0;
 }

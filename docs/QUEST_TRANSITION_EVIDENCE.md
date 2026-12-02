@@ -79,3 +79,28 @@ visually confirmed; normal exit1579ms, child/launcher0/profile changes0.
 No peer/models in this run. This accepts comparison plumbing and refusal, not
 a naturally completed goal or canonical checkpoint/instance identity. Full
 Python78 tests PASS; actual terminal transition still pending.
+
+## Bounded longer acceptance capture
+
+start-probe -QuestObservationSamples 1200 explicitly extends an isolated quest
+observation to at most1200 samples at500ms (roughly10min). Default remains240.
+Requires QuestObservationKey; that key still requires Observer plus an isolated
+profile. No new GUI option or ordinary-game diagnostic sampling. Range1..1200
+permits short budget-exhaustion tests. Native INI sample_limit uses strict bounded
+decimal parsing, refuses zero/signs/overflow/junk and never rearms automatically.
+Only nondefault limits emit quest_budget samples=N interval_ms=500 before the
+first sample. The complete-group auditor validates early/unique budget metadata,
+per-sample ceiling and the exact terminal budget marker. Legacy logs stay240;
+the existing8MiB input limit remains in force.
+
+Focused C owner tests O0/O2 PASS for malformed configuration and a two-sample
+stop with no further memory reads. Python auditor18 groups PASS, including
+limits1/2/1200, missing final marker, late/duplicate headers and overflow. Launch
+parameter refusal tests PASS in PS7/nativePS5.1 before game/file access. Full
+current build and long-window real-game acceptance are pending at this stage.
+
+Explicit budget runtime85364df full build/test-probe and Python80 PASS. Actual
+session20261203-011219-643 produced1200 complete groups/1182 observed and stopped
+exactly at budget. Natural completion occurred later and was captured ONLY by
+external C reads; see QUEST_GOAL_ACCEPTANCE.md. Owner terminal acceptance remains
+pending. Normal exit1062ms, child/launcher0/profile0; no peer/models.
