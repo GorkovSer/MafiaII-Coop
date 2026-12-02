@@ -22,6 +22,11 @@
   launch options PS7/PS5.1 PASS. Native85364df full build/test-probe, Python80
   PASS; actual1200 complete groups/1182OBSERVED and exact stop, exits0/profile0;
   предназначено для natural goal capture, не расширяет authority.
+- Новый opt-in deferred capture: ждёт EMPTY private quest-observe.arm до
+  первого quest read; latch once, бюджет не rearm. C O0/O2 и CLI PS7/PS5.1 PASS;
+  full build/test-probe bd046a9 PASS; actual arming/goal capture pending.
+  QUEST_TRANSITION_EVIDENCE.md. Предыдущий owner repeat
+  снова исчерпал1200 кадров до двери, exits0/profile0; natural owner пока pending.
 - Названия/слоты/local series не являются instance/checkpoint identity.
   Natural completion внешне наблюдалась0->1 на пути к Джо (QUEST_GOAL_ACCEPTANCE.md),
   но owner budget закончился раньше: owner confirmation pending. Canonical

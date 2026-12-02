@@ -130,6 +130,31 @@ int main(void) {
     CHECK(contains(log,"quest_sample_end sample=2 budget_end=1"));
     reads=memory.reads;clock_ms=5000;CoopQuestDiagnosticsEvent(3);
     CHECK(memory.reads==reads && !contains(log,"quest_observation sample=3"));
+    CHECK(swprintf(log,MAX_PATH,L"%ls\\deferred.log",directory)>0);
+    file=CreateFileW(log,GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,NULL,CREATE_NEW,0,NULL);
+    CHECK(file!=INVALID_HANDLE_VALUE);CloseHandle(file);
+    CHECK(WritePrivateProfileStringW(L"quest_observation",L"deferred",L"2",ini));
+    CHECK(CoopQuestDiagnosticsStart(log)==1);
+    CHECK(WritePrivateProfileStringW(L"quest_observation",L"deferred",L"1",ini));
+    CHECK(CoopQuestDiagnosticsStart(log)==0);reads=memory.reads;
+    clock_ms=6000;CoopQuestDiagnosticsEvent(3);clock_ms=6500;CoopQuestDiagnosticsEvent(3);
+    CHECK(memory.reads==reads && !contains(log,"quest_observation "));
+    wchar_t marker[MAX_PATH];CHECK(swprintf(marker,MAX_PATH,L"%ls\\quest-observe.arm",directory)>0);
+    file=CreateFileW(marker,GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,NULL,CREATE_NEW,0,NULL);
+    CHECK(file!=INVALID_HANDLE_VALUE);DWORD written;CHECK(WriteFile(file,"x",1,&written,NULL));CloseHandle(file);
+    clock_ms=7000;CoopQuestDiagnosticsEvent(3);CHECK(memory.reads==reads);
+    CHECK(DeleteFileW(marker));
+    file=CreateFileW(marker,GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,NULL,CREATE_NEW,0,NULL);
+    CHECK(file!=INVALID_HANDLE_VALUE);CloseHandle(file);
+    clock_ms=7500;CoopQuestDiagnosticsEvent(3);
+    CHECK(memory.reads>reads && contains(log,"quest_observation sample=1 ms=7500"));
+    CHECK(DeleteFileW(marker)); /* Arming is latched; no continuing file dependency. */
+    clock_ms=8000;CoopQuestDiagnosticsEvent(3);
+    CHECK(contains(log,"quest_sample_end sample=2 budget_end=1"));reads=memory.reads;
+    file=CreateFileW(marker,GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,NULL,CREATE_NEW,0,NULL);
+    CHECK(file!=INVALID_HANDLE_VALUE);CloseHandle(file);
+    clock_ms=8500;CoopQuestDiagnosticsEvent(3);
+    CHECK(memory.reads==reads && !contains(log,"quest_observation sample=3"));
     puts("quest diagnostics: opt-in/config/profile/thread/cadence/raw history/refusal/budget/shutdown PASS; synthetic only");
     return 0;
 }

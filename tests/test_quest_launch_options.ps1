@@ -2,6 +2,7 @@ $ErrorActionPreference='Stop'
 $entry=Join-Path (Split-Path $PSScriptRoot -Parent) 'scripts/start-probe.ps1'
 $base=@{GameDirectory='?:/not-a-game'}
 $cases=@(
+    @{args=@{QuestObservationDeferred=$true};message='Deferred observation requires QuestObservationKey'},
     @{args=@{QuestObservationSamples=1200};message='A custom observation budget requires QuestObservationKey'},
     @{args=@{QuestObservationName='0251010003'};message='A named observation requires QuestObservationKey'},
     @{args=@{QuestObservationKey=2};message='Quest observation requires an isolated observer profile'},

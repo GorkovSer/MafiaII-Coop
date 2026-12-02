@@ -10,7 +10,9 @@
 
 int CoopProfileWasRedirected(void);
 static wchar_t evidence[MAX_PATH];
+static wchar_t arm_file[MAX_PATH];
 static int enabled;
+static int deferred;
 static uint32_t key, samples, sample_limit;
 static char name[COOP_QUEST_NAME_BYTES];
 static size_t name_length;
@@ -48,6 +50,7 @@ static void record(const char *line,int size) {
 }
 int CoopQuestDiagnosticsStart(const wchar_t *log_path) {
     enabled=0;key=samples=0;owner_thread=0;next_sample=0;evidence[0]=0;name_length=0;
+    deferred=0;arm_file[0]=0;
     sample_limit=240;
     CoopQuestTransitionInit(&transition,1000);
     if (!log_path || wcslen(log_path)>=MAX_PATH) return 1;
@@ -62,6 +65,15 @@ int CoopQuestDiagnosticsStart(const wchar_t *log_path) {
     GetPrivateProfileStringW(L"quest_observation",L"enabled",L"0",value,32,ini);
     if (!wcscmp(value,L"0")) return 0;
     if (wcscmp(value,L"1")) return 1;
+    GetPrivateProfileStringW(L"quest_observation",L"deferred",L"0",value,32,ini);
+    if(wcscmp(value,L"0") && wcscmp(value,L"1")) return 1;
+    deferred=!wcscmp(value,L"1");
+    if(deferred) {
+        wcscpy(arm_file,ini);
+        wchar_t *suffix=wcsrchr(arm_file,L'.');
+        if(!suffix) return 1;
+        wcscpy(suffix,L".arm"); /* Same bounded filename length as .ini. */
+    }
     DWORD length=GetPrivateProfileStringW(L"quest_observation",L"candidate_key",L"",value,32,ini);
     if (!length || length>=31) return 1;
     uint64_t number=0;
@@ -118,6 +130,20 @@ void CoopQuestDiagnosticsEvent(unsigned int event_id) {
     ULONGLONG now=NOW();
     if (now<next_sample) return;
     next_sample=now+500;
+    if(deferred) {
+        /* Operator-created empty marker arms this launch ONCE. Poll only on
+           the owner/cadence, never read candidate memory while waiting. The
+           ordinary default does not open this file. Budget exhaustion cannot
+           rearm even if a marker is subsequently replaced. */
+        HANDLE file=CreateFileW(arm_file,GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE,
+            NULL,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,NULL);
+        if(file==INVALID_HANDLE_VALUE) return;
+        char byte;DWORD copied=0;
+        int empty=ReadFile(file,&byte,1,&copied,NULL) && copied==0;
+        CloseHandle(file);
+        if(!empty) return;
+        deferred=0;CoopQuestTransitionInit(&transition,1000);
+    }
     CoopQuestObservation observation;
     CoopQuestObservationStatus status=CoopObserveQuest(READER,NULL,key,&observation);
     ++samples;

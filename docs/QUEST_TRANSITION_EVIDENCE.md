@@ -104,3 +104,37 @@ session20261203-011219-643 produced1200 complete groups/1182 observed and stoppe
 exactly at budget. Natural completion occurred later and was captured ONLY by
 external C reads; see QUEST_GOAL_ACCEPTANCE.md. Owner terminal acceptance remains
 pending. Normal exit1062ms, child/launcher0/profile0; no peer/models.
+
+## One-shot deferred capture
+
+QuestObservationDeferred additionally requires QuestObservationKey and therefore
+the isolated Observer profile. Native INI deferred accepts only0/1, default0.
+When1, the owner waits for an operator-created EMPTY quest-observe.arm file next
+to its own quest-observe.ini. It checks only on the existing500ms cadence and
+performs NO quest candidate reads while waiting. Nonempty/unreadable/directory
+markers do not arm. The first valid empty marker latches capture once, starts a
+fresh comparison baseline and uses the normal bounded sample budget. Removing
+or replacing the marker cannot rearm an exhausted/stopped capture. Default
+launches never open a marker. The marker is private diagnostic input, not game
+control, checkpoint agreement or permission to publish/apply a mission event.
+
+For an explicitly owned current session after reaching the target normally:
+
+```powershell
+New-Item -ItemType File -Path (Join-Path $SessionDirectory 'quest-observe.arm')
+```
+
+Use a fresh session directory; do not overwrite a pre-existing marker. No engine
+state is written, no native function is called, and scripts/config are not hot
+reloaded into the game. Opt-in owner polling is already part of the candidate.
+Focused O0/O2 tests PASS: no pre-arm reads, nonempty marker refusal, latched
+capture after marker removal, exact budget stop/no rearm. Launch prerequisite
+checks PS7/nativePS5.1 PASS. Nativebd046a9 full pinned runtime build/test-probe PASS. Actual deferred
+arming/goal acceptance remains pending; startup has emitted no quest samples
+while the operator is still navigating. No completed game verdict for that run
+is claimed yet.
+
+Owner repeat20261203-012743-522 on the preceding runtime again exhausted1200
+groups (1177observed) before reaching the goal; normal exit1594ms, child/launcher0
+and profile0. Natural owner completion is still pending. This motivates deferred
+operator arming rather than pretending an exhausted trace captured the event.
