@@ -19,6 +19,44 @@ class AuditTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             module.audit(text)
 
+    def transition_sample(self, n=1, ms=1000, state=0, kind=1):
+        text = sample(n, ms).replace("slot=1 text_id=42 state=0", f"slot=1 text_id=42 state={state}")
+        named = f"quest_named sample={n} matched=1 slot=1 text_id=42 state={state} name0=1 name1=2\n"
+        payload = f"before_ms={ms-500} after_ms={ms} slot=1 from_state=0 to_state={state}" if kind >= 3 else "before_ms=0 after_ms=0 slot=0 from_state=0 to_state=0"
+        change = f"quest_transition sample={n} kind={kind} {payload}\n"
+        return text.replace("quest_sample_end", named + change + "quest_sample_end")
+
+    def test_candidate_completion_and_failure_follow_active(self):
+        for state, kind in ((1, 3), (2, 4)):
+            text = self.transition_sample() + self.transition_sample(2, 1500, state, kind)
+            text += self.transition_sample(3, 2000, state, 2)
+            self.assertEqual(module.audit(text)["candidate_terminal_transitions"], 1)
+
+    def test_restored_terminal_is_only_baseline(self):
+        self.assertEqual(module.audit(self.transition_sample(state=1))["candidate_terminal_transitions"], 0)
+        self.reject(self.transition_sample(state=1, kind=3))
+
+    def test_candidate_payload_and_continuity_must_match(self):
+        good = self.transition_sample() + self.transition_sample(2, 1500, 1, 3)
+        for broken in (good.replace("after_ms=1500", "after_ms=1501"),
+                       good.replace("before_ms=1000", "before_ms=999"),
+                       good.replace("from_state=0 to_state=1", "from_state=1 to_state=1"),
+                       good.replace("kind=3 before_ms", "kind=4 before_ms"),
+                       good.replace("kind=3 before_ms", "kind=2 before_ms"),
+                       good.replace("sample=1 ms=1000 event=3", "sample=1 ms=1000 event=4"),
+                       good.replace("sample=2 ms=1500", "sample=2 ms=2500"),
+                       good.replace("sample=2 slot=0 text_id=42", "sample=2 slot=0 text_id=43")):
+            self.reject(broken)
+
+    def test_transition_group_orphans_duplicates_and_missing_rows(self):
+        text = self.transition_sample()
+        row = "quest_transition sample=1 kind=1 before_ms=0 after_ms=0 slot=0 from_state=0 to_state=0\n"
+        for broken in (row + text, text.replace(row, row + row),
+                       text + sample(2, 1500).replace("quest_sample_end", "quest_named sample=2 matched=0 slot=0 text_id=0 state=0 name0=0 name1=0\nquest_sample_end"),
+                       text.replace(row, row.replace("kind=1", "kind=5")),
+                       text.replace("quest_named sample=1 matched=1 slot=1 text_id=42 state=0 name0=1 name1=2\n", "")):
+            self.reject(broken)
+
     def test_preserves_repeated_names_and_text(self):
         result = module.audit("unrelated evidence\n" + sample())
         self.assertEqual([x["state"] for x in result["samples"][0]["objectives"]], [1, 0])

@@ -36,3 +36,46 @@ Private replay of72 validated samples from session20261203-003036-799 through
 the production C filter yields0 candidate terminal events and2 baselines.
 That is offline replay of real observations, not a game-owner invocation or
 natural-completion acceptance. No new game transition or campaign acceptance.
+
+## Opt-in owner diagnostic integration
+
+Subsequent source stage connects the filter ONLY to existing named private
+quest diagnostics. No name query means no transition rows or filter sampling.
+Start initializes a1000ms comparison budget. Pause/load/menu/unknown callbacks reset local comparison before cadence
+checks, so an unlogged pause/load also breaks continuity. Known tick-always5
+and render7 callbacks interleaved with tick3 do not reset the comparison. Only event3 samples may compare; event4/22 rows retain read-only
+raw evidence but cannot infer transitions. This is still no journal/game apply.
+
+Each optional quest_transition row is grouped by sample. Non-event payload is
+zero; event candidates include adjacent observed times, slot and raw states.
+The checker requires coherent all-or-none rows with named observations, complete
+child history and active ordinary callbacks; candidates must agree with the
+preceding complete raw sample, selected last duplicate, state and timestamps.
+Unknown states, invalid kinds, changed history, gaps, wrong source/target and
+orphan/duplicate rows refuse. Old logs with no transition rows remain readable.
+No static log checker proves unrecorded lifecycle continuity or physical identity.
+
+Integrated owner fixture O0/O2 PASS: active->finished, repeat terminal, unlogged
+pause and unlogged load retire comparison. Sixteen Python audit groups PASS.
+A new full runtime build and actual named game smoke remain pending for this
+integration; previous runtime/real-game results do not include it.
+
+First actual owner integration session20261203-010221-673 (nativee846166):
+66 complete groups,33 observed, zero terminal candidates; raw old finished then
+new active duplicate history preserved; pause/resume, exit1562ms and exits0/
+profile0. However28 ordinary samples ALL returned BASELINE, none UNCHANGED:
+tick-always/render callbacks were resetting on each frame. This run FAILED
+continuity acceptance; zero false completion alone is insufficient.
+An interleaved5/7 regression reproduced FAIL. Excluding only these known routine
+callbacks passes O0/O2 while cadence-hidden pause/load resets still pass.
+A fresh full build and corrected owner game smoke remain pending.
+
+Corrected owner smoke20261203-010527-829, native143f705: full pinned runtime
+build/test-probe PASS.50 complete groups/29 observed;27 RESET,2 BASELINE,
+21 UNCHANGED,0 terminal candidates. Ordinary comparisons now persist; pause/
+resume starts a new baseline. Old restored/new active same-name history produces
+no inferred completion. Windowed DISPLAY2, ready mute watcher, isolated alley
+visually confirmed; normal exit1579ms, child/launcher0/profile changes0.
+No peer/models in this run. This accepts comparison plumbing and refusal, not
+a naturally completed goal or canonical checkpoint/instance identity. Full
+Python78 tests PASS; actual terminal transition still pending.

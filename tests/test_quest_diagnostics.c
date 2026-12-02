@@ -95,6 +95,27 @@ int main(void) {
     CHECK(WritePrivateProfileStringW(L"quest_observation",L"candidate_key",L"0",ini));
     CHECK(CoopQuestDiagnosticsStart(log)==0);CoopQuestDiagnosticsEvent(22);
     CHECK(contains(log,"status=3 key=0 kind=0 state=0 children=0"));
+    /* A fresh private log exercises transition logging through the real owner
+       integration, including lifecycle events hidden by sampling cadence. */
+    CHECK(swprintf(log,MAX_PATH,L"%ls\\transition.log",directory)>0);
+    file=CreateFileW(log,GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,NULL,CREATE_NEW,0,NULL);
+    CHECK(file!=INVALID_HANDLE_VALUE);CloseHandle(file);
+    CHECK(WritePrivateProfileStringW(L"quest_observation",L"candidate_key",L"2",ini));
+    clock_ms=1000;set(&memory,0x6100,12,0);
+    CHECK(CoopQuestDiagnosticsStart(log)==0);CoopQuestDiagnosticsEvent(3);
+    CHECK(contains(log,"quest_transition sample=1 kind=1 before_ms=0 after_ms=0 slot=0 from_state=0 to_state=0"));
+    clock_ms=1001;CoopQuestDiagnosticsEvent(5);CoopQuestDiagnosticsEvent(7);
+    clock_ms=1500;set(&memory,0x6100,12,1);CoopQuestDiagnosticsEvent(3);
+    CHECK(contains(log,"quest_transition sample=2 kind=3 before_ms=1000 after_ms=1500 slot=1 from_state=0 to_state=1"));
+    clock_ms=2000;CoopQuestDiagnosticsEvent(3);
+    CHECK(contains(log,"quest_transition sample=3 kind=2"));
+    clock_ms=2001;CoopQuestDiagnosticsEvent(4); /* Too soon to log, still resets. */
+    clock_ms=2500;CoopQuestDiagnosticsEvent(3);
+    CHECK(contains(log,"quest_transition sample=4 kind=1"));
+    clock_ms=3000;set(&memory,0x6100,12,0);CoopQuestDiagnosticsEvent(3);
+    clock_ms=3001;CoopQuestDiagnosticsEvent(32);
+    clock_ms=3500;set(&memory,0x6100,12,1);CoopQuestDiagnosticsEvent(3);
+    CHECK(contains(log,"quest_transition sample=6 kind=1") && !contains(log,"quest_transition sample=6 kind=3"));
     puts("quest diagnostics: opt-in/config/profile/thread/cadence/raw history/refusal/budget/shutdown PASS; synthetic only");
     return 0;
 }

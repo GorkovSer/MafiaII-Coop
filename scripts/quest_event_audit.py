@@ -8,6 +8,7 @@ HEADER = {"sample", "ms", "event", "thread", "status", "key", "kind", "state", "
 CHILD = {"sample", "slot", "text_id", "state", "name0", "name1"}
 END = {"sample", "budget_end"}
 NAMED = {"sample", "matched", "slot", "text_id", "state", "name0", "name1"}
+TRANSITION = {"sample", "kind", "before_ms", "after_ms", "slot", "from_state", "to_state"}
 
 
 def fields(line, expected):
@@ -21,7 +22,7 @@ def fields(line, expected):
     if result.keys() != expected:
         raise ValueError("unexpected diagnostic fields")
     for key, value in result.items():
-        if value > (2**64 - 1 if key == "ms" else 2**32 - 1):
+        if value > (2**64 - 1 if key in ("ms", "before_ms", "after_ms") else 2**32 - 1):
             raise ValueError("diagnostic integer overflow")
     return result
 
@@ -33,6 +34,7 @@ def audit(text):
     pending = None
     owner = None
     named_mode = None
+    transition_mode = None
     for line in text.splitlines():
         if line.startswith("quest_observation "):
             row = fields(line, HEADER)
@@ -68,6 +70,11 @@ def audit(text):
             if row["matched"] and (pending["status"] != 5 or row["slot"] >= pending["children"]):
                 raise ValueError("named match outside observed snapshot")
             pending["named"] = row
+        elif line.startswith("quest_transition "):
+            row = fields(line, TRANSITION)
+            if pending is None or row["sample"] != pending["sample"] or "transition" in pending or row["kind"] > 4:
+                raise ValueError("orphan/duplicate/invalid transition row")
+            pending["transition"] = row
         elif line.startswith("quest_sample_end "):
             row = fields(line, END)
             if pending is None or row["sample"] != pending["sample"] or row["budget_end"] != int(row["sample"] == 240):
@@ -85,9 +92,39 @@ def audit(text):
                 if any(child["name0"] == named["name0"] and child["name1"] == named["name1"]
                        for child in pending["objectives"][named["slot"] + 1:]):
                     raise ValueError("named result selected an older duplicate")
+            change = pending.get("transition")
+            if transition_mode is not None and transition_mode != (change is not None):
+                raise ValueError("transition row missing or configuration changed")
+            transition_mode = change is not None
+            if change:
+                if named is None:
+                    raise ValueError("transition without configured named query")
+                kind = change["kind"]
+                if kind and (not named["matched"] or named["state"] > 2 or pending["event"] != 3 or pending["state"] != 0):
+                    raise ValueError("transition/baseline outside active observation")
+                if kind < 3 and any(change[key] for key in TRANSITION - {"sample", "kind"}):
+                    raise ValueError("non-event retained transition payload")
+                if kind >= 2:
+                    previous = samples[-1] if samples else None
+                    old = previous.get("named", {}) if previous else {}
+                    identity = lambda frame: [(c["slot"], c["text_id"], c["name0"], c["name1"])
+                                              for c in frame["objectives"]]
+                    if (not previous or previous["event"] != 3 or previous["status"] != 5 or
+                            previous["state"] != 0 or not old.get("matched") or
+                            old["slot"] != named["slot"] or not 0 < pending["ms"] - previous["ms"] <= 1000 or
+                            previous["key"] != pending["key"] or previous["kind"] != pending["kind"] or
+                            identity(previous) != identity(pending)):
+                        raise ValueError("transition crosses visible continuity break")
+                    if kind == 2 and old["state"] != named["state"]:
+                        raise ValueError("unchanged result changed raw state")
+                    if kind >= 3 and (old["state"] != 0 or change["from_state"] != 0 or
+                            change["to_state"] != kind - 2 or named["state"] != kind - 2 or
+                            change["slot"] != named["slot"] or change["before_ms"] != previous["ms"] or
+                            change["after_ms"] != pending["ms"]):
+                        raise ValueError("transition differs from adjacent observations")
             samples.append(pending)
             pending = None
-        elif line.startswith(("quest_observation", "quest_child", "quest_named", "quest_sample_end")):
+        elif line.startswith(("quest_observation", "quest_child", "quest_named", "quest_transition", "quest_sample_end")):
             raise ValueError("malformed diagnostic row")
     if pending is not None:
         raise ValueError("truncated final sample")
@@ -100,6 +137,7 @@ def audit(text):
         "budget_exhausted": len(samples) == 240,
         "named_samples": sum("named" in row for row in samples),
         "matched_named_samples": sum(row.get("named", {}).get("matched", 0) for row in samples),
+        "candidate_terminal_transitions": sum(row.get("transition", {}).get("kind", 0) >= 3 for row in samples),
         "samples": samples,
     }
 

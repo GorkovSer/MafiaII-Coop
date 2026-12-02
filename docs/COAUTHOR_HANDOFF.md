@@ -1,32 +1,29 @@
 # Текущее состояние и передача работы
 
-Сверено 2026-12-03. PR33 уже merged: development5f9077e. Ветка
-codex/quest-goal-acceptance-20261202 продолжает работу поверх этой интеграции
-без создания ещё одной ветки. Новый код: bounded ASCII quest-name conversion,
-reverse snapshot lookup, optional named owner diagnostics и строгий audit
-полных групп; QUEST_NAME_LOOKUP.md. Focused O0/O2 diagnostics и десять audit
-groups PASS; полная runtime/Werror сборка, test-probe/network и72 Python PASS.
-Named game smoke20261203-003036-799:72 полные группы/42OBSERVED, slot5
-совпадает с external C; pause/resume, exits0/profile0. Natural completion
-и authority/apply остаются pending.
-Следующий кодовый этап: quest_transition.c/h — только pure read-only candidate
-comparison, без observer/network hookup. Focused O0/O2/Werror и static analysis
-PASS, full build/test-probe9180633 PASS; private72-row replay0 terminal events.
-QUEST_TRANSITION_EVIDENCE.md. Named audit hardening: old-duplicate/missing-row
-false acceptance reproduced and fixed;12 audit groups / full74 Python PASS. New launch-option
-refusals PS7/PS5.1 and INI size boundaries O0/O2 PASS.
-One-game fixed100 bad_wifi session20261203-003801-282:1605 forwarded/83drops,
-synthetic peer reconnect2,3/3 model lifetimes, exits0/profile0. Это не два ПК
-и не fixed/adaptive quality comparison; ADAPTIVE_GAME_ACCEPTANCE.md. Требуется natural completion и verified
-checkpoint/attempt перед host event producer; не подменять authority именами.
-Две actual ошибки quick rejoin исправлены: busy reason отделён от protocol
-refusal; pre-ready channel1 STATE может обогнать WELCOME и теперь только
-отбрасывается. Native4d9e594 full build/test-probe/network/static analysis PASS.
-Третий прогон двух реальных игр на этом ПК bad_wifi: guest twice busy -> ready,
-свежие poses/model bindings с обеих сторон,6/6 моделей, все exits0/profile0.
-BUSY_REJOIN_HANDOFF.md содержит обе неудачные попытки и accepted run.
-Два ПК/Radmin, качество adaptive и campaign остаются непринятыми.
-Исторические инструкции ниже читать с учётом уже завершённого PR33.
+Сверено 2026-12-03. Продолжаем одну ветку codex/quest-goal-acceptance-20261202
+/ PR32 поверх development5f9077e (PR33 уже merged). Новых веток не создавать.
+Текущие тесты разрешены: изолированный профиль, DISPLAY2/windowed, mute watcher
+готов ДО запуска, два Escape для интро, штатный выход с проверкой профиля.
+
+- Две actual ошибки quick rejoin исправлены: busy reason3 отделён от permanent
+  refusal1; pre-ready channel1 STATE может обогнать WELCOME и теперь только
+  отбрасывается без identity/deadline/authority. Native4d9e594 full build,
+  test-probe/network/static analysis PASS. Третий двух-game bad_wifi прогон:
+  два busy/backoff -> ready, свежие poses с обеих сторон,6/6 моделей, все
+  exits0/profile0. Оба предшествующих провала: BUSY_REJOIN_HANDOFF.md.
+- Named quest lookup и opt-in owner transition diagnostics native143f705:
+  full runtime/test-probe PASS, full Python78 PASS, focused O0/O2 PASS.
+  Последний game smoke20261203-010527-829:50 групп/29OBSERVED,
+  27RESET/2BASELINE/21UNCHANGED/0terminal, pause/resume, exits0/profile0.
+  Первый integration smoke не сравнивал снимки из-за routine5/7 callbacks;
+  исправлено, regression воспроизведён. QUEST_TRANSITION_EVIDENCE.md.
+- Названия/слоты/local series не являются instance/checkpoint identity.
+  Natural completion, canonical checkpoint/attempt, host event producer,
+  guest game apply и общий campaign progress ещё не реализованы/не приняты.
+  Следующий шаг — получить реальный переход цели с достаточным бюджетом
+  наблюдения, затем установить verified checkpoint/attempt до journal/apply.
+- Два ПК/Radmin quality и fixed/adaptive comparison остаются pending;
+  локальные два процесса не подменяют эти проверки. Raw logs/сейвы/сборки private.
 
 Состояние предыдущей передачи 2026-12-02. По прямому поручению пользователя «загрузи все изменения
 в основной репозиторий» интеграционный [PR33](https://github.com/GorkovSer/MafiaII-Coop/pull/33)

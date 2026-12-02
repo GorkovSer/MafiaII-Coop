@@ -28,6 +28,7 @@ $commandSource=Join-Path $root 'src/game/command_queue.c'
 $progressSource=Join-Path $root 'src/game/script_progress.c'
 $questSource=Join-Path $root 'src/game/quest_observation.c'
 $questNameSource=Join-Path $root 'src/game/quest_name.c'
+$questTransitionSource=Join-Path $root 'src/game/quest_transition.c'
 $questDiagnosticsSource=Join-Path $root 'src/game/quest_diagnostics.c'
 $loadCycleSource=Join-Path $root 'src/game/load_cycle.c'
 $remoteSource=Join-Path $root 'src/net/remote_snapshot.c'
@@ -43,7 +44,7 @@ $netLink=@('-I',(Join-Path $root 'third_party/enet/include'),(Join-Path $out 'en
 if($LASTEXITCODE -ne 0){throw 'Mission ENet adapter fixture build failed'}
 & $cc @common -shared (Join-Path $root 'src/probe/probe.c') '-Wl,--kill-at' -o (Join-Path $out 'coop_probe.dll')
 if ($LASTEXITCODE -ne 0) { throw 'Probe DLL build failed' }
-& $cc @common -DCOOP_OBSERVER -shared (Join-Path $root 'src/probe/probe.c') (Join-Path $root 'src/probe/observer.c') (Join-Path $root 'src/probe/instance_test.c') (Join-Path $root 'src/probe/background_test.c') (Join-Path $root 'src/probe/profile.c') (Join-Path $root 'src/game/telemetry.c') (Join-Path $root 'src/game/story_test.c') (Join-Path $root 'src/game/model_test.c') (Join-Path $root 'src/game/human_test.c') (Join-Path $root 'src/game/visual_test.c') $registrySource $entityMapSource $commandSource $progressSource $loadCycleSource $questSource $questNameSource $questDiagnosticsSource $actorSource $timelineSource $moveSource $aiSource $playerControlSource $scriptMoveSource $scriptStateSource (Join-Path $root 'src/net/game_bridge.c') $remoteSource @netSources '-Wl,--kill-at' -o (Join-Path $out 'coop_observer.dll') -ladvapi32 @netLink
+& $cc @common -DCOOP_OBSERVER -shared (Join-Path $root 'src/probe/probe.c') (Join-Path $root 'src/probe/observer.c') (Join-Path $root 'src/probe/instance_test.c') (Join-Path $root 'src/probe/background_test.c') (Join-Path $root 'src/probe/profile.c') (Join-Path $root 'src/game/telemetry.c') (Join-Path $root 'src/game/story_test.c') (Join-Path $root 'src/game/model_test.c') (Join-Path $root 'src/game/human_test.c') (Join-Path $root 'src/game/visual_test.c') $registrySource $entityMapSource $commandSource $progressSource $loadCycleSource $questSource $questNameSource $questTransitionSource $questDiagnosticsSource $actorSource $timelineSource $moveSource $aiSource $playerControlSource $scriptMoveSource $scriptStateSource (Join-Path $root 'src/net/game_bridge.c') $remoteSource @netSources '-Wl,--kill-at' -o (Join-Path $out 'coop_observer.dll') -ladvapi32 @netLink
 if ($LASTEXITCODE -ne 0) { throw 'Event observer DLL build failed' }
 & $cc @common (Join-Path $root 'tests/test_instance_test.c') -o (Join-Path $out 'test_instance_test.exe')
 if($LASTEXITCODE -ne 0){throw 'Instance import fixture build failed'}
@@ -63,7 +64,7 @@ if ($LASTEXITCODE -ne 0) {throw 'World agreement fixture build failed'}
 if ($LASTEXITCODE -ne 0) {throw 'Remote actor fixture build failed'}
 & $cc @common (Join-Path $root 'tests/test_replication_foundation.c') $actorSource $entityMapSource $timelineSource $remoteSource (Join-Path $root 'src/net/wire.c') $worldSource -o (Join-Path $out 'test_replication_foundation.exe')
 if ($LASTEXITCODE -ne 0) {throw 'Replication foundation fixture build failed'}
-& $cc @common -DCOOP_TELEMETRY_TEST (Join-Path $root 'tests/telemetry_host.c') (Join-Path $root 'src/game/telemetry.c') $progressSource $loadCycleSource $questSource $questNameSource $questDiagnosticsSource $playerControlSource -o (Join-Path $out 'telemetry_host.exe')
+& $cc @common -DCOOP_TELEMETRY_TEST (Join-Path $root 'tests/telemetry_host.c') (Join-Path $root 'src/game/telemetry.c') $progressSource $loadCycleSource $questSource $questNameSource $questTransitionSource $questDiagnosticsSource $playerControlSource -o (Join-Path $out 'telemetry_host.exe')
 if ($LASTEXITCODE -ne 0) {throw 'Telemetry fixture build failed'}
 & $cc @common (Join-Path $root 'tests/test_script_progress.c') $progressSource -o (Join-Path $out 'test_script_progress.exe')
 if ($LASTEXITCODE -ne 0) {throw 'Script progress fixture build failed'}
@@ -71,7 +72,7 @@ if ($LASTEXITCODE -ne 0) {throw 'Script progress fixture build failed'}
 if ($LASTEXITCODE -ne 0) {throw 'Load cycle fixture build failed'}
 & $cc @common (Join-Path $root 'tests/test_quest_observation.c') (Join-Path $root 'src/game/quest_observation.c') -o (Join-Path $out 'test_quest_observation.exe')
 if ($LASTEXITCODE -ne 0) {throw 'Quest observation fixture build failed'}
-& $cc @common -DCOOP_QUEST_DIAGNOSTICS_TEST (Join-Path $root 'tests/test_quest_diagnostics.c') $questSource $questNameSource $questDiagnosticsSource -o (Join-Path $out 'test_quest_diagnostics.exe')
+& $cc @common -DCOOP_QUEST_DIAGNOSTICS_TEST (Join-Path $root 'tests/test_quest_diagnostics.c') $questSource $questNameSource $questTransitionSource $questDiagnosticsSource -o (Join-Path $out 'test_quest_diagnostics.exe')
 if($LASTEXITCODE -ne 0){throw 'Quest diagnostics fixture build failed'}
 & $cc @common (Join-Path $root 'tests/test_quest_name.c') $questNameSource -o (Join-Path $out 'test_quest_name.exe')
 if($LASTEXITCODE -ne 0){throw 'Quest name fixture build failed'}

@@ -6,6 +6,7 @@
 #include "quest_diagnostics.h"
 #include "quest_observation.h"
 #include "quest_name.h"
+#include "quest_transition.h"
 
 int CoopProfileWasRedirected(void);
 static wchar_t evidence[MAX_PATH];
@@ -13,6 +14,7 @@ static int enabled;
 static uint32_t key, samples;
 static char name[COOP_QUEST_NAME_BYTES];
 static size_t name_length;
+static CoopQuestTransition transition;
 static volatile LONG owner_thread;
 static ULONGLONG next_sample;
 #ifdef COOP_QUEST_DIAGNOSTICS_TEST
@@ -46,6 +48,7 @@ static void record(const char *line,int size) {
 }
 int CoopQuestDiagnosticsStart(const wchar_t *log_path) {
     enabled=0;key=samples=0;owner_thread=0;next_sample=0;evidence[0]=0;name_length=0;
+    CoopQuestTransitionInit(&transition,1000);
     if (!log_path || wcslen(log_path)>=MAX_PATH) return 1;
     wchar_t ini[MAX_PATH],value[32];
     wcscpy(ini,log_path);
@@ -86,6 +89,10 @@ void CoopQuestDiagnosticsEvent(unsigned int event_id) {
     LONG owner=InterlockedCompareExchange(&owner_thread,(LONG)thread,0);
     if (owner && (DWORD)owner!=thread) return;
     if (!enabled) return;
+    /* Ordinary tick-always5/render7 callbacks interleave with tick3. They do
+       not establish a pause/load; all other non-tick callbacks conservatively
+       retire the comparison, even before the sample cadence permits a row. */
+    if(event_id!=3 && event_id!=5 && event_id!=7) CoopQuestTransitionInit(&transition,1000);
     if (event_id==39) {enabled=0;return;}
     if (event_id!=3 && event_id!=4 && event_id!=22) return;
     /* Installation precedes the first SHGetFolderPath call. Wait for actual
@@ -112,6 +119,15 @@ void CoopQuestDiagnosticsEvent(unsigned int event_id) {
             "quest_named sample=%lu matched=%d slot=%lu text_id=%lu state=%lu name0=%lu name1=%lu\r\n",
             (unsigned long)samples,matched,(unsigned long)selected.slot,(unsigned long)selected.text_id,
             (unsigned long)selected.state,(unsigned long)selected.name_words[0],(unsigned long)selected.name_words[1]);
+        record(line,size);
+        CoopQuestTransitionEvidence change;
+        CoopQuestTransitionResult result=CoopQuestTransitionObserve(&transition,status,&observation,
+            name,name_length,now,1,event_id==3,&change);
+        size=snprintf(line,sizeof(line),
+            "quest_transition sample=%lu kind=%u before_ms=%llu after_ms=%llu slot=%lu from_state=%lu to_state=%lu\r\n",
+            (unsigned long)samples,(unsigned int)result,(unsigned long long)change.before_ms,
+            (unsigned long long)change.after_ms,(unsigned long)change.after.slot,
+            (unsigned long)change.before.state,(unsigned long)change.after.state);
         record(line,size);
     }
     for (uint32_t i=0;i<observation.child_count;++i) {
