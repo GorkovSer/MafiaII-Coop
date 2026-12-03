@@ -21,7 +21,7 @@ def _name_hash(name):
     return value
 
 
-def inspect_layer_registrations(read_bytes, executable, layer_id=8):
+def inspect_layer_registrations(read_bytes, executable, layer_id=8, *, data_owners=False):
     """Caller pins the complete EXE/base/process. No refs, calls or writes.
 
     Catalogue order belongs to the null-stream vector dispatcher. Non-null
@@ -33,6 +33,9 @@ def inspect_layer_registrations(read_bytes, executable, layer_id=8):
                   all_layers_success_verified=False, loaded_world_verified=False)
     if type(layer_id) is not int or not 0 <= layer_id < len(LAYER_NAMES):
         result['status'] = 'invalid_layer'
+        return result
+    if type(data_owners) is not bool or (data_owners and layer_id != 5):
+        result['status'] = 'invalid_owner_selection'
         return result
     result['layer_id'] = layer_id
     snapshots = {}
@@ -129,9 +132,33 @@ def inspect_layer_registrations(read_bytes, executable, layer_id=8):
             known = table == APPLICATION_TABLE and reader == APPLICATION_READER
             if table == APPLICATION_TABLE and not known:
                 raise ValueError('changed_application_reader')
-            callbacks.append(dict(slot=slot, identifier_candidate=identifier,
+            callback = dict(slot=slot, identifier_candidate=identifier,
                                   priority_candidate=priority, vtable_candidate=table,
-                                  read_method_candidate=reader, application_reader=known))
+                                  read_method_candidate=reader, application_reader=known)
+            # Explicitly requested, private, read-only constructor relationships.
+            # The owner prefix ends before the embedded callback: no overlapping
+            # layouts, whole-owner dump or traversal of child/entry pointers.
+            if data_owners and table in (0x18f4e84, 0x195ae48):
+                offset, expected_reader = ((0x24, 0x4d7e20) if table == 0x18f4e84
+                                           else (0x10, 0x882750))
+                if reader != expected_reader:
+                    raise ValueError('changed_data_reader')
+                owner = struct.unpack('<I', take(pointer+12, 4))[0]
+                if not owner or pointer < offset or owner != pointer-offset:
+                    raise ValueError('unbound_data_owner')
+                prefix = take(owner, offset)
+                if table == 0x18f4e84:
+                    valid = struct.unpack_from('<I', prefix)[0] == 0x18f82ac
+                else:
+                    valid = (struct.unpack_from('<I', prefix, 8)[0] == 0x195ae40 and
+                             struct.unpack_from('<I', prefix, 12)[0] == owner)
+                if not valid:
+                    raise ValueError('unknown_data_owner')
+                callback['data_owner_binding'] = dict(
+                    status='observed_constructor_binding', owner_candidate=owner,
+                    embedded_offset=offset, lifetime_verified=False,
+                    checkpoint_identity_verified=False, loaded_world_verified=False)
+            callbacks.append(callback)
             if known:
                 application.append(slot)
         # Inner bodies close before the service/global, which are reread last.

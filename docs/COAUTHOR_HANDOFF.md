@@ -136,6 +136,18 @@
   destruction (first target4d7620), serialized fields and child contracts,
   then bounded passive lifetime evidence. Still no canonical world/attempt
   identity and no mission publication/guest apply. Overall campaign ~20%.
+- DATA owner checkpoint: teardown4d7620/8916f0 unregisters embedded layer5
+  callback before owned-content cleanup. Exact-byte audit PASS; unregister
+  has conditional void exits, not a quiescence/success barrier. Added opt-in
+  --save-data-owners with --save-layer-callbacks5: two constructor-specific
+  owner bindings, bounded prefix reads and closing rereads, whole-catalogue
+  refusal on null/mismatch/short/mutated input. Default read coverage unchanged;
+  private pointers only, all lifetime/checkpoint/world flags remain false.
+  Focused14 groups/full139 Python PASS (17.290s), no native/runtime changes
+  or game launch. Actual binding captures pending. Next: one isolated muted
+  menu/Continue/replay/menu batch, compare candidate bindings with existing
+  load/epoch evidence; trace serialized fields/children before authority.
+  Details/limits: SAVE_RESTORE.md. Continue in this same branch/PR32.
 
 Состояние предыдущей передачи 2026-12-02. По прямому поручению пользователя «загрузи все изменения
 в основной репозиторий» интеграционный [PR33](https://github.com/GorkovSer/MafiaII-Coop/pull/33)

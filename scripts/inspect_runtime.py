@@ -33,6 +33,8 @@ def main():
                         help='One-shot private layer0..10 registration catalogue; repeat up to11 distinct layers')
     parser.add_argument('--save-postload-callbacks', action='store_true',
                         help='One-shot private POSTLOAD registration catalogue; not execution/world proof')
+    parser.add_argument('--save-data-owners', action='store_true',
+                        help='Add bounded private constructor bindings; requires --save-layer-callbacks 5')
     parser.add_argument('--save-consumed-prefix', action='store_true',
                         help='One-shot private consumed-prefix hash, max2MiB; not loaded-checkpoint proof')
     parser.add_argument('--story-variables', action='store_true',
@@ -55,6 +57,8 @@ def main():
             raise ValueError('Choose at most11 distinct SAVE layers')
         if args.save_postload_callbacks and 8 in args.save_layer_callbacks:
             raise ValueError('POSTLOAD already selects SAVE layer8')
+        if args.save_data_owners and 5 not in args.save_layer_callbacks:
+            raise ValueError('DATA owners require --save-layer-callbacks 5')
         if args.save_layer_callbacks and (args.sample_seconds or args.story_sample_seconds):
             raise ValueError('SAVE layer catalogues require one-shot inspection without sampling')
         if args.save_postload_callbacks and (args.sample_seconds or args.story_sample_seconds):
@@ -156,7 +160,8 @@ def main():
         if args.save_layer_callbacks:
             result['story_context_candidates']['layer_registrations'] = {
                 str(index): inspect_layer_registrations(read,
-                    lambda target: bool((pe.section_at_va(target) or {}).get('executable')), index)
+                    lambda target: bool((pe.section_at_va(target) or {}).get('executable')), index,
+                    data_owners=args.save_data_owners and index == 5)
                 for index in args.save_layer_callbacks}
         if args.save_postload_callbacks:
             result['story_context_candidates']['postload_registrations'] = inspect_postload_registrations(

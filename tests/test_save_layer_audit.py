@@ -42,7 +42,7 @@ def fixture():
     return memory
 
 
-def run(memory, mutate=None, selected=None):
+def run(memory, mutate=None, selected=None, data_owners=False):
     calls = []
     def read(at, size):
         calls.append((at, size))
@@ -52,13 +52,98 @@ def run(memory, mutate=None, selected=None):
                 return replacement
         data = memory.get(at)
         return data if data is None or len(data) <= size else data[:size]
-    executable = lambda address: address in (0x500000, 0x500010, layer.APPLICATION_READER)
+    executable = lambda address: address in (0x500000, 0x500010, layer.APPLICATION_READER,
+                                             0x4d7e20, 0x882750)
     result = (layer.inspect_postload_registrations(read, executable) if selected is None else
-              layer.inspect_layer_registrations(read, executable, selected))
+              layer.inspect_layer_registrations(read, executable, selected, data_owners=data_owners))
     return result, calls
 
 
+def data_fixture():
+    memory = fixture()
+    node = 0x2100+5*32
+    entry = bytearray(memory[node]);struct.pack_into('<I', entry, 16, 0x3100)
+    memory[node] = bytes(entry)
+    shape = bytearray(memory[0x3100]);struct.pack_into('<I', shape, 0x1c, 5)
+    struct.pack_into('<I', shape, 0x20, layer._name_hash(layer.LAYER_NAMES[5]))
+    memory[0x3100] = bytes(shape)
+    memory[0x5000] = words(0xc010, 0xb024, 0x7020)
+    memory[0xc010] = words(0x195ae48, 23, 23)
+    memory[0xc01c] = words(0xc000)
+    memory[0xc000] = words(2, 0, 0x195ae40, 0xc000)
+    memory[0xb024] = words(0x18f4e84, 26, 26)
+    memory[0xb030] = words(0xb000)
+    memory[0xb000] = words(0x18f82ac, 0x13, 0, 0x18f8294, 0x18f828c, 0, 0, 0, 0)
+    memory[0x195ae48] = words(0, 0x882750)
+    memory[0x18f4e84] = words(0, 0x4d7e20)
+    return memory
+
+
 class LayerTests(unittest.TestCase):
+    def test_data_owner_bindings_are_opt_in_and_never_lifetime_proof(self):
+        memory = data_fixture()
+        plain, calls = run(memory, selected=5)
+        self.assertEqual(plain['status'], 'observed_registrations')
+        for at in (0xb000, 0xb030, 0xc000, 0xc01c):
+            self.assertNotIn(at, [address for address, _ in calls])
+        self.assertTrue(all('data_owner_binding' not in row for row in plain['callbacks']))
+        result, calls = run(memory, selected=5, data_owners=True)
+        self.assertEqual(result['status'], 'observed_registrations')
+        for row, owner in zip(result['callbacks'][:2], (0xc000, 0xb000)):
+            binding = row['data_owner_binding']
+            self.assertEqual(binding['owner_candidate'], owner)
+            self.assertFalse(binding['lifetime_verified'])
+            self.assertFalse(binding['checkpoint_identity_verified'])
+            self.assertFalse(binding['loaded_world_verified'])
+        self.assertNotIn('data_owner_binding', result['callbacks'][2])
+        self.assertLessEqual(len(calls), layer.MAX_READS)
+        self.assertLessEqual(sum(size for _, size in calls), layer.MAX_READ_BYTES)
+        self.assertEqual(calls[-1], (layer.SERVICE_GLOBAL, 4))
+
+    def test_bad_owner_binding_reader_or_prefix_refuses_partial_catalogue(self):
+        for at, offset, value, status in (
+                (0xb030, 0, 0, 'unbound_data_owner'),
+                (0xb030, 0, 0xb004, 'unbound_data_owner'),
+                (0xc01c, 0, 0xc004, 'unbound_data_owner'),
+                (0xb000, 0, 0, 'unknown_data_owner'),
+                (0xc000, 8, 0, 'unknown_data_owner'),
+                (0xc000, 12, 0, 'unknown_data_owner'),
+                (0x18f4e84, 4, 0x500000, 'changed_data_reader')):
+            memory = data_fixture(); block = bytearray(memory[at])
+            struct.pack_into('<I', block, offset, value); memory[at] = bytes(block)
+            result, _ = run(memory, selected=5, data_owners=True)
+            self.assertEqual(result['status'], status)
+            self.assertEqual(result['callbacks'], [])
+            self.assertFalse(result['registration_order_observed'])
+
+    def test_owner_short_or_changed_read_refuses_everything(self):
+        for target in (0xb000, 0xb030, 0xc000, 0xc01c):
+            memory = data_fixture();memory[target] = memory[target][:-1]
+            result, _ = run(memory, selected=5, data_owners=True)
+            self.assertEqual(result['status'], 'unavailable')
+            self.assertEqual(result['callbacks'], [])
+            def mutate(at, size, calls):
+                if at == target and calls.count((at, size)) == 2:
+                    changed = bytearray(data_fixture()[at]); changed[-1] ^= 1
+                    return bytes(changed)
+            result, _ = run(data_fixture(), mutate, selected=5, data_owners=True)
+            self.assertEqual(result['status'], 'changed_during_read')
+            self.assertEqual(result['callbacks'], [])
+
+    def test_owner_selection_refused_before_memory_access(self):
+        def no_read(*args):
+            self.fail('invalid owner request touched memory')
+        for selected, owners in ((8, True), (0, True), (5, 1), (5, 'yes')):
+            result = layer.inspect_layer_registrations(no_read, no_read, selected,
+                                                       data_owners=owners)
+            self.assertEqual(result['status'], 'invalid_owner_selection')
+        script = Path(__file__).resolve().parents[1]/'scripts/inspect_runtime.py'
+        result = subprocess.run([sys.executable, '-B', str(script), '0', '--output',
+                                 'unused.json', '--save-data-owners'], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('require --save-layer-callbacks 5', result.stderr)
+        self.assertNotIn('OpenProcess', result.stderr)
+
     def test_ordered_catalogue_not_execution_or_world_proof(self):
         result, calls = run(fixture())
         self.assertEqual(result['status'], 'observed_registrations')

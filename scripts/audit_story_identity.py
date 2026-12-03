@@ -335,6 +335,20 @@ def audit(path):
     match(0x8d62d0, bytes.fromhex('8d6f1033f66a178bcdc7470840ae950189770ce8c8688e00'))
     match(0x8d62eb, bytes.fromhex('89750cc7450048ae9501'))
     match(0x8d63cd, bytes.fromhex('6a058987a0000000897f0c897f1c897f248b0d480cac0155e8b63f8f00'))
+    match(0x4e68f5, bytes.fromhex('c706ac828f01c7460c94828f01c746108c828f01'))
+    # Owning teardown calls SAVE unregister before deleting owned contents.
+    # Unregister is a void conditional lookup/removal, not a success barrier;
+    # its presence does not grant references or make a borrowed pointer safe.
+    match(0x4d7626, bytes.fromhex('6a05c706ac828f01c7460c94828f01c746108c828f018b0d480cac018d6e2455e84521cf00'))
+    match(0x4d7658, bytes.fromhex('8bcee8c17efdff'))
+    match(0x4d76c6, bytes.fromhex('c7450070238f018b4618'))
+    match(0x891705, bytes.fromhex('8b0d480cac018d46106a0550e87a809300'))
+    match(0x891716, bytes.fromhex('8b46482b464433dbc1f80233ff85c07620'))
+    match(0x891727, bytes.fromhex('8b4e448b0cb93bcb74088b118b026a01ffd0'))
+    match(0x11c9798, bytes.fromhex('3b4610734c'))
+    match(0x11c97af, bytes.fromhex('8b4424043b46187431'))
+    match(0x11c97db, bytes.fromhex('3b46147408578bcee8f8feffff5f5e59c20800'))
+    match(0x11c9723, bytes.fromhex('834608fc8b51048d44240c508d4e1089542410e875faffff'))
     match(0x4d7e20, bytes.fromhex('56578bf98b4c240c837904058b31b001751d'))
     match(0x4d7e32, bytes.fromhex('538bcee876b334018b4f0c56e8adffffff'))
     match(0x4d7e43, bytes.fromhex('8bce8ad8e864b334018ac35b5f5ec20400'))
@@ -610,6 +624,8 @@ def audit(path):
                 data_restore_reader23_empty_vector_may_return_true=True,
                 data_restore_reader23_child_false_aborts=True,
                 data_restore_owner_lifetime_verified=False,
+                data_restore_teardown_unregister_precedes_contents=True,
+                data_restore_unregister_success_verified=False,
                 data_restore_serialized_word_semantics_verified=False,
                 event33_is_all_layers_success_barrier=False,
                 application_progress_read_callback='00507b30',

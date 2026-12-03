@@ -617,3 +617,51 @@ owning class), then trace serialized fields and child contracts. Only after
 that design bounded passive lifetime evidence across Continue/replay/menu.
 Do not publish host mission events or enable guest apply from either AL,
 constructor presence, vector size or owner+0xb4 alone.
+
+### DATA owner binding and teardown checkpoint
+
+Owning teardown0x4d7620 passes embedded callback owner+0x24 and layer5 to
+0x11c9790 before calling content cleanup0x4af520; it resets the callback's table
+later at0x4d76c6. The other owning teardown0x8916f0 passes owner+0x10/layer5 to
+the same unregister routine at0x891711 before deleting vector children through
+their virtual destructor. Exact-byte/full-EXE audit PASS for these segments.
+Unregister has conditional early exits for an out-of-range layer, absent layer
+or absent callback key; removal0x11c96e0 shrinks the priority vector and erases
+the callback-key entry. It returns void. A call to unregister is neither a
+checked-success result nor proof that every previously fetched callback is
+quiescent. No detour, destructor call or game mutation is added.
+
+New opt-in command option `--save-data-owners` requires
+`--save-layer-callbacks 5`; the existing one-shot/no-sampling guards apply.
+Without the option, catalogue output and memory-read coverage are unchanged.
+The bounded reader recognizes only the two pinned DATA read tables, checks the
+expected read method, callback+0x0c binding and constructor-specific embedding:
+offset0x24 with parent table0x18f82ac, or offset0x10 with parent secondary table
+0x195ae40 at+8 and self-binding at+0x0c. It reads only the owner prefix ending
+before the embedded callback, not child objects, stream data or a whole owner.
+It uses the same600-read/16KiB per-layer budget and closing reread checks.
+Short reads, mismatched/null binding, unknown owner shape, changed reader or
+visible mutation refuse the entire selected catalogue with no partial rows.
+
+Private callback rows may contain `data_owner_binding` with owner candidate,
+embedding offset and explicit false lifetime/checkpoint/world flags. Public
+stdout still emits only counts/status and false execution/world flags. Unknown
+DATA classes remain generic catalogue entries. Empty/absent known registrations
+are not classified as errors or as proof of an unloaded world. Matching pointers
+across snapshots do not establish persistent identity: allocator reuse/ABA,
+read races and already borrowed references remain unresolved.
+
+Validation:14 focused synthetic groups and full139 Python tests PASS (17.290s);
+full pinned static audit PASS after the teardown additions. Cases include both
+valid bindings, unchanged default read coverage, null/rebound owners, wrong
+parent/table/reader, short reads and closing mutations at every extra address,
+invalid API/CLI selection before memory access, budget and proof-flag checks.
+No native runtime code changed; no new runtime build or game test was needed
+for this offline/diagnostic stage. Actual owner binding captures are pending.
+
+Next game batch, when resuming: obtain menu/Continue/replay/menu snapshots with
+the new explicit option in an isolated, muted diagnostic session and compare
+private bindings alongside existing load/epoch/quest evidence. Treat all of
+that as lifetime candidates. Trace owner+0xb4 writers/serialized meanings and
+child contracts before proposing an authority producer; mission apply stays
+closed. No new two-PC or campaign acceptance is claimed by these tests.
