@@ -91,8 +91,9 @@ def inspect_postload_registrations(read_bytes, executable):
                 node, upper = left, key
         if layer is None:
             raise ValueError('missing_postload')
-        shape = take(layer, 32)
-        hash_, begin, end, capacity = struct.unpack_from('<4I', shape)
+        shape = take(layer, 36)
+        _, begin, end, capacity = struct.unpack_from('<4I', shape)
+        hash_ = struct.unpack_from('<I', shape, 0x20)[0]
         if hash_ != _name_hash('LAYER_POSTLOAD') or struct.unpack_from('<I', shape, 0x1c)[0] != 8:
             raise ValueError('unknown_layer')
         if ((begin | end | capacity) & 3 or not begin <= end <= capacity or

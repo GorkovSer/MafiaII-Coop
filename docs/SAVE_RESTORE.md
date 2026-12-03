@@ -467,7 +467,7 @@ false. Next: registration/order and all writers of the context flags, then
 transaction-wide success/withdrawal and DATA/INIT lifetime evidence.
 
 
-### Opt-in bounded registration catalogue (source stage)
+### Opt-in bounded registration catalogue
 
 `inspect_runtime.py <pid> --output <new private.json> --save-postload-callbacks`
 adds a one-shot private POSTLOAD catalogue. Sampling combinations are refused
@@ -488,6 +488,32 @@ last vector entry would not prove the last executed callback/all-layers success.
 Seven synthetic groups PASS (ordered/equal-class/empty vectors; invalid manager,
 layer, method, tree, bounds, duplicates, priority, all observed-body mutations,
 short reads, overlap, and one-shot CLI guard). Pinned insertion/lookup exact-byte
-audit PASS; full Python132 PASS. Actual catalogue/game acceptance pending. Next: capture menu and
-loaded catalogues on one owned muted/windowed instance, retain raw output locally,
-then inspect any concrete handlers that can execute after Application.
+audit PASS; full Python132 PASS. Actual catalogue acceptance is recorded below.
+
+
+### Actual catalogue and corrected layer hash offset
+
+Private observer-only session20261203-115308-823, native4876562 (new SAVE call
+hook disabled). The first menu inspection refused unknown_layer and returned no
+partial callbacks. Review found a source-reader mistake: constructor0x11ca182
+stores the layer name hash at+0x20, not word0. Corrected layer read is36bytes;
+fixture word0 is now deliberately unrelated, and the exact constructor store is
+pinned by audit. This was a real layout refusal, not an accepted catalogue.
+
+Corrected menu and loaded inspections both returned three registrations with
+identical catalogue contents: Application priority24 at slot0, followed by
+priority31 and33. Ordinary Continue loaded the visually confirmed alley.
+Two intro Escapes, DISPLAY2/windowed, audio watcher muted owned PID; no new game
+hook/call/model/network test. Normal quit1609ms, child0/launcher0/profile0;
+worker/audio errors empty. Raw pointers/IDs and JSON remain private.
+
+The two following registration readers resolve statically to thunks0x471f00
+(vtable0x18f4dc0) and0x4ec970 (vtable0x18f53a0). First forwards through0x44cbe0
+to0x11352c0; second forwards to0x4ec7a0. Its context-layer8 jump-table entry leads
+to0x4ec8d4, which may reset an index at owner+0x10, changes bytes+0x72/+0x73,
+then can call0x4e3460 and forwards context to0x4aef40. These paths/thunks and the
+constructor hash store pass exact-byte/full-EXE audit. Field semantics and full
+handler lifetime are not established; do not name them checkpoint IDs or call
+these functions. The priority vector does not establish actual non-null SAVE
+section order. Next owning-source targets:0x11352c0 and0x4ec7a0/0x4aef40 plus
+serialized callback-key order and final transaction outcome.

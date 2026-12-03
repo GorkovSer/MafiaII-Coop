@@ -29,8 +29,8 @@ def fixture():
     root = build(0, 11, 0x2000)
     memory[0x2000] = words(tree[0], root, tree[10], 0, 0)+b'\0\1\0\0'
     shape = tree[8]
-    memory[0x3100] = words(layer._name_hash('LAYER_POSTLOAD'), 0x5000, 0x500c, 0x5010,
-                           0, 0x6000, 3, 8)
+    memory[0x3100] = words(0xdeadbeef, 0x5000, 0x500c, 0x5010,
+                           0, 0x6000, 3, 8, layer._name_hash('LAYER_POSTLOAD'))
     memory[0x5000] = words(0x7000, 0x7010, 0x7020)
     memory[0x7000] = words(0x8000, 30, 0xffffffff)
     memory[0x7010] = words(layer.APPLICATION_TABLE, 20, 0)
@@ -73,7 +73,7 @@ class LayerTests(unittest.TestCase):
 
     def test_manager_layer_and_reader_guards(self):
         for at, offset, value in ((0x1000, 0, 0), (0x1000, 0x10, 10),
-                                  (0x1000, 0x1c, 12), (0x3100, 0, 1),
+                                  (0x1000, 0x1c, 12), (0x3100, 0x20, 1),
                                   (0x3100, 0x1c, 9), (layer.APPLICATION_TABLE, 4, 0x500000),
                                   (0x8010, 4, 0xdeadbeec)):
             m = fixture()

@@ -295,6 +295,20 @@ def audit(path):
     match(0x11ca3a8, bytes.fromhex('3b461073538d4c2410518d542408528d4e14e89198ffff'))
     match(0x11ca3c8, bytes.fromhex('8b7010578b7c24108b4704'))
     match(0x11ca14e, bytes.fromhex('8b442410895e1889461c'))
+    match(0x11ca182, bytes.fromhex('897e205f8bc65e5bc20400'))
+    # Actual read-only catalogue found two registrations after Application in
+    # the priority vector. Pin their thunks and the second reader's layer8 arm;
+    # neither vector order nor these branches prove serialized execution order.
+    match(0x18f4dc0+4, struct.pack('<I',0x471f00))
+    match(0x471f00, bytes.fromhex('b93c5bab01e9d6acfdff'))
+    match(0x44cbe0, bytes.fromhex('8b44240450e8d6bbc9008bc8e8cf86ce00c20400'))
+    match(0x18f53a0+4, struct.pack('<I',0x4ec970))
+    match(0x4ec970, bytes.fromhex('8b0d285aab01e925feffff'))
+    match(0x4ec7a7, bytes.fromhex('8b4704488be983f8080f877b010000ff248548c94e00'))
+    match(0x4ec948+7*4, struct.pack('<I',0x4ec8d4))
+    match(0x4ec8d4, bytes.fromhex('8b451083f8ff7412c1e0040345483b454c7507c74510ffffffff'))
+    match(0x4ec8ee, bytes.fromhex('c6457200c64573018b6d4c85ed7434'))
+
     match(0x11ca1ae, bytes.fromhex('8b168d78ff8b4424248b580833c9395a087f33'))
     match(0x11ca1c1, bytes.fromhex('8b04be3958087c42'))
 

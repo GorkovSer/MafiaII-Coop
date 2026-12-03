@@ -97,11 +97,15 @@
 - Pinned static follow-up: event33 is sent inside Application POSTLOAD before
   callback return; dispatcher can continue to further keys/readers. Context
   +0x10 aliases service+0x30. Exact-byte audit PASS, no game calls/patches.
-  Actual POSTLOAD callback order/all context writers still unknown.
+  Actual non-null-stream POSTLOAD execution order/all context writers still unknown.
   SAVE_RESTORE.md: do not promote load_finished to all-layers success.
 - Added opt-in one-shot POSTLOAD registration catalogue, read-only/bounded,
   root/body reread refusal and private addresses only; seven synthetic groups
-  PASS/full132 Python PASS, pinned lookup/insertion bytes PASS. Actual game catalogue pending.
+  PASS/full132 Python PASS, pinned lookup/insertion bytes PASS. First actual
+  read refused unknown_layer: hash is+0x20, not0. Corrected36B layout/fixture
+  and constructor bytes pinned. Session20261203-115308-823 menu+loaded both
+  return3 registrations, Application slot0/priority24 then31/33. Scene confirmed,
+  normal quit1609ms/child0/launcher0/profile0; runtime SAVE hook disabled.
   Default inspect/launcher/native runtime unchanged. SAVE_RESTORE.md.
 
 Состояние предыдущей передачи 2026-12-02. По прямому поручению пользователя «загрузи все изменения
