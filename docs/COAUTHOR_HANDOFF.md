@@ -41,11 +41,25 @@
   session20261203-101258-684:1451 samples/30s, request/no_operation observed,
   scene confirmed; followup/service/cleanup not captured. Exit1672ms,
   child/launcher0/profile0. STORY_IDENTITY.md; no checkpoint proof from this.
+  Further pinned path reaches menu singleton1cbac28/ActivateScreen8d9760,
+  corroborated by pinned upstream CMenu.hpp. Followup UI callbacks are not
+  physical load completion. Next source target is story DATA/INIT identity,
+  not promotion of the menu operation state. SAVE_RESTORE.md has addresses.
+  SAVE reader recovery can also promote zero layer result to final AL=1 via
+  mutable context flags before LOAD_FAILED dispatch. Pinned bytes PASS;
+  writers/reachability not yet established. Do not use final AL as proof.
   Next: canonical checkpoint/attempt and host-issued objective mapping, then
   host event producer/journal and guest game apply. No live mission publishing
   or campaign support is enabled by this accepted read-only observation.
 - Два ПК/Radmin quality и fixed/adaptive comparison остаются pending;
   локальные два процесса не подменяют эти проверки. Raw logs/сейвы/сборки private.
+- Native5bbe5f6 adds scope-local delivery counters at existing500ms cadence.
+  Full runtime/provenance build and test-probe PASS. Two actual clients in
+  fixed and adaptive through separate pinned bad_wifi relays passed binding,
+  motion/pause/resume/exit;534 paired counter rows,10/10 models, all exits0 /
+  profile0. Fixed100..100ms/adaptive100..150ms observed; no quality/FPS/latency
+  improvement claim (different arrival schedules/run lengths). Default remains
+  fixed. Sessions/results/next comparison limits: ADAPTIVE_GAME_ACCEPTANCE.md.
 
 Состояние предыдущей передачи 2026-12-02. По прямому поручению пользователя «загрузи все изменения
 в основной репозиторий» интеграционный [PR33](https://github.com/GorkovSer/MafiaII-Coop/pull/33)

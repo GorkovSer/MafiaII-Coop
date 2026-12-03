@@ -123,6 +123,21 @@ def audit(path):
     # Service callback this is main+4: its second argument goes to main+0x0c,
     # then main+0x14 becomes state2. It never inspects the first argument.
     match(0xb3e8e0, bytes.fromhex('8b442408894108c7411002000000b001c20800'))
+    # The service is reached through the installed menu singleton, not a
+    # checkpoint getter. SDK C_Menu names corroborate this exact native route;
+    # they do not establish an ABI safe to call from the mod.
+    match(0xb3f55e, bytes.fromhex('e8bddd90ff'))
+    match(0xb3f565, bytes.fromhex('e8b6e190ff'))
+    match(0x44d720, bytes.fromhex('e92b4b4100'))
+    match(0x862250, bytes.fromhex('a128accb01c3'))
+    match(0x901054, bytes.fromhex('e897c3ffff33d285c00f95c2a328accb01'))
+    match(0x8fd41f, bytes.fromhex('c70764169601'))
+    match(0x1961664 + 8, struct.pack('<I', 0x845220))
+    match(0x1961664 + 4, struct.pack('<I', 0x904120))
+    match(0x845235, bytes.fromhex('8b018b4004'))
+    match(0x845258, bytes.fromhex('6a0068e8a9cb01ffd0c22400'))
+    match(0x90423a, bytes.fromhex('568bcde85e95ffff'))
+    match(0x8fd7e7, bytes.fromhex('6a028d56405283c008508bcfe868bffdff'))
     match(0xb2cc70, bytes.fromhex('807c240400568bf1746b'))
     match(0xb2ccf3, bytes.fromhex('c7005c3497015e89442404b95839cc01e9c8fcffff'))
     match(0xb2cdb0, bytes.fromhex('807c240400568bf17445'))
@@ -216,6 +231,15 @@ def audit(path):
     match(0x11c5b70, bytes.fromhex('8d4c2414518d542424528d4e08e82ee0ffff'))
     match(0x11c5b8f, bytes.fromhex('8b48108b511c83fa097d3983fa087517'))
     match(0x11c5bc4, bytes.fromhex('e837eaffff8ad8885c241c84db7464'))
+    # A layer reader's zero result has a recovery branch. Mutable context
+    # flags can promote the final BL to1 before LOAD_FAILED dispatch; final
+    # AL alone does not establish that every layer restored normally.
+    match(0x11c59b2, bytes.fromhex('8d5e2cc6430400c6430501'))
+    match(0x11c5c37, bytes.fromhex('807e3000740c807e31007506b301885c241c'))
+    match(0x11c5c49, bytes.fromhex('8b44241c8b4c241050518bcee896ecffff'))
+    match(0x11c5c63, bytes.fromhex('5d5f5e8ac35b81c484010000c20400'))
+    match(0x11c491a, bytes.fromhex('c6470400c6470501c744241009000000'))
+    match(0x11c4938, bytes.fromhex('8b5424148d4e30518b481083c62456526a00e8b1fcffff'))
     match(0x11c468b, bytes.fromhex('8b48108b018b40048d54241052ffd0'))
     match(0x11c4615, bytes.fromhex('bec59d1c81b9e83e8f01b04c69f693010001'))
     match(0x18f3ee8, b'LAST\0')
@@ -411,6 +435,8 @@ def audit(path):
                 load_followup_shared_update='00b3e850',
                 load_followup_service_callback='00b3e8e0',
                 load_followup_callback_argument_is_success=False,
+                load_followup_menu_singleton_pointer='01cbac28',
+                load_followup_menu_activate_screen_call='008fd7f3',
                 load_followup_terminal_update='00b2cc30',
                 load_operation_return_is_world_ready=False,
                 load_operation_absence_is_world_ready=False,
@@ -431,6 +457,7 @@ def audit(path):
                                            '-2': 'setup/open/preflight failure'},
                 save_backend_close_result_verified=False,
                 save_backend_durability_verified=False,
+                save_reader_layer_failure_may_return_true=True,
                 loaded_mission_confirmation=False,
                 cgame_restore_callback='005977a0',
                 cgame_restore_virtual_slot=0x30,
