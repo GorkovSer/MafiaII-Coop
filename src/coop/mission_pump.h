@@ -32,7 +32,10 @@ typedef struct {
    Scope/ticket must be supplied from CURRENT verified authorization, not cached
    input metadata. A closed gate or changed scope needs a strictly NEW ticket;
    old ticket values cannot reopen it. Floor survives Withdraw, never wraps.
-   Tick never invents a loaded checkpoint or binds state. */
+   Tick never invents a loaded checkpoint or binds state. On blocked outbound
+   host sends, remaining receive budget still services authenticated ACK/resync
+   controls and coalesces the newest encountered baseline request. No sink retry
+   or progress mutation from those controls; guest receive ordering unchanged. */
 void CoopMissionPumpInit(CoopMissionPump *pump);
 CoopMissionPumpReport CoopMissionPumpTick(CoopMissionPump *pump,
     CoopMissionInbox *inbox,CoopMissionState *state,uint32_t current_ticket,

@@ -61,7 +61,8 @@ synthetic scope can enable campaign publishing.
 The new C fixture is wired into build-probe, test-probe and the O0/O2 runner.
 Do not rerun unchanged full suites without a new failure/change to investigate.
 
-Next: exercise a batch crossing the local transport-retirement fence and fresh
-ticket/reconnect baseline, preserving the local host ledger while refusing stale
-delivery. Keep the native mission producer/apply closed until real scope evidence
-is established; diagnostic DATA work remains in DATA_TYPED_RECORDS.md.
+The retirement/fresh-ticket/reconnect batch scenario is now accepted at model
+revision47 with two actual ENet reconnects. Its stronger checks, final relay
+counts, corrected sender-IDLE expectation and the host resync starvation fix
+are in [MISSION_RESYNC_BACKPRESSURE.md](MISSION_RESYNC_BACKPRESSURE.md).
+Keep native producer/apply closed; diagnostic DATA work: DATA_TYPED_RECORDS.md.

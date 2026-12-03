@@ -88,6 +88,24 @@ static int refresh(CoopMissionPump *p,const CoopMissionState *s) {
     p->pending.packet.payload.control.revision=s->state.revision;
     return 1;
 }
+static int consume(CoopMissionPump *p,CoopMissionInbox *q,CoopMissionState *s,
+    uint32_t ticket,const CoopMissionScope *scope,CoopMissionPumpReport *report) {
+    CoopMissionEnvelope item;
+    CoopMissionInboxResult result=CoopMissionInboxPop(q,ticket,scope,&item);
+    if(result==COOP_INBOX_EMPTY) return 0;
+    if(result==COOP_INBOX_OVERFLOW) {
+        ++report->overflows;
+        return recover(p,s) ? 1 : -1;
+    }
+    if(result==COOP_INBOX_STALE){++report->stale; return 1;}
+    if(result!=COOP_INBOX_PACKET) return -1;
+    ++report->consumed;
+    CoopMissionResponse response;
+    CoopMissionResult handled=CoopMissionHandle(s,item.sender_role,&item.packet,&response);
+    if(handled==COOP_MISSION_INVALID) ++report->rejected;
+    if(response.present) p->pending=response;
+    return 1;
+}
 static CoopMissionPumpReport tick_owner(CoopMissionPump *p,CoopMissionInbox *q,
     CoopMissionState *s,uint32_t ticket,const CoopMissionScope *scope,
     CoopMissionSink sink,void *context,uint32_t budget) {
@@ -133,25 +151,28 @@ static CoopMissionPumpReport tick_owner(CoopMissionPump *p,CoopMissionInbox *q,
                 if(s->role==COOP_MISSION_HOST && !snapshot(p,s)) {
                     report.status=COOP_PUMP_INVALID; return report;
                 }
+                /* Host input is authenticated ACK/resync control, not progress.
+                   A blocked send must not starve a newer baseline request.
+                   Spend only this tick's remaining receive budget; no retry
+                   of the sink. Guest apply/ACK ordering remains unchanged. */
+                if(s->role==COOP_MISSION_HOST) {
+                    for(uint32_t left=step;left<budget;++left) {
+                        int received=consume(p,q,s,ticket,scope,&report);
+                        if(received<0){report.status=COOP_PUMP_INVALID; return report;}
+                        if(!received) break;
+                    }
+                    if(CoopMissionInboxTakeOverflow(q)) {
+                        ++report.overflows;
+                        if(!recover(p,s)){report.status=COOP_PUMP_INVALID; return report;}
+                    }
+                }
                 report.status=COOP_PUMP_BACKPRESSURE; return report;
             }
             memset(&p->pending,0,sizeof(p->pending)); ++report.responses_queued;
         }
-        CoopMissionEnvelope item;
-        CoopMissionInboxResult result=CoopMissionInboxPop(q,ticket,scope,&item);
-        if(result==COOP_INBOX_EMPTY) break;
-        if(result==COOP_INBOX_OVERFLOW) {
-            ++report.overflows;
-            if(!recover(p,s)){report.status=COOP_PUMP_INVALID; return report;}
-            continue;
-        }
-        if(result==COOP_INBOX_STALE){++report.stale; continue;}
-        if(result!=COOP_INBOX_PACKET){report.status=COOP_PUMP_INVALID; return report;}
-        ++report.consumed;
-        CoopMissionResponse response;
-        CoopMissionResult handled=CoopMissionHandle(s,item.sender_role,&item.packet,&response);
-        if(handled==COOP_MISSION_INVALID) ++report.rejected;
-        if(response.present) p->pending=response;
+        int received=consume(p,q,s,ticket,scope,&report);
+        if(received<0){report.status=COOP_PUMP_INVALID; return report;}
+        if(!received) break;
     }
     /* A callback may have allowed the producer to run while the consumer was
        busy. Close Ready before returning if another overflow was published. */

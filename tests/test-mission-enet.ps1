@@ -7,7 +7,7 @@ $version=& $cc --version
 if($LASTEXITCODE -ne 0 -or $version[0] -notmatch 'clang version 23\.1\.5'){throw 'Pinned clang23.1.5 required'}
 & (Join-Path $root 'scripts/build-enet.ps1') -Toolchain $Toolchain -OutputDirectory $OutputDirectory
 $out=Join-Path $root $OutputDirectory
-$sources=@(foreach($name in @('mission_state','mission_wire','mission_replica','mission_inbox','mission_pump','mission_outbox','mission_enet')) {
+$sources=@(foreach($name in @('mission_state','mission_wire','mission_replica','mission_inbox','mission_pump','mission_outbox','mission_enet','mission_send_policy','mission_fence')) {
     Join-Path $root ('src/coop/'+$name+'.c')
 })
 foreach($optimization in @('-O0','-O2')) {
