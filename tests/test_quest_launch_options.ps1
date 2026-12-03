@@ -2,6 +2,9 @@ $ErrorActionPreference='Stop'
 $entry=Join-Path (Split-Path $PSScriptRoot -Parent) 'scripts/start-probe.ps1'
 $base=@{GameDirectory='?:/not-a-game'}
 $cases=@(
+    @{args=@{SaveLoadObservation=$true};message='Save-load observation requires an isolated observer profile'},
+    @{args=@{SaveLoadObservation=$true;Observer=$true};message='Save-load observation requires an isolated observer profile'},
+    @{args=@{SaveLoadObservation=$true;TestProfileFrom='20000101-000000-000'};message='Save-load observation requires an isolated observer profile'},
     @{args=@{QuestObservationDeferred=$true};message='Deferred observation requires QuestObservationKey'},
     @{args=@{QuestObservationSamples=1200};message='A custom observation budget requires QuestObservationKey'},
     @{args=@{QuestObservationName='0251010003'};message='A named observation requires QuestObservationKey'},

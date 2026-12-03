@@ -195,6 +195,7 @@ def audit(path):
     # File read/preflight uses the same shared stream as the SAVE service.
     # Pin the footer read/count checks and signed-byte DJB2 checksum route.
     match(0x190c6b4 + 0x14, struct.pack('<I', 0x11c3340))
+    match(0x11c3340, bytes.fromhex('81ec08030000'))
     match(0x11bf960, bytes.fromhex('a1440cac0183c020894104c3'))
     match(0x11ca2ee, bytes.fromhex('8b0d440cac0183c120894e04'))
     match(0x11c3419, bytes.fromhex('83f8040f851901000085d20f8511010000'))

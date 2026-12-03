@@ -68,6 +68,19 @@
   Exit1609ms/child0/launcher0/profile0. 7 envelope +11 stream groups/full113 Python
   and pinned source audit PASS. Next load/repeat/abort/stale-buffer correlation:
   SAVE_INPUT_EVIDENCE.md. No canonical scope/mission publishing enabled.
+- Batch session20261203-105212-223: same input digest survives native replay
+  (load_starts1->2/epoch1), main menu with game_open=false, then Continue
+  (starts3/epoch2). Real stale-buffer counterexample; digest/cursor/game_open
+  alone cannot authorize an attempt/world. Traces1447/1459/966samples;
+  quest240groups/214observed/0terminal (budget ended before third load).
+  Normal exit/child0/launcher0/profile0. Next: causal native file-read evidence,
+  failed/aborted loads and overwritten save. SAVE_INPUT_EVIDENCE.md.
+- New opt-in native SaveLoadObservation records actual virtual file-read
+  returns via one owned atomic vtable cell; default untouched, original call/
+  arguments/result/last-error preserved, isolated profile capture only, bounded
+  records and owned restoration. O0/O2 ABI/refusal/thread/budget fixture and
+  clang static analysis/pinned bytes PASS. Full runtime/game pending; see
+  NATIVE_SAVE_LOAD_EVIDENCE.md, including initial test-caller fault/correction.
 
 Состояние предыдущей передачи 2026-12-02. По прямому поручению пользователя «загрузи все изменения
 в основной репозиторий» интеграционный [PR33](https://github.com/GorkovSer/MafiaII-Coop/pull/33)

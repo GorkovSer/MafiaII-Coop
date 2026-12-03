@@ -7,6 +7,7 @@ param([Parameter(Mandatory=$true)][string]$GameDirectory, [switch]$WaitForExit,
       [ValidatePattern('^[A-Za-z0-9_.:-]{1,128}$')][string]$QuestObservationName,
       [ValidateRange(1,1200)][uint32]$QuestObservationSamples=240,
       [switch]$QuestObservationDeferred,
+      [switch]$SaveLoadObservation,
       [ValidateSet('fixed','adaptive')][string]$AvatarInterpolation='fixed',
       [switch]$ContinueMainStory, [switch]$TestModelClone, [switch]$TestHuman,
       [switch]$TestScriptMove, [switch]$TestVisualAvatar, [switch]$VisualNetwork,
@@ -28,6 +29,9 @@ if($AvatarInterpolation -eq 'adaptive' -and !$VisualNetwork) {
 }
 if($PSBoundParameters.ContainsKey('QuestObservationKey') -and (!$Observer -or !$TestProfileFrom)) {
     throw 'Quest observation requires an isolated observer profile; no game started'
+}
+if($SaveLoadObservation -and (!$Observer -or !$TestProfileFrom)) {
+    throw 'Save-load observation requires an isolated observer profile; no game started'
 }
 $root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'launch-result.ps1')
@@ -64,6 +68,10 @@ if($TestVisualAvatar -and (!$Observer -or !$TestProfileFrom -or $NetworkRole -ne
 }
 if($BackgroundVisualTest -and (!$Observer -or !$VisualNetwork -or !$TestProfileFrom)){throw 'Background diagnostic requires isolated visual networking'}
 New-Item -ItemType Directory -Path $local -Force | Out-Null
+if($SaveLoadObservation) {
+    "[save_load_observation]`r`nenabled=1`r`ncapture_limit=8`r`n" |
+        Set-Content -LiteralPath (Join-Path $local 'save-load-observe.ini') -Encoding ascii
+}
 if($PSBoundParameters.ContainsKey('QuestObservationKey')) {
     $nameSetting=if($PSBoundParameters.ContainsKey('QuestObservationName')){"candidate_name=$QuestObservationName`r`n"}else{''}
     $deferredSetting=[int][bool]$QuestObservationDeferred

@@ -98,7 +98,36 @@ root/header aliasing and overflow, private/exclusive output). Prior story
 fixture and full113 Python tests PASS. Native fingerprint audit PASS. No native
 rebuild is needed for these Python-only changes.
 
-Next: correlate normal load, failed/aborted load, checkpoint repeat and save
-overwrite with owner lifecycle, consumed-prefix identity and stale-buffer behavior.
+## Repeat/menu/Continue batch, 2026-12-03
+
+Session20261203-105212-223, unchanged native5bbe5f6 and this Python source67ff037,
+same isolated/quiet/windowed setup. Five exclusive one-shot captures:
+
+| Point | game_open | Cursor bits | Prefix bytes | Payload match |
+| --- | --- | --- | --- | --- |
+| Initial menu | false | 0 | none | none |
+| First Continue | true | 4607359 | 575920 | sav1 |
+| Native Replay Mission | true | 4607359 | 575920 | sav1 |
+| Returned main menu | false | 4607359 | 575920 | sav1 |
+| Continue again | true | 4607359 | 575920 | sav1 |
+
+All four nonempty digests were identical. Native Replay Mission used the normal
+pause menu/confirmation, not a script call. Local load_starts advanced1->2 while
+epoch stayed1; returning to menu withdrew loaded/initialized, and another Continue
+advanced load_starts3/epoch2. These counters describe observed local callbacks,
+not canonical generations. The unchanged digest in the visually confirmed main
+menu is a **real stale-buffer counterexample** to using digest as world readiness.
+Game-open alone also stayed true during in-place replay, so it cannot prove a
+new attempt either. Every proof flag remained false throughout.
+
+Bounded20ms traces: replay30s1447samples/19retained; menu30s1459/6;
+Continue20s966/14; all stop=duration. Quest audit read the complete375816-byte
+log:240 complete groups,214 OBSERVED,0 terminal candidates. Its budget ended
+before the final Continue, so this is not quest-filter acceptance of that third
+load. Source snapshots/digests/reports remain private. Normal process exit,
+child/launcher0/profile0, worker/audio/trace stderr empty; no avatar created.
+
+Next: correlate failed/aborted load and save overwrite with an actual native
+file-read completion record, owner lifecycle, input identity and stale buffers.
 Then determine a host-issued attempt generation and a verified physical scope.
 Do not publish mission events or bind scopes from the cursor/digest alone.
