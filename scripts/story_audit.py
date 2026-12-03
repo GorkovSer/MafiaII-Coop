@@ -10,6 +10,71 @@ import struct
 from script_progress_audit import inspect_script_progress
 
 
+def inspect_load_chain(read_u32, read_bytes):
+    """Bounded passive operation classification, never a readiness decision.
+
+    Caller must pin the full image and process lifetime. Rereads reject visible
+    changes only; they do not hold engine references or exclude ABA. Never
+    expose IDs/pointers or reinterpret a follow-up's +8 service pointer as ID.
+    """
+    interface, main = 0x1cc395c, 0x1cc3958
+    result = dict(status='unavailable', loaded_world_verified=False,
+                  current=None, pending=None)
+    addresses = (interface, main + 0x10, main + 0x14)
+    header = tuple(read_u32(address) for address in addresses)
+    if any(value is None for value in header):
+        return result
+    if header[0] != 0x1974668:
+        result['status'] = 'unknown_interface'
+        return result
+    # (classification, exact object read budget, optional local state offset)
+    layouts = {0x197343c: ('load_request', 12, None),
+               0x1973464: ('followup_select', 12, None),
+               0x1973444: ('save_writer', 16, None),
+               0x1974084: ('service_wait_a', 32, 0x14),
+               0x19740bc: ('service_wait_b', 24, 0x14),
+               0x197345c: ('cleanup', 4, None)}
+    observed, classified = {}, {}
+    for pointer in dict.fromkeys(header[1:]):
+        if pointer == 0:
+            classified[pointer] = None
+            continue
+        if pointer & 3 or not 0 < pointer <= 0xffffffff - 31:
+            result['status'] = 'invalid_operation'
+            return result
+        raw_table = read_bytes(pointer, 4)
+        if raw_table is None or len(raw_table) != 4:
+            return result
+        layout = layouts.get(struct.unpack('<I', raw_table)[0])
+        if layout is None:
+            result['status'] = 'unknown_operation'
+            return result
+        kind, size, state_offset = layout
+        raw = read_bytes(pointer, size)
+        if raw is None or len(raw) != size:
+            return result
+        if raw[:4] != raw_table:
+            result['status'] = 'changed'
+            return result
+        item = dict(kind=kind, local_state=None)
+        if state_offset is not None:
+            state = struct.unpack_from('<I', raw, state_offset)[0]
+            if state > 3:
+                result['status'] = 'unknown_local_state'
+                return result
+            item['local_state'] = state
+        observed[pointer] = raw
+        classified[pointer] = item
+    # Recheck the captured bodies before closing the owner-header bracket.
+    if (any(read_bytes(pointer, len(raw)) != raw for pointer, raw in observed.items()) or
+            tuple(read_u32(address) for address in addresses) != header):
+        result['status'] = 'changed'
+        return result
+    result.update(status='observed_chain' if any(header[1:]) else 'no_operation',
+                  current=classified[header[1]], pending=classified[header[2]])
+    return result
+
+
 def inspect_load_operation(read_u32, read_bytes):
     """Observe the queued load request only; never confirm a loaded mission.
 
@@ -67,6 +132,7 @@ def inspect_story(game, read_u32, read_bytes, save_ids):
                   candidate_matches_catalogue=value is not None and value in save_ids,
                   game_open=None, map_header_status='unavailable', asset_roots=[])
     result['load_request'] = inspect_load_operation(read_u32, read_bytes)
+    result['load_chain'] = inspect_load_chain(read_u32, read_bytes)
     result['script_progress'] = inspect_script_progress(read_u32, read_bytes)
     if not game:
         return result

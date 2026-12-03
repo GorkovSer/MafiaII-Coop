@@ -31,6 +31,16 @@
   source up to64MiB,4096-byte line cap, retains max8MiB quest rows and hashes all
   bytes.23 audit groups/full85 Python PASS; actual1200 groups validate completely.
 - Names/slots/local series still are NOT canonical instance/checkpoint identity.
+  Static load-chain audit now follows 0xb40570 -> 0xb3fcb0 and its two
+  continuation callbacks. Owner ignores update AL; zero SAVE-reader result
+  can enqueue another operation and return AL=1. Pinned EXE exact-byte PASS;
+  no new game/API calls. SAVE_RESTORE.md records branches and next target.
+  Added bounded private current/pending classifier to inspect_runtime/story
+  trace: six audited vtables, reread rejection, no IDs/pointers/readiness.
+  10 synthetic groups + prior story fixture/full95 Python PASS. Actual observer
+  session20261203-101258-684:1451 samples/30s, request/no_operation observed,
+  scene confirmed; followup/service/cleanup not captured. Exit1672ms,
+  child/launcher0/profile0. STORY_IDENTITY.md; no checkpoint proof from this.
   Next: canonical checkpoint/attempt and host-issued objective mapping, then
   host event producer/journal and guest game apply. No live mission publishing
   or campaign support is enabled by this accepted read-only observation.

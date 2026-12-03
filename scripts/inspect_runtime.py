@@ -210,6 +210,9 @@ def main():
         public['story_context_candidates']['load_request'] = {
             key: story['load_request'][key]
             for key in ('status', 'loaded_world_verified')}
+        public['story_context_candidates']['load_chain'] = {
+            key: story['load_chain'][key]
+            for key in ('status', 'loaded_world_verified')}
         public['story_context_candidates']['script_progress'] = {
             key: story['script_progress'][key]
             for key in ('status', 'identity_verified', 'checkpoint_mapping_verified')}

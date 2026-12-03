@@ -98,6 +98,57 @@ ID и mode попадают только в частный отчёт inspect_ru
 загрузки. Никакая из этих величин пока не передаётся в сетевой протокол.
 Нужно отдельно найти и проверить подтверждение текущего mission/checkpoint.
 
+Статический разбор 2026-12-03 продолжил цепочку за запросом:
+update `0xb40570` и его owner `0xb6a7b7` показывают, что AL update
+не проверяется владельцем; нулевой результат SAVE reader может поставить
+следующую операцию и вернуть AL=1. Продолжения и их callback, включая
+очистку pending, закреплены audit. Карта и границы: [SAVE_RESTORE.md](SAVE_RESTORE.md).
+`load_operation_return_is_world_ready` и `load_operation_absence_is_world_ready`
+в отчёте остаются false. Это не новый источник world authority.
+
+`story_audit.inspect_load_chain` добавляет в частный `inspect_runtime`/story
+trace классификацию **current и pending**, включая их несовпадение во время
+замены. Только шесть проверенных vtable: request, followup_select, SAVE writer,
+два service_wait и cleanup. Читаются точные object budgets4..32bytes; для двух
+service_wait доступен лишь локальный state0..3. Все остальные payload, ID,
+handle и process pointers не выдаются. Неизвестный тип не разыменовывается
+дальше первых4bytes; unknown/short/changed очищает обе классификации.
+
+Проверяются interface и оба operation pointers до/после, bodies читаются
+повторно; общий предел12 read callbacks/160bytes. Один и тот же current/pending
+не читается как два разных объекта. Даже no_operation перепроверяет header.
+Это не атомарность/ABA-защита/удержание engine reference и не game-ready.
+В публичном выводе остаются только status/loaded_world_verified=false.
+Full EXE hash/process handle проверяет вызывающий inspect_runtime.
+
+Synthetic10 groups PASS: шесть layouts, различающиеся/совпадающие pointers,
+все local states, short reads, unknown payload, header/body/vtable mutations,
+переполнение/выравнивание и отказ без частичных результатов. Предыдущий
+story fixture и full95 Python tests PASS. Первая ограниченная игровая проверка
+описана ниже; native DLL/протокол и сетевые полномочия не менялись.
+
+### 2026-12-03 — первый реальный load-chain trace
+
+Session20261203-101258-684: существующий nativebd046a9 observer и новый Python
+reader; отдельный профиль, windowed/DISPLAY2, audio watcher готов до запуска,
+mute подтверждён для exact owned PID. Два native Escape пропустили intro,
+обычный путь Enter остановлен на load_started (4keys/1453ms), player telemetry
+через2878ms; один снимок подтвердил Вито в переулке и цель отправиться к Джо.
+
+Пассивный trace30s/20ms: **1451 samples,7 retained, stop=duration**.
+Observed chain load_request/current=pending на20.63ms, снова no_operation
+на41.26ms; следующий наблюдавшийся request на1339.21ms, no_operation на2494.79ms.
+Не приписывать первый короткий интервал конкретному меню-действию.
+Все loaded_world_verified=false. Service-wait/followup/cleanup в выборку
+не попали: synthetic coverage шести layouts не стала их игровой приёмкой.
+20ms sampling может пропускать короткие операции; это не owner-thread capture.
+
+Штатный выход1672ms; child_exit_code=0, launcher_exit=0,
+original_profile_changed_files=0; worker/audio stderr пусты, игр не осталось.
+Observer-only run, новых avatar models не создавалось. Полный JSON/private
+trace и журналы остались в локальной сессии. Это acceptance чтения request /
+отсутствия операции в одной игре, не checkpoint proof и не campaign support.
+
 ## Ограничение обработчика Game Restore
 
 Статически проверена регистрация CGame в 0x5c9e8b..0x5c9eb8: accessor

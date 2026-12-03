@@ -79,6 +79,57 @@ def audit(path):
     match(0xb2d041, bytes.fromhex('508d4ffcc7003c349701c6400400897008e869f9ffff'))
     match(0xb2c9c0, bytes.fromhex('8b442404894114894110c20400'))
 
+    # Follow the queued load operation, including failure/replacement paths.
+    # The owner ignores its AL result and dispatches replacement operations;
+    # neither AL nor operation disappearance is a completed-world signal.
+    match(0x197343c + 4, struct.pack('<I', 0xb40570))
+    match(0xb6a7b7, bytes.fromhex('8b4e108b118b4204ffd08b4e10394e140f8441010000'))
+    match(0xb6a7d9, bytes.fromhex('8b4e14894e103bcb75d4'))
+    match(0xb406d1, bytes.fromhex('8b0d500cac018b018b56088b401452ffd085c00f85c3000000'))
+    match(0xb406ea, bytes.fromhex('8b0d480cac018b118b46088b521050ffd284c0747e'))
+    # A nonzero SAVE reader result can still enqueue the SAVE writer operation.
+    match(0xb40709, bytes.fromhex('8b460850e87ebf67008bc8e867be670083f8010f8526ffffff'))
+    match(0xb4074d, bytes.fromhex('c70744349701c6470400894708c7470c00000000e86ac2feff'))
+    # A zero reader result instead schedules 0x1973464. Both this path and the
+    # other error/allocation-refusal paths return AL=1 after replacing pending.
+    match(0xb4077d, bytes.fromhex('6a0ce8ac108cff83c40485c07450'))
+    match(0xb4079a, bytes.fromhex('c70064349701885004e828c2feff5fb0015ec3'))
+    match(0xb407ad, bytes.fromhex('6a20e87c108cff83c40485c07420'))
+    match(0xb407c6, bytes.fromhex('e855eaffff50b95839cc01e8fac1feff5fb0015ec3'))
+    match(0xb407db, bytes.fromhex('33c050b95839cc01e8e8c1feff5fb0015ec3'))
+    match(0x1973464 + 4, struct.pack('<I', 0xb3fcb0))
+    match(0xb3fcb3, bytes.fromhex('e8580466008b108bc88b82a8000000ffd085c0742d'))
+    match(0xb3fce1, bytes.fromhex('e85af8ffff50b95839cc01e8dfccfeff32c05ec3'))
+    match(0xb3fd05, bytes.fromhex('e8b6f9ffff50b95839cc01e8bbccfeff32c05ec3'))
+    match(0xb3fd19, bytes.fromhex('33c050b95839cc01e8aaccfeff32c05ec3'))
+    # Resolve the two follow-up constructors and their completion callbacks.
+    # The callback argument selects another operation even on its false path.
+    match(0xb3f586, bytes.fromhex('c70684409701c7460478409701894e1c'))
+    match(0xb3f6fb, bytes.fromhex('c706bc409701c74604b0409701'))
+    match(0x1974084 + 8, struct.pack('<I', 0xb2cc70))
+    match(0x19740bc + 8, struct.pack('<I', 0xb2cdb0))
+    for table, callback_table in ((0x1974084, 0x1974078), (0x19740bc, 0x19740b0)):
+        match(table + 4, struct.pack('<I', 0xb3e850))
+        match(table + 0x0c, struct.pack('<I', 0xb3e840))
+        match(callback_table, struct.pack('<I', 0xb3e8e0))
+    # Shared update dispatches slot+8(1) at state0, and slot+8(0) at state2.
+    # That argument is a lifecycle phase, not a successful-load boolean.
+    match(0xb3e853, bytes.fromhex('8b461483e800746483e801743283e801756a'))
+    match(0xb3e875, bytes.fromhex('8b168b42086a008bcec7461000000000ffd0c7461403000000b0015ec3'))
+    match(0xb3e892, bytes.fromhex('8b168b420cffd084c07532'))
+    match(0xb3e8ad, bytes.fromhex('c7461000000000c7461403000000b0015ec3'))
+    match(0xb3e8bf, bytes.fromhex('8b068b50086a01ffd2c7461401000000b0015ec3'))
+    match(0xb3e840, bytes.fromhex('b001c3'))
+    # Service callback this is main+4: its second argument goes to main+0x0c,
+    # then main+0x14 becomes state2. It never inspects the first argument.
+    match(0xb3e8e0, bytes.fromhex('8b442408894108c7411002000000b001c20800'))
+    match(0xb2cc70, bytes.fromhex('807c240400568bf1746b'))
+    match(0xb2ccf3, bytes.fromhex('c7005c3497015e89442404b95839cc01e9c8fcffff'))
+    match(0xb2cdb0, bytes.fromhex('807c240400568bf17445'))
+    match(0xb2ce0d, bytes.fromhex('c7005c3497015e89442404b95839cc01e9aefbffff'))
+    match(0x197345c + 4, struct.pack('<I', 0xb2cc30))
+    match(0xb2cc55, bytes.fromhex('6a00b95c39cc01e8fffaffff32c0c3'))
+
     # Lua SaveGame resolves an asynchronous request ticket and then an object.
     # The ticket is generated separately from the Lua numeric argument.
     match(0x196e1f0, b'SaveGame\0')
@@ -351,6 +402,18 @@ def audit(path):
                 neighboring_clear_main_offset=0x68,
                 load_operation_vtable='0197343c',
                 load_operation_save_id_offset=8,
+                load_operation_update='00b40570',
+                load_operation_result_ignored_by_owner=True,
+                load_reader_zero_followup_vtable='01973464',
+                load_reader_zero_path_returns_true=True,
+                load_followup_update='00b3fcb0',
+                load_followup_callback_methods=['00b2cc70', '00b2cdb0'],
+                load_followup_shared_update='00b3e850',
+                load_followup_service_callback='00b3e8e0',
+                load_followup_callback_argument_is_success=False,
+                load_followup_terminal_update='00b2cc30',
+                load_operation_return_is_world_ready=False,
+                load_operation_absence_is_world_ready=False,
                 load_request_mode_interface_offset=0x64,
                 lua_save_binding='00ad6620',
                 lua_save_request_method='00b6e130',
