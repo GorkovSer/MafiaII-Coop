@@ -80,6 +80,47 @@ def data_fixture():
 
 
 class LayerTests(unittest.TestCase):
+    def test_owner_comparison_reports_addresses_without_instance_claims(self):
+        loaded, _ = run(data_fixture(), selected=5, data_owners=True)
+        same = layer.compare_data_owner_bindings(loaded, copy.deepcopy(loaded))
+        self.assertEqual(same['status'], 'compared_candidates')
+        self.assertEqual(same['same_address_count'], 2)
+        self.assertEqual(same['changed_address_count'], 0)
+        self.assertFalse(same['instance_continuity_verified'])
+        changed = copy.deepcopy(loaded)
+        changed['callbacks'][0]['data_owner_binding']['owner_candidate'] += 0x1000
+        delta = layer.compare_data_owner_bindings(loaded, changed)
+        self.assertEqual((delta['same_address_count'], delta['changed_address_count']), (1, 1))
+        self.assertNotIn('owner_candidate', str(delta))
+        self.assertFalse(delta['checkpoint_identity_verified'])
+        self.assertFalse(delta['loaded_world_verified'])
+
+    def test_owner_comparison_absent_differs_from_missing_opt_in(self):
+        loaded, _ = run(data_fixture(), selected=5, data_owners=True)
+        absent = copy.deepcopy(loaded);absent['callbacks'] = absent['callbacks'][2:]
+        self.assertEqual(layer.compare_data_owner_bindings(absent, loaded)['added_count'], 2)
+        self.assertEqual(layer.compare_data_owner_bindings(loaded, absent)['removed_count'], 2)
+        plain, _ = run(data_fixture(), selected=5)
+        self.assertEqual(layer.compare_data_owner_bindings(plain, loaded)['status'],
+                         'unavailable_bindings')
+
+    def test_owner_comparison_rejects_partial_malformed_or_promoted_evidence(self):
+        loaded, _ = run(data_fixture(), selected=5, data_owners=True)
+        invalid = [None, {}, dict(loaded, layer_id=8), dict(loaded, status='changed_during_read'),
+                   dict(loaded, callbacks=[{}]*(layer.MAX_CALLBACKS+1))]
+        for field, value in (('owner_candidate', True), ('owner_candidate', 0xffffffff),
+                             ('owner_candidate', 0), ('embedded_offset', 0),
+                             ('lifetime_verified', True), ('loaded_world_verified', True)):
+            changed = copy.deepcopy(loaded)
+            changed['callbacks'][0]['data_owner_binding'][field] = value
+            invalid.append(changed)
+        duplicate = copy.deepcopy(loaded);duplicate['callbacks'].append(duplicate['callbacks'][0])
+        invalid.append(duplicate)
+        for candidate in invalid:
+            result = layer.compare_data_owner_bindings(loaded, candidate)
+            self.assertEqual(result['status'], 'unavailable_bindings')
+            self.assertNotIn('same_address_count', result)
+
     def test_data_owner_bindings_are_opt_in_and_never_lifetime_proof(self):
         memory = data_fixture()
         plain, calls = run(memory, selected=5)

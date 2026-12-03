@@ -143,11 +143,18 @@
   owner bindings, bounded prefix reads and closing rereads, whole-catalogue
   refusal on null/mismatch/short/mutated input. Default read coverage unchanged;
   private pointers only, all lifetime/checkpoint/world flags remain false.
-  Focused14 groups/full139 Python PASS (17.290s), no native/runtime changes
-  or game launch. Actual binding captures pending. Next: one isolated muted
-  menu/Continue/replay/menu batch, compare candidate bindings with existing
-  load/epoch evidence; trace serialized fields/children before authority.
-  Details/limits: SAVE_RESTORE.md. Continue in this same branch/PR32.
+  Actual session20261203-192702-121: menu/Continue/replay/menu/Continue again,
+  counts23/25/25/23/25, bound owners0/2/2/0/2. Same two addresses across replay;
+  after menu both removed, next Continue both changed. Three load pairs/scenes
+  confirmed. Replay proves owner pointer is not an attempt identity. Native
+  quit1594ms, child0/launcher0/profile0, audio/worker errors empty, all closed.
+  Added bounded address-free offline comparison; missing opt-in != absent
+  registration; all identity/world proof flags false. Focused17/full142 Python
+  PASS (17.204s). No native changes; SAVE hook/models/network disabled for batch.
+  Next: serialized meanings/child contracts and state changes within an owner,
+  causal attempt scope/retirement before authority. Do not repeat this same
+  batch for the already accepted pointer counterexample. SAVE_RESTORE.md.
+  Continue in this same branch/PR32; overall campaign remains ~20%.
 
 Состояние предыдущей передачи 2026-12-02. По прямому поручению пользователя «загрузи все изменения
 в основной репозиторий» интеграционный [PR33](https://github.com/GorkovSer/MafiaII-Coop/pull/33)

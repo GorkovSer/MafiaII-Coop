@@ -665,3 +665,45 @@ private bindings alongside existing load/epoch/quest evidence. Treat all of
 that as lifetime candidates. Trace owner+0xb4 writers/serialized meanings and
 child contracts before proposing an authority producer; mission apply stays
 closed. No new two-PC or campaign acceptance is claimed by these tests.
+
+### Actual owner binding batch and bounded comparison
+
+Inspector49add80 / unchanged accepted native4876562, session20261203-192702-121:
+menu -> Continue -> Replay Mission -> end mission/main menu -> Continue again.
+All five catalogues returned observed_registrations. DATA counts23/25/25/23/25;
+known bound owners0/2/2/0/2. Both owners retained their addresses across replay,
+then disappeared from the catalogue at the main menu. After Continue again both
+candidate addresses differed from the first Continue. All three load_started/
+load_finished pairs were observed; log epochs0/1/2 occurred. Vito/alley/HUD
+visually confirmed after each load, and main menu confirmed after ending mission.
+
+This is a concrete counterexample to using the DATA owner pointer as a load
+attempt identity: replay performed another load while both candidate addresses
+were unchanged. Different addresses after main-menu reload likewise do not
+prove canonical checkpoint identity or complete object lifetime. No callback
+destructor execution was traced; only bounded registration/binding snapshots.
+
+The game was windowed on DISPLAY2 with the owned audio watcher ready before
+launch, two native intro Escapes and observed muted session. Native normal quit
+1594ms, child0/launcher0/original_profile_changed_files0, worker/audio errors
+empty. All owned game/worker/watcher processes ended. SAVE-call hook, visual
+model/network paths disabled (zero SAVE/visual rows); no model lifetime or
+network acceptance is claimed by this observer-only batch. Raw snapshots and
+comparison report remain private.
+
+Added `compare_data_owner_bindings(before, after)` for bounded offline checking
+of these catalogue results. It returns address-free added/removed/same-address/
+changed-address counts, with instance/checkpoint/world proof flags always false.
+Keys are table plus serialized registration identifier candidates; they are not
+canonical object IDs. Missing opt-in data for a known row is unavailable rather
+than an absent registration. Partial catalogues, duplicate candidate keys, invalid
+owner shapes/addresses or promoted proof flags yield unavailable with no counts.
+It performs no memory reads or writes. The actual four adjacent transitions
+were checked through this helper; direct first/second Continue comparison gives
+two changed addresses. Focused17 groups/full142 Python PASS (17.204s), including
+unchanged addresses without continuity claims and absent-vs-unavailable cases.
+
+Next: trace actual serialized meanings/child contracts and possible candidate
+state changes within one owner. Do not repeat this same batch merely to confirm
+the unchanged-pointer counterexample. A host-issued attempt needs causal
+evidence and explicit scope retirement; mission publication/apply remain closed.

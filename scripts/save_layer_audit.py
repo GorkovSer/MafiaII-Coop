@@ -175,3 +175,58 @@ def inspect_layer_registrations(read_bytes, executable, layer_id=8, *, data_owne
 def inspect_postload_registrations(read_bytes, executable):
     """Compatibility entry point for the original bounded layer8 catalogue."""
     return inspect_layer_registrations(read_bytes, executable, 8)
+
+
+def compare_data_owner_bindings(before, after):
+    """Address-only batch comparison, never persistent object/attempt identity.
+
+    No memory access or addresses in the output. Missing opt-in evidence for
+    a known registration is unavailable, not equivalent to an absent owner.
+    """
+    result = dict(status='unavailable_bindings', instance_continuity_verified=False,
+                  checkpoint_identity_verified=False, loaded_world_verified=False)
+
+    def collect(catalogue):
+        if (not isinstance(catalogue, dict) or catalogue.get('layer_id') != 5 or
+                catalogue.get('status') != 'observed_registrations' or
+                catalogue.get('registration_order_observed') is not True):
+            raise ValueError('unavailable_bindings')
+        rows = catalogue.get('callbacks')
+        if not isinstance(rows, list) or len(rows) > MAX_CALLBACKS:
+            raise ValueError('unavailable_bindings')
+        found = {}
+        for row in rows:
+            if not isinstance(row, dict):
+                raise ValueError('unavailable_bindings')
+            table = row.get('vtable_candidate')
+            if table not in (0x18f4e84, 0x195ae48):
+                continue
+            offset, reader = ((0x24, 0x4d7e20) if table == 0x18f4e84 else (0x10, 0x882750))
+            identifier = row.get('identifier_candidate')
+            binding = row.get('data_owner_binding')
+            if (type(identifier) is not int or not 0 <= identifier <= 0xffffffff or
+                    row.get('read_method_candidate') != reader or not isinstance(binding, dict)):
+                raise ValueError('unavailable_bindings')
+            owner = binding.get('owner_candidate')
+            if (binding.get('status') != 'observed_constructor_binding' or
+                    binding.get('embedded_offset') != offset or type(owner) is not int or
+                    owner <= 0 or owner & 3 or owner > 0x100000000-offset-16 or
+                    any(binding.get(flag) is not False for flag in (
+                        'lifetime_verified', 'checkpoint_identity_verified', 'loaded_world_verified'))):
+                raise ValueError('unavailable_bindings')
+            key = table, identifier
+            if key in found:
+                raise ValueError('unavailable_bindings')
+            found[key] = owner
+        return found
+
+    try:
+        old, new = collect(before), collect(after)
+    except ValueError:
+        return result
+    shared = old.keys() & new.keys()
+    result.update(status='compared_candidates', added_count=len(new.keys()-old.keys()),
+                  removed_count=len(old.keys()-new.keys()),
+                  same_address_count=sum(old[key] == new[key] for key in shared),
+                  changed_address_count=sum(old[key] != new[key] for key in shared))
+    return result
