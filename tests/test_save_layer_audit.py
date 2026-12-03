@@ -1,0 +1,139 @@
+import copy
+from pathlib import Path
+import struct
+import subprocess
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+import save_layer_audit as layer
+
+
+def words(*values):
+    return struct.pack('<'+'I'*len(values), *values)
+
+
+def fixture():
+    memory = {layer.SERVICE_GLOBAL: words(0x1000)}
+    memory[0x1000] = words(layer.SERVICE_TABLE, 0x9000, 0, 0x4000, 11, 0, 0x2000, 11)
+    tree = {}
+    def build(lo, hi, parent):
+        if lo >= hi:
+            return 0x2000
+        mid = (lo+hi)//2
+        at = 0x2100+mid*32
+        tree[mid] = at
+        left, right = build(lo, mid, at), build(mid+1, hi, at)
+        memory[at] = words(left, parent, right, mid, 0x3000+mid*32)+b'\0'*4
+        return at
+    root = build(0, 11, 0x2000)
+    memory[0x2000] = words(tree[0], root, tree[10], 0, 0)+b'\0\1\0\0'
+    shape = tree[8]
+    memory[0x3100] = words(layer._name_hash('LAYER_POSTLOAD'), 0x5000, 0x500c, 0x5010,
+                           0, 0x6000, 3, 8)
+    memory[0x5000] = words(0x7000, 0x7010, 0x7020)
+    memory[0x7000] = words(0x8000, 30, 0xffffffff)
+    memory[0x7010] = words(layer.APPLICATION_TABLE, 20, 0)
+    memory[0x7020] = words(0x8010, 10, 100)
+    memory[0x8000] = words(0, 0x500000)
+    memory[layer.APPLICATION_TABLE] = words(0, layer.APPLICATION_READER)
+    memory[0x8010] = words(0, 0x500010)
+    assert shape in memory
+    return memory
+
+
+def run(memory, mutate=None):
+    calls = []
+    def read(at, size):
+        calls.append((at, size))
+        if mutate:
+            replacement = mutate(at, size, calls)
+            if replacement is not None:
+                return replacement
+        data = memory.get(at)
+        return data if data is None or len(data) <= size else data[:size]
+    result = layer.inspect_postload_registrations(read, lambda address: address in (
+        0x500000, 0x500010, layer.APPLICATION_READER))
+    return result, calls
+
+
+class LayerTests(unittest.TestCase):
+    def test_ordered_catalogue_not_execution_or_world_proof(self):
+        result, calls = run(fixture())
+        self.assertEqual(result['status'], 'observed_registrations')
+        self.assertEqual(result['application_slots'], [1])
+        self.assertEqual([r['priority_candidate'] for r in result['callbacks']], [-1, 0, 100])
+        self.assertTrue(result['registration_order_observed'])
+        self.assertFalse(result['execution_order_verified'])
+        self.assertFalse(result['all_layers_success_verified'])
+        self.assertFalse(result['loaded_world_verified'])
+        self.assertLessEqual(len(calls), layer.MAX_READS)
+        self.assertLessEqual(sum(size for _, size in calls), layer.MAX_READ_BYTES)
+        self.assertEqual(calls[-1], (layer.SERVICE_GLOBAL, 4))
+
+    def test_manager_layer_and_reader_guards(self):
+        for at, offset, value in ((0x1000, 0, 0), (0x1000, 0x10, 10),
+                                  (0x1000, 0x1c, 12), (0x3100, 0, 1),
+                                  (0x3100, 0x1c, 9), (layer.APPLICATION_TABLE, 4, 0x500000),
+                                  (0x8010, 4, 0xdeadbeec)):
+            m = fixture()
+            block = bytearray(m[at]);struct.pack_into('<I', block, offset, value);m[at] = bytes(block)
+            r, _ = run(m)
+            self.assertEqual(r['callbacks'], [], (at, r))
+            self.assertFalse(r['registration_order_observed'])
+
+    def test_tree_parent_bounds_cycle_sentinel_missing(self):
+        for at, offset, value in ((0x2200, 4, 0), (0x2200, 12, 11),
+                                  (0x21a0, 8, 0x21a0), (0x21a0, 8, 0x2000)):
+            m = fixture();block = bytearray(m[at]);struct.pack_into('<I', block, offset, value);m[at] = bytes(block)
+            r, _ = run(m);self.assertEqual(r['callbacks'], [])
+        m = fixture();m[0x2000] = m[0x2000][:21]+b'\0'+m[0x2000][22:]
+        self.assertEqual(run(m)[0]['status'], 'unknown_tree')
+
+    def test_vector_and_callback_bounds_duplicates_priority(self):
+        for begin, end, capacity in ((0x5001, 0x500c, 0x5010), (0x5000, 0x4ffc, 0x5010),
+                                      (0, 4, 4), (0x5000, 0x5204, 0x5204),
+                                      (0x5000, 0x500c, 0x5404)):
+            m = fixture();block = bytearray(m[0x3100]);struct.pack_into('<3I', block, 4, begin, end, capacity);m[0x3100] = bytes(block)
+            self.assertEqual(run(m)[0]['callbacks'], [])
+        for block in (words(0x7000, 0x7000, 0x7020), words(0x7020, 0x7010, 0x7000)):
+            m = fixture();m[0x5000] = block;self.assertEqual(run(m)[0]['callbacks'], [])
+        m = fixture();m[0x7020] = words(0x8010, 20, 100)
+        self.assertEqual(run(m)[0]['status'], 'invalid_registration_order')
+
+    def test_empty_vector_and_shared_class_table(self):
+        m = fixture();block = bytearray(m[0x3100]);struct.pack_into('<3I', block, 4, 0, 0, 0);m[0x3100] = bytes(block)
+        r, _ = run(m);self.assertEqual(r['status'], 'observed_registrations');self.assertEqual(r['callbacks'], [])
+        m = fixture();m[0x7020] = words(0x8000, 10, 100)
+        r, _ = run(m);self.assertEqual(len(r['callbacks']), 3)
+
+    def test_short_reads_overlaps_and_mutation_clear_everything(self):
+        for at in fixture():
+            m = fixture();m[at] = m[at][:-1]
+            r, _ = run(m)
+            # Only search-path entries and actual catalogue bodies are read.
+            if r['status'] != 'observed_registrations':
+                self.assertEqual(r['callbacks'], [])
+        m = fixture();m[0x5000] = words(0x7000, 0x7004, 0x7020)
+        self.assertEqual(run(m)[0]['status'], 'overlapping_layout')
+        initial, calls = run(fixture());self.assertTrue(initial['callbacks'])
+        for target in set(calls):
+            def mutate(at, size, history):
+                if (at, size) == target and history.count(target) == 2:
+                    value = bytearray(fixture()[at]);value[0] ^= 1;return bytes(value)
+            r, _ = run(fixture(), mutate)
+            self.assertEqual(r['status'], 'changed_during_read', target)
+            self.assertEqual(r['callbacks'], [])
+
+    def test_one_shot_cli_guard_before_process_access(self):
+        script = Path(__file__).resolve().parents[1]/'scripts/inspect_runtime.py'
+        for sampling in ('--sample-seconds', '--story-sample-seconds'):
+            r = subprocess.run([sys.executable, '-B', str(script), '0', '--output', 'unused.json',
+                                '--save-postload-callbacks', sampling, '1'], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 2)
+            self.assertIn('POSTLOAD catalogue requires a one-shot', r.stderr)
+            self.assertNotIn('OpenProcess', r.stderr)
+
+
+if __name__ == '__main__':
+    unittest.main()

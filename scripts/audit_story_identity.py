@@ -273,6 +273,32 @@ def audit(path):
     match(0x11c491a, bytes.fromhex('c6470400c6470501c744241009000000'))
     match(0x11c4938, bytes.fromhex('8b5424148d4e30518b481083c62456526a00e8b1fcffff'))
     match(0x11c468b, bytes.fromhex('8b48108b018b40048d54241052ffd0'))
+    # POSTLOAD event33 is emitted inside Application's callback, before its
+    # return and before the dispatcher can check/advance other callbacks. This
+    # is not a transaction-wide all-layers-success barrier.
+    match(0x11c5b9f, bytes.fromhex('8b5424108d4e30518b4e045752c6462000518b4810eb0e'))
+    match(0x11c5bb6, bytes.fromhex('8b4424108d5630528b5604575052'))
+    match(0x507d81, bytes.fromhex('8b761085f67409803e000f8514feffff'))
+    match(0x507d5a, bytes.fromhex('83f8080f85f3000000'))
+    match(0x507e28, bytes.fromhex('e8e3f3c5008b106a008bc88b42106a21ffd0'))
+    match(0x507e3a, bytes.fromhex('8b0d580cac0180791c007426e8f5bacb00'))
+    match(0x507e4b, bytes.fromhex('5f5eb0015b83c410c20400'))
+    # Stream dispatcher tests callback result, then reads the next key; the
+    # zero-stream vector continues and ANDs all results without short circuit.
+    match(0x11c469a, bytes.fromhex('8b4c24348039008ad875078bcfe804eb650084db7426'))
+    match(0x11c46b0, bytes.fromhex('8b178b42046a208bcfffd08944242c3bc675ad'))
+    match(0x11c4713, bytes.fromhex('8b0e8b118b52048d44241050ffd283c60422d83b750875e8'))
+    match(0x11c472b, bytes.fromhex('5f5e5d8ac35b83c414c21000'))
+    # ID-indexed layer map and ascending signed-priority registration vector.
+    # This is catalogue order, not the non-null stream's serialized key order.
+    match(0x11c3c65, bytes.fromhex('39700c7d058b4008eb048bd08b008078150074ec'))
+    match(0x11ca3a8, bytes.fromhex('3b461073538d4c2410518d542408528d4e14e89198ffff'))
+    match(0x11ca3c8, bytes.fromhex('8b7010578b7c24108b4704'))
+    match(0x11ca14e, bytes.fromhex('8b442410895e1889461c'))
+    match(0x11ca1ae, bytes.fromhex('8b168d78ff8b4424248b580833c9395a087f33'))
+    match(0x11ca1c1, bytes.fromhex('8b04be3958087c42'))
+
+
     match(0x11c4615, bytes.fromhex('bec59d1c81b9e83e8f01b04c69f693010001'))
     match(0x18f3ee8, b'LAST\0')
     match(0x11ca364, bytes.fromhex('4783ff0b7ca6'))
@@ -507,6 +533,9 @@ def audit(path):
                 save_layer_read_dispatcher='011c4600',
                 save_layers={str(i): name for i, (_, _, name) in enumerate(layers)},
                 save_layer_callbacks_verified=False,
+                application_postload_event33_inside_callback=True,
+                postload_dispatch_can_continue_after_callback=True,
+                event33_is_all_layers_success_barrier=False,
                 application_progress_read_callback='00507b30',
                 script_variables_global='01abfe24',
                 script_progress_names=['missionNumber', 'missionPart'],

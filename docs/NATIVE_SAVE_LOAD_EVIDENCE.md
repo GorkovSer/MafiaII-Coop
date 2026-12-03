@@ -1,7 +1,7 @@
 # Opt-in observation of native SAVE file reads
 
 2026-12-03. Native call observation accepted in one game; explicit stop marker
-source/fixture accepted, complete rebuild/game verification pending.
+accepted in one game after a complete rebuild/test-probe.
 This records the causal virtual call that the stale stream digest alone cannot
 establish. No mission publication, checkpoint generation or guest apply.
 
@@ -115,3 +115,78 @@ static analyzer PASS. The path guard budgets the longer .stop suffix before
 copying; the maximum-path regression refuses without patching. Next rebuild/package, create marker in a live isolated
 session, require restored=1, then replay via the original target with no new
 records and normal exit. Default launcher/config remains unchanged.
+
+## Actual explicit stop and original-target replay
+
+Native4876562 complete warnings-as-errors/provenance build and test-probe PASS.
+Private session20261203-113142-263: Continue produced one result0/owner_match1
+record and a scene-confirmed alley. Operator then created a fresh empty .stop
+marker. The callback logged requested=1 and restored=1 captured=1. Native Replay
+Mission subsequently produced the second load_started/load_finished pair and the
+same playable scene with **no additional save_load_call records**. The marker
+was not deleted/rearmed. Native normal quit1563ms, child0/launcher0/profile0;
+worker/audio errors empty. Muted/windowed DISPLAY2, two intro Escapes. No visual
+model/network test enabled. This accepts the explicit opt-in stop path for this
+one-game scenario, not arrival of event39 or DLL unload with calls in flight.
+
+The separate checksum-failure/recovery batch is recorded below. This observation
+remains default-off and provides no loaded-world/checkpoint/guest-apply proof.
+
+## Actual checksum refusal, cancel and recovery
+
+Native4876562, separate disposable profiles, approved seed/originals preserved.
+Only one payload byte was flipped without updating the checksum; exact private
+original bytes were retained outside that disposable profile.
+
+- Session20261203-113326-621 changed the disposable seed before process startup.
+  Continue selected a different known valid save and returned0. One load pair
+  occurred, but the captured view was black/loading; do not claim alley/gameplay
+  visual acceptance. This is not an actual negative return test. Explicit Stop
+  restored1/captured1, normal quit1157ms, child0/launcher0/profile0.
+- Session20261203-113438-677 started from a healthy isolated copy. Once the Story
+  menu was ready, that session's own save was opened exclusively and changed.
+  Continue and three further Enter attempts returned-3 four times, same callback
+  owner. All four were BEFORE any load_started; epoch/load-start counters stayed0.
+  The native warning was visually confirmed. Left/Enter and hover/Enter did not
+  cancel: Enter retried. Native Escape cancelled and returned to the main menu.
+  The disposable file was restored byte-for-byte from its own private backup;
+  ordinary Continue then returned0, produced the first load pair and the alley
+  with Vito/HUD. Stop restored1/captured5. Normal quit1641ms, child0/launcher0/
+  profile0; worker/audio errors empty. Muted/windowed DISPLAY2 throughout.
+
+This distinguishes failed read retries from successful engine load events, and
+shows why pre-start checksum corruption can silently change the chosen input.
+It does not prove every recovery branch, inner-layer restore, checkpoint identity,
+full save format, host-issued attempt lifetime or network synchronization.
+
+## Bounded offline verifier
+
+`scripts/save_load_audit.py <private probe.log> --output <new private report.json>`
+scans all source bytes (64MiB/4096-byte-line budgets), validates known rows,
+sequence/capture bounds, integer/proof flags, callback counters and thread match.
+It retains at most16 call records. Private JSON contains source hash/IDs/threads;
+stdout contains aggregate counts only. Output uses exclusive creation; malformed
+input produces no report. Existing source/report files are never overwritten.
+
+Associations are **candidate log-order evidence**, not atomic snapshots or a
+cross-thread causal clock. Only the latest unconsumed zero result from the owner
+can associate with a same-thread load_started; nonzero/foreign reads invalidate
+it. Same-counter/same-thread load_finished can complete that candidate pair.
+A read cannot be reused for another load. Restored-original loads remain
+unmatched. Missing/contended records may prevent association; the tool never
+claims a complete event stream or world/checkpoint proof. One previously claimed
+capture can finish after Stop (count is a snapshot); further late captures are
+refused. EOF can leave a load/capture incomplete without inventing completion.
+
+12 synthetic groups PASS, including four failures/cancel/recovery, wrong thread,
+read reuse, interruption, malformed fields/counters, stop race contract, foreign
+restoration, budgets/UTF8/BOM/digest and exclusive CLI privacy. Full Python125
+PASS. All four actual logs audited: first batch3 candidate pairs/no restore;
+explicit-stop batch1 candidate pair plus1 unmatched original-target load;
+pre-start fallback1 pair/restore; late-corruption4 nonzero +1 zero/1 pair/restore.
+No captures after restoration in these runs. Raw reports stay private.
+
+Next owning-source target: correlate successful file input with stable story
+DATA/INIT lifetime and inner restore failure/cancellation, then design an explicit
+host-issued attempt scope. Keep checkpoint/world producer closed until that
+physical evidence is reviewed; never publish from file return/counter/hash alone.

@@ -1,0 +1,137 @@
+"""Bounded read-only POSTLOAD registration catalogue, never execution proof."""
+import struct
+
+SERVICE_GLOBAL = 0x1ac0c48
+SERVICE_TABLE = 0x190c70c
+APPLICATION_TABLE = 0x18f4f54
+APPLICATION_READER = 0x507f60
+MAX_CALLBACKS = 128
+MAX_CAPACITY = 256
+MAX_READ_BYTES = 16 * 1024
+MAX_READS = 600
+
+
+def _name_hash(name):
+    value = 0x811c9dc5
+    for byte in name.encode('ascii'):
+        value = ((value * 0x1000193) ^ byte) & 0xffffffff
+    return value
+
+
+def inspect_postload_registrations(read_bytes, executable):
+    """Caller pins the complete EXE/base/process. No refs, calls or writes.
+
+    Catalogue order belongs to the null-stream vector dispatcher. Non-null
+    SAVE sections choose callbacks by serialized keys, not this vector index.
+    Bracketed rereads detect visible mutation; they cannot exclude ABA.
+    """
+    result = dict(status='unavailable', callbacks=[], application_slots=[],
+                  registration_order_observed=False, execution_order_verified=False,
+                  all_layers_success_verified=False, loaded_world_verified=False)
+    snapshots = {}
+    spent = reads = 0
+
+    def raw(at, size):
+        nonlocal spent, reads
+        if not at or at & 3 or not 0 < size <= MAX_READ_BYTES or at > 0x100000000-size:
+            raise ValueError('invalid_address')
+        reads += 1
+        spent += size
+        if reads > MAX_READS or spent > MAX_READ_BYTES:
+            raise ValueError('read_budget')
+        value = read_bytes(at, size)
+        if value is None or len(value) != size:
+            raise ValueError('unavailable')
+        return value
+
+    def take(at, size):
+        if at in snapshots:
+            if len(snapshots[at]) != size:
+                raise ValueError('overlapping_layout')
+            return snapshots[at]
+        if any(at < other+len(value) and other < at+size for other, value in snapshots.items()):
+            raise ValueError('overlapping_layout')
+        value = raw(at, size)
+        snapshots[at] = value
+        return value
+
+    try:
+        root = take(SERVICE_GLOBAL, 4)
+        service = struct.unpack('<I', root)[0]
+        header = take(service, 32)
+        if struct.unpack_from('<I', header)[0] != SERVICE_TABLE:
+            raise ValueError('unknown_service')
+        hash_count = struct.unpack_from('<I', header, 0x10)[0]
+        head, count = struct.unpack_from('<II', header, 0x18)
+        if hash_count != 11 or count != 11:
+            raise ValueError('incomplete_layers')
+        sentinel = take(head, 24)
+        if sentinel[0x15] != 1:
+            raise ValueError('unknown_tree')
+        node = struct.unpack_from('<I', sentinel, 4)[0]
+        parent = head
+        lower, upper = -1, 11
+        visited = set()
+        layer = None
+        while node != head:
+            if node in visited or len(visited) >= count:
+                raise ValueError('tree_budget_or_cycle')
+            visited.add(node)
+            entry = take(node, 24)
+            left, actual_parent, right, key, value = struct.unpack_from('<5I', entry)
+            if entry[0x15] or actual_parent != parent or not lower < key < upper:
+                raise ValueError('invalid_tree')
+            if key == 8:
+                layer = value
+                break
+            parent = node
+            if key < 8:
+                node, lower = right, key
+            else:
+                node, upper = left, key
+        if layer is None:
+            raise ValueError('missing_postload')
+        shape = take(layer, 32)
+        hash_, begin, end, capacity = struct.unpack_from('<4I', shape)
+        if hash_ != _name_hash('LAYER_POSTLOAD') or struct.unpack_from('<I', shape, 0x1c)[0] != 8:
+            raise ValueError('unknown_layer')
+        if ((begin | end | capacity) & 3 or not begin <= end <= capacity or
+                (not begin and (end or capacity))):
+            raise ValueError('invalid_vector')
+        amount = (end-begin)//4
+        if amount > MAX_CALLBACKS or (capacity-begin)//4 > MAX_CAPACITY:
+            raise ValueError('callback_budget')
+        vector = take(begin, amount*4) if amount else b''
+        objects, identifiers, callbacks, application = set(), set(), [], []
+        last_priority = None
+        for slot, pointer in enumerate(struct.unpack('<'+'I'*amount, vector)):
+            if pointer in objects:
+                raise ValueError('duplicate_callback')
+            objects.add(pointer)
+            object_ = take(pointer, 12)
+            table, identifier, priority = struct.unpack('<IIi', object_)
+            if identifier in identifiers or (last_priority is not None and priority < last_priority):
+                raise ValueError('invalid_registration_order')
+            identifiers.add(identifier)
+            last_priority = priority
+            methods = take(table, 8)
+            reader = struct.unpack_from('<I', methods, 4)[0]
+            if not executable(reader):
+                raise ValueError('unknown_reader')
+            known = table == APPLICATION_TABLE and reader == APPLICATION_READER
+            if table == APPLICATION_TABLE and not known:
+                raise ValueError('changed_application_reader')
+            callbacks.append(dict(slot=slot, identifier_candidate=identifier,
+                                  priority_candidate=priority, vtable_candidate=table,
+                                  read_method_candidate=reader, application_reader=known))
+            if known:
+                application.append(slot)
+        # Inner bodies close before the service/global, which are reread last.
+        for at, value in reversed(tuple(snapshots.items())):
+            if raw(at, len(value)) != value:
+                raise ValueError('changed_during_read')
+        result.update(status='observed_registrations', callbacks=callbacks,
+                      application_slots=application, registration_order_observed=True)
+    except (ValueError, struct.error) as error:
+        result['status'] = str(error)
+    return result

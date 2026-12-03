@@ -15,6 +15,7 @@ from audit_game import PE
 from factory_audit import inspect_factory
 from story_audit import inspect_story
 from save_stream_audit import inspect_save_stream
+from save_layer_audit import inspect_postload_registrations
 from entity_audit import inspect_entity
 from story_trace import collect_story_trace, validate_trace_options
 from datastore_audit import inspect_datastore
@@ -28,6 +29,8 @@ def main():
     parser.add_argument('--sample-seconds', type=float, default=0)
     parser.add_argument('--story-sample-seconds', type=float, default=0)
     parser.add_argument('--story-interval-ms', type=int, default=100)
+    parser.add_argument('--save-postload-callbacks', action='store_true',
+                        help='One-shot private POSTLOAD registration catalogue; not execution/world proof')
     parser.add_argument('--save-consumed-prefix', action='store_true',
                         help='One-shot private consumed-prefix hash, max2MiB; not loaded-checkpoint proof')
     parser.add_argument('--story-variables', action='store_true',
@@ -46,6 +49,8 @@ def main():
             raise ValueError('Sample duration must be between 0 and 60 seconds')
         if args.sample_seconds and args.story_sample_seconds:
             raise ValueError('Choose position sampling or story sampling for one observation window')
+        if args.save_postload_callbacks and (args.sample_seconds or args.story_sample_seconds):
+            raise ValueError('POSTLOAD catalogue requires a one-shot inspection without sampling')
         if args.save_consumed_prefix and (args.sample_seconds or args.story_sample_seconds):
             raise ValueError('Consumed-prefix hashing requires a one-shot inspection without sampling')
     except ValueError as error:
@@ -140,6 +145,9 @@ def main():
                 result['save_manager_candidate']['ids'].append(u32(record+8) if record else None)
         result['story_context_candidates'] = inspect_story(
             game, u32, read, result['save_manager_candidate']['ids'])
+        if args.save_postload_callbacks:
+            result['story_context_candidates']['postload_registrations'] = inspect_postload_registrations(
+                read, lambda target: bool((pe.section_at_va(target) or {}).get('executable')))
         if args.save_consumed_prefix:
             result['story_context_candidates']['save_stream'] = inspect_save_stream(u32, read, True)
         if args.story_variables:
@@ -223,6 +231,11 @@ def main():
         public['story_context_candidates']['save_stream'] = {
             key: story['save_stream'][key]
             for key in ('status', 'payload_extent_verified', 'loaded_world_verified')}
+        if args.save_postload_callbacks:
+            postload = story['postload_registrations']
+            public['story_context_candidates']['postload_registrations'] = {
+                key: postload[key] for key in ('status', 'execution_order_verified', 'loaded_world_verified')}
+            public['story_context_candidates']['postload_registrations']['callback_count'] = len(postload['callbacks'])
         public['story_context_candidates']['script_progress'] = {
             key: story['script_progress'][key]
             for key in ('status', 'identity_verified', 'checkpoint_mapping_verified')}

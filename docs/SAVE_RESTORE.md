@@ -436,3 +436,58 @@ appends the returned pointer. These spans are pinned exact-byte checks.
 Object addresses therefore cannot survive restoration as instance identities.
 Prefix validation, full stream error propagation and cross-client apply remain
 unaudited; a completed child reader does not prove completed world restoration.
+
+
+## 2026-12-03 — event33 is inside a layer callback
+
+The pinned audit now also covers the continuation after Application POSTLOAD:
+0x507e28..0x507e38 dispatches event0x21 (33) through the event manager. The same
+callback then checks another subsystem and can call0x11c3940 before returning
+AL1 at0x507e4d/0x507e6e. Thus the observer's load_finished occurs **inside** this
+callback, before it returns to the SAVE dispatcher, not at a proven transaction
+commit barrier.
+
+For a non-null stream, dispatcher0x11c4698 calls a registered reader, checks its
+result at0x11c46ac, then reads another key and loops0x11c46c1->0x11c4670 until LAST.
+For a null stream,0x11c471f calls each vector reader and ANDs results at0x11c4724,
+continuing even after a zero result. These are static control-flow capabilities;
+the actual ordering of other registered POSTLOAD callbacks after Application
+has not been established in the tested scene. Do not claim a later failure was
+observed merely because continuation is possible.
+
+Both service read branches0x11c5b9f/0x11c5bb6 pass service+0x30 as the final
+dispatch argument. The dispatcher puts that pointer at callback-context+0x10;
+Application POSTLOAD reads/checks it at0x507d81 before event33. This links the
+already audited mutable context byte to the callback, but does not establish all
+writers or its full failure/cancellation contract. No setter/API/hook was added.
+Exact-byte audit on the full pinned EXE PASS; report now explicitly marks
+application_postload_event33_inside_callback=true and
+event33_is_all_layers_success_barrier=false. Physical-world verification remains
+false. Next: registration/order and all writers of the context flags, then
+transaction-wide success/withdrawal and DATA/INIT lifetime evidence.
+
+
+### Opt-in bounded registration catalogue (source stage)
+
+`inspect_runtime.py <pid> --output <new private.json> --save-postload-callbacks`
+adds a one-shot private POSTLOAD catalogue. Sampling combinations are refused
+before process access. Default inspection is unchanged. Complete pinned EXE/base
+checks remain mandatory. It reads the signed ID lookup path in the service's
+11-layer map, validates layer8/hash, vector bounds/ascending signed priority,
+unique callback pointers/IDs, executable reader targets and the known Application
+vtable/thunk. At most128 callbacks/256 capacity,600 reads/16KiB including closing
+rereads; these are diagnostic budgets, not engine capacities. Foreign/mutating/
+short/overlapping layouts return no partial callbacks. Roots close last.
+
+All addresses/IDs/priorities/slots remain private; stdout adds status/count and
+false execution/world proof flags only. Bracketed rereads do not exclude ABA or
+acquire engine references. Catalogue order is the null-stream vector order;
+non-null section execution follows serialized keys. Even Application being the
+last vector entry would not prove the last executed callback/all-layers success.
+
+Seven synthetic groups PASS (ordered/equal-class/empty vectors; invalid manager,
+layer, method, tree, bounds, duplicates, priority, all observed-body mutations,
+short reads, overlap, and one-shot CLI guard). Pinned insertion/lookup exact-byte
+audit PASS; full Python132 PASS. Actual catalogue/game acceptance pending. Next: capture menu and
+loaded catalogues on one owned muted/windowed instance, retain raw output locally,
+then inspect any concrete handlers that can execute after Application.

@@ -75,21 +75,34 @@
   quest240groups/214observed/0terminal (budget ended before third load).
   Normal exit/child0/launcher0/profile0. Next: causal native file-read evidence,
   failed/aborted loads and overwritten save. SAVE_INPUT_EVIDENCE.md.
-- New opt-in native SaveLoadObservation records actual virtual file-read
-  returns via one owned atomic vtable cell; default untouched, original call/
-  arguments/result/last-error preserved, isolated profile capture only, bounded
-  records and owned restoration. O0/O2 ABI/refusal/thread/budget fixture and
-  clang static analysis/pinned bytes PASS. Full runtime/game pending; see
-  NATIVE_SAVE_LOAD_EVIDENCE.md, including initial test-caller fault/correction.
-  b66c150 full build/test-probe PASS; additional review reproduced Stop-before-
-  claim race (RED exit3). Atomic claim/conditional rearm + active-call guard
-  fixes it; O0/O2 regression PASS. Native00631be full build/test-probe PASS;
-  actual session20261203-112523-571:3 read returns0/thread match and three
-  scene-confirmed loads, normal quit1609ms/child0/launcher0/profile0.
-  Shutdown39 did not arrive: no actual restoration claim. New empty private
-  .stop marker polls owner/cadence only; O0/O2/static analysis PASS. Fresh
-  marker-source full build and actual restore/replay acceptance pending.
-  Longer .stop path budget checked before copies, boundary regression included.
+- Default-off SaveLoadObservation: original native file-read call/result/error
+  preserved; isolated profile, bounded capture, one owned vtable pointer only.
+  Stop-before-claim race reproduced RED/fixed; O0/O2/static analysis PASS.
+  Native4876562 full build/test-probe PASS. Empty private .stop owner/cadence
+  restores slot; actual replay after restore works without new capture records.
+  Shutdown39 does not arrive on observed normal exits; never assume it does.
+  Three-load batch and explicit-stop/replay accepted, exits0/profile0.
+- Actual checksum batch: corruption before startup silently selected another
+  valid save (not a negative-return test). Corruption after menu-ready produced
+  4 actual result-3 returns, no load_started/epoch0. Enter retries; Escape cancels.
+  Exact disposable-file restoration then Continue -> result0/scene/load pair.
+  Stop restored1/captured5; quit1641ms/child0/launcher0/profile0. No original save
+  modification. NATIVE_SAVE_LOAD_EVIDENCE.md documents both runs/limitations.
+- New bounded offline save_load_audit.py:12 synthetic groups/full125 Python PASS,
+  all4 actual logs validated; candidate log-order associations only, no authority.
+  Unmatched original-target loads remain unmatched; Stop's claimed late capture
+  allowed once, never treated as a new valid scope. Raw evidence private.
+  Next: stable story DATA/INIT lifetime and inner failure/cancel evidence before
+  any host-issued attempt/world producer. Keep mission publication/apply closed.
+- Pinned static follow-up: event33 is sent inside Application POSTLOAD before
+  callback return; dispatcher can continue to further keys/readers. Context
+  +0x10 aliases service+0x30. Exact-byte audit PASS, no game calls/patches.
+  Actual POSTLOAD callback order/all context writers still unknown.
+  SAVE_RESTORE.md: do not promote load_finished to all-layers success.
+- Added opt-in one-shot POSTLOAD registration catalogue, read-only/bounded,
+  root/body reread refusal and private addresses only; seven synthetic groups
+  PASS/full132 Python PASS, pinned lookup/insertion bytes PASS. Actual game catalogue pending.
+  Default inspect/launcher/native runtime unchanged. SAVE_RESTORE.md.
 
 Состояние предыдущей передачи 2026-12-02. По прямому поручению пользователя «загрузи все изменения
 в основной репозиторий» интеграционный [PR33](https://github.com/GorkovSer/MafiaII-Coop/pull/33)
