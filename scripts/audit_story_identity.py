@@ -308,6 +308,16 @@ def audit(path):
     match(0x4ec948+7*4, struct.pack('<I',0x4ec8d4))
     match(0x4ec8d4, bytes.fromhex('8b451083f8ff7412c1e0040345483b454c7507c74510ffffffff'))
     match(0x4ec8ee, bytes.fromhex('c6457200c64573018b6d4c85ed7434'))
+    # Priority31's POSTLOAD arm may skip a missing looked-up object, continue
+    # its stream loop, then return AL1. Generic reader success is not proof
+    # that every serialized target existed/restored; actual misses unobserved.
+    match(0x10e87c0, bytes.fromhex('a17ce6ab01c3'))
+    match(0x11353fd, bytes.fromhex('83f805740983f8080f853a010000'))
+    match(0x1135497, bytes.fromhex('83f8080f859a000000558bcbe84894feff'))
+    match(0x11354ed, bytes.fromhex('85f6744584db7441'))
+    match(0x1135536, bytes.fromhex('8b5c2414836c2410010f85dffeffff'))
+    match(0x1135545, bytes.fromhex('5f5e5db0015b81c4a8000000c20400'))
+
 
     match(0x11ca1ae, bytes.fromhex('8b168d78ff8b4424248b580833c9395a087f33'))
     match(0x11ca1c1, bytes.fromhex('8b04be3958087c42'))
@@ -549,6 +559,7 @@ def audit(path):
                 save_layer_callbacks_verified=False,
                 application_postload_event33_inside_callback=True,
                 postload_dispatch_can_continue_after_callback=True,
+                postload_reader31_missing_object_may_return_true=True,
                 event33_is_all_layers_success_barrier=False,
                 application_progress_read_callback='00507b30',
                 script_variables_global='01abfe24',

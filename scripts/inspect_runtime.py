@@ -15,7 +15,7 @@ from audit_game import PE
 from factory_audit import inspect_factory
 from story_audit import inspect_story
 from save_stream_audit import inspect_save_stream
-from save_layer_audit import inspect_postload_registrations
+from save_layer_audit import inspect_postload_registrations, inspect_layer_registrations
 from entity_audit import inspect_entity
 from story_trace import collect_story_trace, validate_trace_options
 from datastore_audit import inspect_datastore
@@ -29,6 +29,8 @@ def main():
     parser.add_argument('--sample-seconds', type=float, default=0)
     parser.add_argument('--story-sample-seconds', type=float, default=0)
     parser.add_argument('--story-interval-ms', type=int, default=100)
+    parser.add_argument('--save-layer-callbacks', type=int, choices=range(11), action='append', default=[],
+                        help='One-shot private layer0..10 registration catalogue; repeat up to11 distinct layers')
     parser.add_argument('--save-postload-callbacks', action='store_true',
                         help='One-shot private POSTLOAD registration catalogue; not execution/world proof')
     parser.add_argument('--save-consumed-prefix', action='store_true',
@@ -49,6 +51,12 @@ def main():
             raise ValueError('Sample duration must be between 0 and 60 seconds')
         if args.sample_seconds and args.story_sample_seconds:
             raise ValueError('Choose position sampling or story sampling for one observation window')
+        if len(args.save_layer_callbacks) > 11 or len(set(args.save_layer_callbacks)) != len(args.save_layer_callbacks):
+            raise ValueError('Choose at most11 distinct SAVE layers')
+        if args.save_postload_callbacks and 8 in args.save_layer_callbacks:
+            raise ValueError('POSTLOAD already selects SAVE layer8')
+        if args.save_layer_callbacks and (args.sample_seconds or args.story_sample_seconds):
+            raise ValueError('SAVE layer catalogues require one-shot inspection without sampling')
         if args.save_postload_callbacks and (args.sample_seconds or args.story_sample_seconds):
             raise ValueError('POSTLOAD catalogue requires a one-shot inspection without sampling')
         if args.save_consumed_prefix and (args.sample_seconds or args.story_sample_seconds):
@@ -145,6 +153,11 @@ def main():
                 result['save_manager_candidate']['ids'].append(u32(record+8) if record else None)
         result['story_context_candidates'] = inspect_story(
             game, u32, read, result['save_manager_candidate']['ids'])
+        if args.save_layer_callbacks:
+            result['story_context_candidates']['layer_registrations'] = {
+                str(index): inspect_layer_registrations(read,
+                    lambda target: bool((pe.section_at_va(target) or {}).get('executable')), index)
+                for index in args.save_layer_callbacks}
         if args.save_postload_callbacks:
             result['story_context_candidates']['postload_registrations'] = inspect_postload_registrations(
                 read, lambda target: bool((pe.section_at_va(target) or {}).get('executable')))
@@ -231,6 +244,11 @@ def main():
         public['story_context_candidates']['save_stream'] = {
             key: story['save_stream'][key]
             for key in ('status', 'payload_extent_verified', 'loaded_world_verified')}
+        if args.save_layer_callbacks:
+            public['story_context_candidates']['layer_registrations'] = {
+                index: dict(status=value['status'], callback_count=len(value['callbacks']),
+                            execution_order_verified=False, loaded_world_verified=False)
+                for index, value in story['layer_registrations'].items()}
         if args.save_postload_callbacks:
             postload = story['postload_registrations']
             public['story_context_candidates']['postload_registrations'] = {

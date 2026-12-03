@@ -190,3 +190,27 @@ Next owning-source target: correlate successful file input with stable story
 DATA/INIT lifetime and inner restore failure/cancellation, then design an explicit
 host-issued attempt scope. Keep checkpoint/world producer closed until that
 physical evidence is reviewed; never publish from file return/counter/hash alone.
+
+
+## Default-off two-game network regression
+
+Native4876562 same runtime on both real clients on this PC, fixed100ms, pinned
+coop-anything bad_wifi seed1003, owned isolated/muted/windowed DISPLAY2 sessions:
+host20261203-115919-057; guest20261203-120000-684; replacement guest
+20261203-120212-336. SAVE observation config absent and zero save_load rows in
+all three. Guest D900ms, host D600ms, host pause2s/resume, guest normal quit and
+rejoin. Replacement saw two busy/backoff cycles then ready; fresh remote poses
+and the separated remote avatar were observed. Host and replacement guest both
+visually showed the other model, not just an overlapping initial clone.
+
+All seven model lifetimes balanced (host3/3, first guest2/2, replacement2/2).
+Native quit1578/1656/1609ms respectively; every child/launcher0/profile0,
+worker/audio errors empty. 529 delivery/timeline pairs (270/204/55), delay100ms,
+history/peak<=8, interval/eviction bounds checked. Remote position spans reflected
+both commanded movements; replacement's host was stationary after rejoin.
+Relay forwarded3257c2s/4056s2c and dropped131c2s/176s2c; normal RPC shutdown exit0.
+
+This is regression evidence that the observer integration with the new default-
+off diagnostic preserved these visual-network paths. It is not two-PC Radmin,
+controlled fixed/adaptive A/B, animation/combat/vehicle/campaign acceptance or a
+smoothness/FPS measurement. Raw session/packet reports stay private.

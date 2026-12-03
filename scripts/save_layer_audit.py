@@ -1,10 +1,13 @@
-"""Bounded read-only POSTLOAD registration catalogue, never execution proof."""
+"""Bounded read-only SAVE layer registration catalogues, never execution proof."""
 import struct
 
 SERVICE_GLOBAL = 0x1ac0c48
 SERVICE_TABLE = 0x190c70c
 APPLICATION_TABLE = 0x18f4f54
 APPLICATION_READER = 0x507f60
+LAYER_NAMES = ('LAYER_PREINIT', 'LAYER_INIT', 'LAYER_CLEANUP', 'LAYER_DATA_DEPENDENT',
+               'LAYER_PREREQUISITIES', 'LAYER_DATA', 'LAYER_DEPENDENCIES', 'LAYER_DONE',
+               'LAYER_POSTLOAD', 'LAYER_LOAD_FAILED', 'LAYER_CHECK_SAVE_ENABLED')
 MAX_CALLBACKS = 128
 MAX_CAPACITY = 256
 MAX_READ_BYTES = 16 * 1024
@@ -18,7 +21,7 @@ def _name_hash(name):
     return value
 
 
-def inspect_postload_registrations(read_bytes, executable):
+def inspect_layer_registrations(read_bytes, executable, layer_id=8):
     """Caller pins the complete EXE/base/process. No refs, calls or writes.
 
     Catalogue order belongs to the null-stream vector dispatcher. Non-null
@@ -28,6 +31,10 @@ def inspect_postload_registrations(read_bytes, executable):
     result = dict(status='unavailable', callbacks=[], application_slots=[],
                   registration_order_observed=False, execution_order_verified=False,
                   all_layers_success_verified=False, loaded_world_verified=False)
+    if type(layer_id) is not int or not 0 <= layer_id < len(LAYER_NAMES):
+        result['status'] = 'invalid_layer'
+        return result
+    result['layer_id'] = layer_id
     snapshots = {}
     spent = reads = 0
 
@@ -81,20 +88,20 @@ def inspect_postload_registrations(read_bytes, executable):
             left, actual_parent, right, key, value = struct.unpack_from('<5I', entry)
             if entry[0x15] or actual_parent != parent or not lower < key < upper:
                 raise ValueError('invalid_tree')
-            if key == 8:
+            if key == layer_id:
                 layer = value
                 break
             parent = node
-            if key < 8:
+            if key < layer_id:
                 node, lower = right, key
             else:
                 node, upper = left, key
         if layer is None:
-            raise ValueError('missing_postload')
+            raise ValueError('missing_layer')
         shape = take(layer, 36)
         _, begin, end, capacity = struct.unpack_from('<4I', shape)
         hash_ = struct.unpack_from('<I', shape, 0x20)[0]
-        if hash_ != _name_hash('LAYER_POSTLOAD') or struct.unpack_from('<I', shape, 0x1c)[0] != 8:
+        if hash_ != _name_hash(LAYER_NAMES[layer_id]) or struct.unpack_from('<I', shape, 0x1c)[0] != layer_id:
             raise ValueError('unknown_layer')
         if ((begin | end | capacity) & 3 or not begin <= end <= capacity or
                 (not begin and (end or capacity))):
@@ -136,3 +143,8 @@ def inspect_postload_registrations(read_bytes, executable):
     except (ValueError, struct.error) as error:
         result['status'] = str(error)
     return result
+
+
+def inspect_postload_registrations(read_bytes, executable):
+    """Compatibility entry point for the original bounded layer8 catalogue."""
+    return inspect_layer_registrations(read_bytes, executable, 8)

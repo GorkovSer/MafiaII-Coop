@@ -107,6 +107,24 @@
   return3 registrations, Application slot0/priority24 then31/33. Scene confirmed,
   normal quit1609ms/child0/launcher0/profile0; runtime SAVE hook disabled.
   Default inspect/launcher/native runtime unchanged. SAVE_RESTORE.md.
+  Following priority31 callback can skip a missing lookup object and still AL1;
+  exact bytes PASS, actual missing-object case unobserved. IDs/class not verified.
+- Native4876562 default-off regression: two actual clients/bad_wifi seed1003,
+  host115919057/guest120000684/replacement120212336. Separate avatars visible,
+  movement/pause/rejoin(two busy retries) accepted;7/7 model lifetimes, all
+  exits0/profile0.529 paired delivery rows, fixed100;7313 forwarded/307 dropped,
+  relay normal shutdown0. No SAVE rows/config. NATIVE_SAVE_LOAD_EVIDENCE.md.
+  Not two-PC/campaign/animation acceptance; existing scope limits unchanged.
+- Generalized the same read-only catalogue to --save-layer-callbacks0..10,
+  max11 distinct/one-shot, old POSTLOAD flag compatible. Ten focused groups
+  PASS/full135 Python PASS. Actual sourcef1853ff/session20261203-121055-165:
+  all11 menu/loaded catalogues accepted,108->110 registrations; only DATA5
+  adds2, all other catalogues identical. Scene confirmed, quit1563ms/all exits0/
+  profile0/audio errors0. No native changes. SAVE_RESTORE.md has next targets.
+  Next: pin/inspect newly present DATA readers4d7e20->4d7df0 and882750->882630,
+  their registration/removal lifetime and serialized fields; no world proof yet.
+  User requested ending tests and publishing now: all owned games/relay closed.
+  Do not launch another test as part of this checkpoint; await new task direction.
 
 Состояние предыдущей передачи 2026-12-02. По прямому поручению пользователя «загрузи все изменения
 в основной репозиторий» интеграционный [PR33](https://github.com/GorkovSer/MafiaII-Coop/pull/33)

@@ -517,3 +517,61 @@ handler lifetime are not established; do not name them checkpoint IDs or call
 these functions. The priority vector does not establish actual non-null SAVE
 section order. Next owning-source targets:0x11352c0 and0x4ec7a0/0x4aef40 plus
 serialized callback-key order and final transaction outcome.
+
+
+### Priority31 target can report success while skipping an object
+
+Pinned target0x11352c0 uses context layer5/8 for its stream loops. Layer8's arm
+at0x1135497 calls lookup0x111e8f0 with a serialized32-bit word. A null result
+branches0x11354ed->0x1135536, skips that object's follow-up calls, continues the
+remaining entries and reaches unconditional AL1 at0x1135548. Getter0x10e87c0
+returns the manager from0x1abe67c. Class/word semantics and object lifetime remain
+unverified; these are not identified as quest/checkpoint IDs. Exact-byte/full-EXE
+audit PASS. No actual missing object or failure was observed in the game test.
+
+This is another reason to avoid deriving physical restore agreement from the
+callback's AL alone: a missing serialized target can be skipped without a false
+return. Next: map those entries/lookup contract and distinguish optional/skipped
+objects from required mission state before proposing a physical-world producer.
+
+
+### Reuse the catalogue for INIT/DATA and other layers
+
+`--save-layer-callbacks <0..10>` can be repeated for up to11 distinct layers in
+one inspection/process handle. For example layer1/5 select INIT/DATA. Existing
+`--save-postload-callbacks` remains compatible with layer8; selecting8 twice is
+refused. Duplicate/out-of-range choices and all sampling combinations are rejected
+before OpenProcess. The same bounded reader/hash/ID/vector/reread checks are
+reused for each selected layer. Totals are bounded by11 times the per-layer
+budget; observations across layers are not atomic or an execution trace.
+
+Private output `layer_registrations` retains addresses/IDs/priorities; public
+output contains only status/count/false execution/world flags. Ten focused test
+groups cover all11 selections, compatibility, invalid selectors without memory
+reads, and early CLI refusals. Full Python135 PASS; actual selection capture is recorded below.
+
+
+### Actual all-layer catalogue acceptance
+
+Inspection source f1853ff, native4876562 observer-only session20261203-121055-165.
+All11 selections returned observed_registrations in menu and after Continue.
+Counts for layers0..10: menu4/11/21/10/9/23/9/10/3/7/1 (108 total), loaded
+4/11/21/10/9/25/9/10/3/7/1 (110 total). Only DATA/layer5 changed: two additions,
+no removals. Every other catalogue matched. Known Application registrations
+were0/1/4/8/9/10, QUEST_MANAGER2/3/6, datastore5, corroborating pinned source.
+These are registrations, not a trace of execution or completed restoration.
+
+New DATA targets are vtable0x18f4e84/read0x4d7e20/priority26 and
+vtable0x195ae48/read0x882750/priority23. Initial read-only disassembly shows both
+check layer5 and delegate through callback+0x0c to0x4d7df0 and0x882630. Their
+class/fields/lifetime are not yet established; these initial targets have not
+been added to the exact-byte audit. Next developer should pin and inspect them,
+then inspect registration/removal lifetime and serialized data before proposing
+any checkpoint or physical-world proof. Do not equate registration presence
+with a loaded mission instance.
+
+Alley/Vito/HUD visually confirmed. Mute ready before launch, two intro Escapes,
+DISPLAY2/windowed. Native normal quit1563ms, child0/launcher0/profile0;
+worker/audio errors empty. SAVE-call observation/model/network tests disabled.
+Raw menu/loaded JSON stays private. Full Python135 passed before this capture;
+no code changes after that test run. User then requested ending tests/publishing.

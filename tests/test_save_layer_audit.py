@@ -42,7 +42,7 @@ def fixture():
     return memory
 
 
-def run(memory, mutate=None):
+def run(memory, mutate=None, selected=None):
     calls = []
     def read(at, size):
         calls.append((at, size))
@@ -52,8 +52,9 @@ def run(memory, mutate=None):
                 return replacement
         data = memory.get(at)
         return data if data is None or len(data) <= size else data[:size]
-    result = layer.inspect_postload_registrations(read, lambda address: address in (
-        0x500000, 0x500010, layer.APPLICATION_READER))
+    executable = lambda address: address in (0x500000, 0x500010, layer.APPLICATION_READER)
+    result = (layer.inspect_postload_registrations(read, executable) if selected is None else
+              layer.inspect_layer_registrations(read, executable, selected))
     return result, calls
 
 
@@ -124,6 +125,42 @@ class LayerTests(unittest.TestCase):
             r, _ = run(fixture(), mutate)
             self.assertEqual(r['status'], 'changed_during_read', target)
             self.assertEqual(r['callbacks'], [])
+
+    def test_all_layer_selection_and_compatibility(self):
+        for selected in range(11):
+            m = fixture()
+            node = 0x2100+selected*32
+            block = bytearray(m[node]);struct.pack_into('<I', block, 16, 0xa000);m[node] = bytes(block)
+            block = bytearray(m[0x3100]);struct.pack_into('<I', block, 0x1c, selected)
+            struct.pack_into('<I', block, 0x20, layer._name_hash(layer.LAYER_NAMES[selected]))
+            m[0xa000] = bytes(block)
+            r, _ = run(m, selected=selected)
+            self.assertEqual(r['status'], 'observed_registrations', selected)
+            self.assertEqual(r['layer_id'], selected)
+        self.assertEqual(run(fixture())[0], run(fixture(), selected=8)[0])
+
+    def test_invalid_layer_is_refused_without_any_reads(self):
+        for selected in (-1, 11, True, 8.0, '8', None):
+            def no_read(*args):
+                self.fail('invalid selection touched memory')
+            r = layer.inspect_layer_registrations(no_read, no_read, selected)
+            self.assertEqual(r['status'], 'invalid_layer')
+            self.assertEqual(r['callbacks'], [])
+
+    def test_layer_cli_bounds_and_exclusive_choices_before_process_access(self):
+        script = Path(__file__).resolve().parents[1]/'scripts/inspect_runtime.py'
+        cases = [(['--save-layer-callbacks', '11'], 'invalid choice'),
+                 (['--save-layer-callbacks', '-1'], 'invalid choice'),
+                 (['--save-layer-callbacks', '1', '--sample-seconds', '1'], 'one-shot'),
+                 (['--save-layer-callbacks', '5', '--story-sample-seconds', '1'], 'one-shot'),
+                 (['--save-layer-callbacks', '1', '--save-layer-callbacks', '1'], 'distinct'),
+                 (['--save-layer-callbacks', '8', '--save-postload-callbacks'], 'already selects')]
+        for arguments, message in cases:
+            r = subprocess.run([sys.executable, '-B', str(script), '0', '--output', 'unused.json']+
+                               arguments, capture_output=True, text=True)
+            self.assertEqual(r.returncode, 2, arguments)
+            self.assertIn(message, r.stderr)
+            self.assertNotIn('OpenProcess', r.stderr)
 
     def test_one_shot_cli_guard_before_process_access(self):
         script = Path(__file__).resolve().parents[1]/'scripts/inspect_runtime.py'
