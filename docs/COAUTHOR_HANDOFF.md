@@ -81,6 +81,15 @@
   records and owned restoration. O0/O2 ABI/refusal/thread/budget fixture and
   clang static analysis/pinned bytes PASS. Full runtime/game pending; see
   NATIVE_SAVE_LOAD_EVIDENCE.md, including initial test-caller fault/correction.
+  b66c150 full build/test-probe PASS; additional review reproduced Stop-before-
+  claim race (RED exit3). Atomic claim/conditional rearm + active-call guard
+  fixes it; O0/O2 regression PASS. Native00631be full build/test-probe PASS;
+  actual session20261203-112523-571:3 read returns0/thread match and three
+  scene-confirmed loads, normal quit1609ms/child0/launcher0/profile0.
+  Shutdown39 did not arrive: no actual restoration claim. New empty private
+  .stop marker polls owner/cadence only; O0/O2/static analysis PASS. Fresh
+  marker-source full build and actual restore/replay acceptance pending.
+  Longer .stop path budget checked before copies, boundary regression included.
 
 Состояние предыдущей передачи 2026-12-02. По прямому поручению пользователя «загрузи все изменения
 в основной репозиторий» интеграционный [PR33](https://github.com/GorkovSer/MafiaII-Coop/pull/33)

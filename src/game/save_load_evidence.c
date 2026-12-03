@@ -8,20 +8,28 @@
 _Static_assert(sizeof(void *)==4,"Pinned x86 virtual-call ABI required");
 int CoopProfileWasRedirected(void);
 typedef int (__attribute__((thiscall)) *LoadFile)(void *,uint32_t);
-static wchar_t evidence[MAX_PATH];
-static volatile LONG enabled,busy,owner_thread;
+static wchar_t evidence[MAX_PATH],stop_file[MAX_PATH];
+static ULONGLONG next_stop_check;
+/* enabled:0 closed,1 armed,2 capture already claimed. Stop closes atomically;
+   finishing a claimed capture must never turn closed back into armed. */
+static volatile LONG enabled,busy,owner_thread,active_calls;
 static int installed;
-static uint32_t count,limit;
+static volatile LONG count;
+static uint32_t limit;
 
 #ifdef COOP_SAVE_LOAD_EVIDENCE_TEST
 extern volatile LONG *CoopSaveLoadTestSlot(void);
 extern int __attribute__((thiscall)) CoopSaveLoadTestOriginal(void *,uint32_t);
 extern int CoopSaveLoadTestSignature(void);
 extern int CoopSaveLoadTestBackend(void *);
+extern void CoopSaveLoadTestClaimed(void);
+extern ULONGLONG CoopSaveLoadTestNow(void);
 #define SLOT CoopSaveLoadTestSlot()
 #define ORIGINAL CoopSaveLoadTestOriginal
 #define SIGNATURE() CoopSaveLoadTestSignature()
 #define BACKEND(self) CoopSaveLoadTestBackend(self)
+#define CLAIMED() CoopSaveLoadTestClaimed()
+#define NOW() CoopSaveLoadTestNow()
 #else
 #define SLOT ((volatile LONG *)(uintptr_t)0x190c6c8)
 #define ORIGINAL ((LoadFile)(uintptr_t)0x11c3340)
@@ -38,6 +46,8 @@ static int backend(void *self) {
 }
 #define SIGNATURE() signature()
 #define BACKEND(self) backend(self)
+#define CLAIMED() ((void)0)
+#define NOW() GetTickCount64()
 #endif
 
 static void append(const char *line,int size) {
@@ -50,22 +60,28 @@ static void append(const char *line,int size) {
 static int __attribute__((thiscall,force_align_arg_pointer)) on_load(void *self,uint32_t id) {
     /* Preserve the original call/return and its Win32 last-error value even
        when capture is disabled, foreign, concurrent, full or cannot log. */
+    InterlockedIncrement(&active_calls);
     int result=ORIGINAL(self,id);
     DWORD error=GetLastError();
-    if(InterlockedCompareExchange(&enabled,0,0) && CoopProfileWasRedirected() &&
+    if(InterlockedCompareExchange(&enabled,0,0)==1 && CoopProfileWasRedirected() &&
        BACKEND(self) && InterlockedCompareExchange(&busy,1,0)==0) {
-        if(count<limit) {
-            ++count;
+        if(InterlockedCompareExchange(&enabled,2,1)==1) {
+          CLAIMED();
+          if((uint32_t)InterlockedCompareExchange(&count,0,0)<limit) {
+            LONG sequence=InterlockedIncrement(&count);
             DWORD thread=GetCurrentThreadId();
             DWORD owner=(DWORD)InterlockedCompareExchange(&owner_thread,0,0);
             char line[384];int n=snprintf(line,sizeof(line),
                 "save_load_call sequence=%lu ms=%llu thread=%lu id=%lu result=%d owner_match=%u world_verified=0 checkpoint_verified=0\r\n",
-                (unsigned long)count,(unsigned long long)GetTickCount64(),
+                (unsigned long)sequence,(unsigned long long)GetTickCount64(),
                 (unsigned long)thread,(unsigned long)id,result,(unsigned int)(owner && owner==thread));
             append(line,n);
+          }
+          InterlockedCompareExchange(&enabled,1,2);
         }
         InterlockedExchange(&busy,0);
     }
+    InterlockedDecrement(&active_calls);
     SetLastError(error);
     return result;
 }
@@ -92,21 +108,23 @@ int CoopSaveLoadEvidenceStop(void) {
     }
     installed=0;
     char line[128];int n=snprintf(line,sizeof(line),
-        "save_load_hook restored=1 captured=%lu\r\n",(unsigned long)count);
+        "save_load_hook restored=1 captured=%lu\r\n",(unsigned long)InterlockedCompareExchange(&count,0,0));
     append(line,n);return 1;
 }
 int CoopSaveLoadEvidenceStart(const wchar_t *path) {
-    if(installed || InterlockedCompareExchange(&busy,0,0)) return 1;
-    enabled=owner_thread=0;count=0;limit=8;evidence[0]=0;
+    if(installed || InterlockedCompareExchange(&busy,0,0) ||
+       InterlockedCompareExchange(&active_calls,0,0)) return 1;
+    enabled=owner_thread=0;count=0;limit=8;evidence[0]=stop_file[0]=0;next_stop_check=0;
     if(!path || wcslen(path)>=MAX_PATH) return 1;
     wchar_t ini[MAX_PATH],profile[MAX_PATH],value[32];
     wcscpy(ini,path);wchar_t *tail=wcsrchr(ini,L'\\');
     if(!tail) return 0;
     *tail=0;
-    if(wcslen(ini)+wcslen(L"\\save-load-observe.ini")>=MAX_PATH ||
+    if(wcslen(ini)+wcslen(L"\\save-load-observe.stop")>=MAX_PATH ||
        wcslen(ini)+wcslen(L"\\profile-localappdata")>=MAX_PATH) return 1;
     wcscpy(profile,ini);wcscat(profile,L"\\profile-localappdata");
     wcscat(ini,L"\\save-load-observe.ini");
+    wcscpy(stop_file,ini);wcscpy(wcsrchr(stop_file,L'.'),L".stop");
     GetPrivateProfileStringW(L"save_load_observation",L"enabled",L"0",value,32,ini);
     if(!wcscmp(value,L"0")) return 0;
     if(wcscmp(value,L"1")) return 1;
@@ -134,5 +152,19 @@ int CoopSaveLoadEvidenceStart(const wchar_t *path) {
 void CoopSaveLoadEvidenceEvent(unsigned int id) {
     if(!InterlockedCompareExchange(&enabled,0,0)) return;
     InterlockedCompareExchange(&owner_thread,(LONG)GetCurrentThreadId(),0);
-    if(id==39) CoopSaveLoadEvidenceStop();
+    if(id==39) {CoopSaveLoadEvidenceStop();return;}
+    /* Explicit private stop request, only on the registered callback owner and
+       ordinary/menu/pause cadence. No default polling, file deletion or rearm. */
+    if((id!=3 && id!=4 && id!=22) ||
+       (DWORD)InterlockedCompareExchange(&owner_thread,0,0)!=GetCurrentThreadId()) return;
+    ULONGLONG now=NOW();if(now<next_stop_check) return;next_stop_check=now+500;
+    HANDLE file=CreateFileW(stop_file,GENERIC_READ,
+        FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,NULL,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,NULL);
+    if(file==INVALID_HANDLE_VALUE) return;
+    LARGE_INTEGER size;int empty=GetFileSizeEx(file,&size) && size.QuadPart==0;
+    CloseHandle(file);
+    if(empty) {
+        const char *line="save_load_stop requested=1\r\n";
+        append(line,(int)strlen(line));CoopSaveLoadEvidenceStop();
+    }
 }
