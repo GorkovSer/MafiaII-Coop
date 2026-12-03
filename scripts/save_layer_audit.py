@@ -12,6 +12,7 @@ MAX_CALLBACKS = 128
 MAX_CAPACITY = 256
 MAX_READ_BYTES = 16 * 1024
 MAX_READS = 600
+MAX_DATA_CHILDREN = 64
 
 
 def _name_hash(name):
@@ -21,7 +22,8 @@ def _name_hash(name):
     return value
 
 
-def inspect_layer_registrations(read_bytes, executable, layer_id=8, *, data_owners=False):
+def inspect_layer_registrations(read_bytes, executable, layer_id=8, *, data_owners=False,
+                                data_state=False):
     """Caller pins the complete EXE/base/process. No refs, calls or writes.
 
     Catalogue order belongs to the null-stream vector dispatcher. Non-null
@@ -36,6 +38,9 @@ def inspect_layer_registrations(read_bytes, executable, layer_id=8, *, data_owne
         return result
     if type(data_owners) is not bool or (data_owners and layer_id != 5):
         result['status'] = 'invalid_owner_selection'
+        return result
+    if type(data_state) is not bool or (data_state and not data_owners):
+        result['status'] = 'invalid_state_selection'
         return result
     result['layer_id'] = layer_id
     snapshots = {}
@@ -158,6 +163,33 @@ def inspect_layer_registrations(read_bytes, executable, layer_id=8, *, data_owne
                     status='observed_constructor_binding', owner_candidate=owner,
                     embedded_offset=offset, lifetime_verified=False,
                     checkpoint_identity_verified=False, loaded_world_verified=False)
+                if data_state and table == 0x195ae48:
+                    begin, end, capacity = struct.unpack('<III', take(owner+0x44, 12))
+                    if ((begin | end | capacity) & 3 or not begin <= end <= capacity or
+                            (not begin and (end or capacity))):
+                        raise ValueError('invalid_data_children')
+                    amount_children = (end-begin)//4
+                    if amount_children > MAX_DATA_CHILDREN or (capacity-begin)//4 > MAX_CAPACITY:
+                        raise ValueError('data_children_budget')
+                    word = struct.unpack('<I', take(owner+0xb4, 4))[0]
+                    child_vector = take(begin, amount_children*4) if amount_children else b''
+                    children, seen_children = [], set()
+                    for child in struct.unpack('<'+'I'*amount_children, child_vector):
+                        if child in seen_children:
+                            raise ValueError('duplicate_data_child')
+                        seen_children.add(child)
+                        child_table = struct.unpack('<I', take(child, 4))[0]
+                        if not child_table or child_table & 3 or child_table > 0xffffffdc:
+                            raise ValueError('invalid_data_child_table')
+                        child_reader = struct.unpack('<I', take(child_table+0x20, 4))[0]
+                        if not executable(child_reader):
+                            raise ValueError('unknown_data_child_reader')
+                        children.append(dict(child_candidate=child, vtable_candidate=child_table,
+                                             read_method_candidate=child_reader))
+                    callback['data_state'] = dict(serialized_word_candidate=word, children=children,
+                                                 word_semantics_verified=False,
+                                                 checkpoint_identity_verified=False,
+                                                 loaded_world_verified=False)
             callbacks.append(callback)
             if known:
                 application.append(slot)

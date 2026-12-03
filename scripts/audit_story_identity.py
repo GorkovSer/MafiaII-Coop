@@ -372,6 +372,30 @@ def audit(path):
     match(0x882660, bytes.fromhex('8b0e8b018b502057ffd284c07417'))
     match(0x88266e, bytes.fromhex('8bcfe83b0bfa0083c6043b734875e3'))
     match(0x88267d, bytes.fromhex('5f5eb0015bc204005f5e32c05bc20400'))
+    # The same opaque word is written back as32 bits, followed by existing
+    # child writer calls. No checkpoint/counter/seed meaning is assigned.
+    match(0x195ae48, struct.pack('<I', 0x882730))
+    match(0x882730, bytes.fromhex('8b542404837a0405568b32b00175098b490c56e888feffff5ec20400'))
+    match(0x8825dd, bytes.fromhex('8b8bb40000006a20518bcfffd2'))
+    match(0x882600, bytes.fromhex('8b0e8b018b501c57ffd284c07417'))
+    match(0x8d630d, bytes.fromhex('89474489474889474c'))
+    match(0x8d6328, bytes.fromhex('8987b4000000'))
+    # Actual bounded child catalogue:18 tables, eight distinct read targets.
+    # Eleven tables use a no-op AL1 reader. This may be intentional for those
+    # child types; registration/count/success is not restored-world evidence.
+    child_readers = (
+        (0x195cd28, 0x892c30), (0x195d104, 0x893590), (0x195ccc0, 0x88bbc0),
+        (0x195ce94, 0x841170), (0x195cefc, 0x841170), (0x195cec8, 0x841170),
+        (0x195cd90, 0x841170), (0x195cdf8, 0x88bcf0), (0x195cd5c, 0x841170),
+        (0x195ccf4, 0x841170), (0x195ce2c, 0x893600), (0x195cdc4, 0x841170),
+        (0x195ce60, 0x841170), (0x195c9a4, 0x88c140), (0x195d2d4, 0x841170),
+        (0x195c9e0, 0x861e60), (0x195c578, 0x841170), (0x195cf3c, 0x841170))
+    for table, reader in child_readers:
+        match(table+0x20, struct.pack('<I', reader))
+    match(0x841170, bytes.fromhex('b001c20400'))
+    match(0x892c3d, bytes.fromhex('6a01ffd285c00f95c33a5e747412'))
+    match(0x892c4b, bytes.fromhex('8b46300fb68856010000518bcee893fdffff'))
+    match(0x892c5d, bytes.fromhex('885e745eb0015bc20400'))
 
 
     match(0x11ca1ae, bytes.fromhex('8b168d78ff8b4424248b580833c9395a087f33'))
@@ -621,6 +645,12 @@ def audit(path):
                 data_restore_reader26_can_discard_unresolved_entry=True,
                 data_restore_reader23='00882750',
                 data_restore_reader23_child_read_slot=0x20,
+                data_restore_reader23_child_write_slot=0x1c,
+                data_restore_reader23_serialized_word_offset=0xb4,
+                data_restore_reader23_serialized_word_bits=32,
+                data_restore_child_tables_pinned=len(child_readers),
+                data_restore_child_noop_reader='00841170',
+                data_restore_child_noop_table_count=11,
                 data_restore_reader23_empty_vector_may_return_true=True,
                 data_restore_reader23_child_false_aborts=True,
                 data_restore_owner_lifetime_verified=False,

@@ -155,6 +155,17 @@
   causal attempt scope/retirement before authority. Do not repeat this same
   batch for the already accepted pointer counterexample. SAVE_RESTORE.md.
   Continue in this same branch/PR32; overall campaign remains ~20%.
+- DATA state checkpoint: separate --save-data-state requires explicit owner
+  catalogue/layer5; bounded opaque word+0xb4/vector/child read slots, max64
+  children, existing read budget/closing rereads, whole-catalogue refusal.
+  Native unchanged.22 focused/full147 Python PASS (17.275s). Actual observer
+  session20261203-193523-088:25 callbacks/2 bound owners/18 child tables,
+  eight read targets;11 use pinned no-op AL1 reader841170. All18 slots/writer
+  word+child slots pinned/static PASS. Loaded scene confirmed, second snapshot
+  after guarded W unchanged (not mission transition evidence). Native quit
+  1546ms/child0/launcher0/profile0, audio/worker errors empty. Private snapshots;
+  no SAVE hook/models/network. Next: seven non-stub child contracts/owners and
+  opaque-word writers, not repeating pointer replay. SAVE_RESTORE.md.
 
 Состояние предыдущей передачи 2026-12-02. По прямому поручению пользователя «загрузи все изменения
 в основной репозиторий» интеграционный [PR33](https://github.com/GorkovSer/MafiaII-Coop/pull/33)

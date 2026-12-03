@@ -42,7 +42,7 @@ def fixture():
     return memory
 
 
-def run(memory, mutate=None, selected=None, data_owners=False):
+def run(memory, mutate=None, selected=None, data_owners=False, data_state=False):
     calls = []
     def read(at, size):
         calls.append((at, size))
@@ -55,7 +55,8 @@ def run(memory, mutate=None, selected=None, data_owners=False):
     executable = lambda address: address in (0x500000, 0x500010, layer.APPLICATION_READER,
                                              0x4d7e20, 0x882750)
     result = (layer.inspect_postload_registrations(read, executable) if selected is None else
-              layer.inspect_layer_registrations(read, executable, selected, data_owners=data_owners))
+              layer.inspect_layer_registrations(read, executable, selected, data_owners=data_owners,
+                                                 data_state=data_state))
     return result, calls
 
 
@@ -76,10 +77,82 @@ def data_fixture():
     memory[0xb000] = words(0x18f82ac, 0x13, 0, 0x18f8294, 0x18f828c, 0, 0, 0, 0)
     memory[0x195ae48] = words(0, 0x882750)
     memory[0x18f4e84] = words(0, 0x4d7e20)
+    memory[0xc044] = words(0xe000, 0xe008, 0xe010)
+    memory[0xc0b4] = words(1234)
+    memory[0xe000] = words(0xf000, 0xf010)
+    memory[0xf000] = words(0xf100)
+    memory[0xf010] = words(0xf100)
+    memory[0xf120] = words(0x500010)
     return memory
 
 
 class LayerTests(unittest.TestCase):
+    def test_data_state_is_separate_opt_in_and_keeps_proof_closed(self):
+        plain, calls = run(data_fixture(), selected=5, data_owners=True)
+        for at in (0xc044, 0xc0b4, 0xe000, 0xf000, 0xf010, 0xf120):
+            self.assertNotIn(at, [address for address, _ in calls])
+        result, calls = run(data_fixture(), selected=5, data_owners=True, data_state=True)
+        self.assertEqual(result['status'], 'observed_registrations')
+        state = result['callbacks'][0]['data_state']
+        self.assertEqual(state['serialized_word_candidate'], 1234)
+        self.assertEqual(len(state['children']), 2)
+        self.assertFalse(state['word_semantics_verified'])
+        self.assertFalse(state['checkpoint_identity_verified'])
+        self.assertFalse(state['loaded_world_verified'])
+        self.assertLessEqual(len(calls), layer.MAX_READS)
+        self.assertLessEqual(sum(size for _, size in calls), layer.MAX_READ_BYTES)
+        self.assertEqual(calls[-1], (layer.SERVICE_GLOBAL, 4))
+        self.assertNotIn('data_state', result['callbacks'][1])
+
+    def test_data_state_empty_and_bounded_vector_guards(self):
+        for vector, expected in ((words(0, 0, 0), 'observed_registrations'),
+                                 (words(0, 4, 4), 'invalid_data_children'),
+                                 (words(0xe001, 0xe008, 0xe010), 'invalid_data_children'),
+                                 (words(0xe000, 0xdffc, 0xe010), 'invalid_data_children'),
+                                 (words(0xe000, 0xe104, 0xe104), 'data_children_budget'),
+                                 (words(0xe000, 0xe008, 0xe404), 'data_children_budget')):
+            memory = data_fixture();memory[0xc044] = vector
+            result, _ = run(memory, selected=5, data_owners=True, data_state=True)
+            self.assertEqual(result['status'], expected)
+            if expected != 'observed_registrations':self.assertEqual(result['callbacks'], [])
+
+    def test_data_state_bad_child_reader_and_aliases_clear_partial_results(self):
+        for at, value, expected in ((0xe000, words(0xf000, 0xf000), 'duplicate_data_child'),
+                                    (0xf010, words(0), 'invalid_data_child_table'),
+                                    (0xf010, words(0xffffffff), 'invalid_data_child_table'),
+                                    (0xf120, words(0xdeadbeec), 'unknown_data_child_reader'),
+                                    (0xe000, words(0xf000, 0xc044), 'overlapping_layout')):
+            memory = data_fixture();memory[at] = value
+            result, _ = run(memory, selected=5, data_owners=True, data_state=True)
+            self.assertEqual(result['status'], expected)
+            self.assertEqual(result['callbacks'], [])
+
+    def test_data_state_short_and_changed_evidence_clear_catalogue(self):
+        for target in (0xc044, 0xc0b4, 0xe000, 0xf000, 0xf010, 0xf120):
+            memory = data_fixture();memory[target] = memory[target][:-1]
+            result, _ = run(memory, selected=5, data_owners=True, data_state=True)
+            self.assertEqual(result['status'], 'unavailable')
+            self.assertEqual(result['callbacks'], [])
+            def mutate(at, size, calls):
+                if at == target and calls.count((at, size)) == 2:
+                    changed = bytearray(data_fixture()[at]);changed[-1] ^= 1;return bytes(changed)
+            result, _ = run(data_fixture(), mutate, selected=5, data_owners=True, data_state=True)
+            self.assertEqual(result['status'], 'changed_during_read')
+            self.assertEqual(result['callbacks'], [])
+
+    def test_data_state_selection_guard_before_memory_or_process_access(self):
+        def no_read(*args):self.fail('invalid state request touched memory')
+        for owners, state in ((False, True), (True, 1), (True, 'yes')):
+            result = layer.inspect_layer_registrations(no_read, no_read, 5,
+                                                       data_owners=owners, data_state=state)
+            self.assertEqual(result['status'], 'invalid_state_selection')
+        script = Path(__file__).resolve().parents[1]/'scripts/inspect_runtime.py'
+        result = subprocess.run([sys.executable, '-B', str(script), '0', '--output',
+                                 'unused.json', '--save-data-state'], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('requires --save-data-owners', result.stderr)
+        self.assertNotIn('OpenProcess', result.stderr)
+
     def test_owner_comparison_reports_addresses_without_instance_claims(self):
         loaded, _ = run(data_fixture(), selected=5, data_owners=True)
         same = layer.compare_data_owner_bindings(loaded, copy.deepcopy(loaded))

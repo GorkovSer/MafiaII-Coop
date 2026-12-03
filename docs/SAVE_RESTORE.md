@@ -707,3 +707,51 @@ Next: trace actual serialized meanings/child contracts and possible candidate
 state changes within one owner. Do not repeat this same batch merely to confirm
 the unchanged-pointer counterexample. A host-issued attempt needs causal
 evidence and explicit scope retirement; mission publication/apply remain closed.
+
+### Bounded DATA23 state and child-reader catalogue
+
+New explicit `--save-data-state` requires `--save-data-owners` and selected
+layer5. Existing default catalogue and owner-only read coverage remain unchanged.
+For the pinned DATA23 constructor binding only, it reads the opaque word+0xb4,
+the pointer-vector header+0x44/+0x48/+0x4c, at most64 child pointers, each child's
+table pointer and virtual read slot+0x20. Capacity is bounded256; null/unaligned/
+reversed vectors, duplicate children, invalid tables, non-executable targets,
+short reads, overlaps or visible closing mutation reject the entire catalogue.
+All reads use the existing600-read/16KiB per-layer budget and closing rereads.
+No child calls, child state dumps, acquired references or writes are introduced.
+Private output retains candidates; public stdout still has only status/counts.
+Word semantics and checkpoint/world flags stay false. Mutable memory/ABA races
+remain possible; these are diagnostic snapshots, not safe persistent handles.
+
+Pinned writer0x8825d0 serializes owner+0xb4 as32 bits and calls existing child
+writer slots+0x1c; reader0x882630 stores the32-bit value and calls child slots
++0x20. Constructor initializes vector words and the opaque word to zero. These
+exact-byte facts do not identify the word as a counter/seed/checkpoint. Full
+pinned-EXE audit PASS.22 focused groups/full147 Python PASS (17.275s), including
+default coverage, empty/over-budget vectors, aliases/duplicate/invalid children,
+all extra-address short/changed reads, bounds, proof flags and pre-process CLI
+refusal. Native runtime/build unchanged.
+
+Actual observer-only session20261203-193523-088, unchanged native4876562:
+Continue reached Vito/alley/HUD; new mode returned observed_registrations with
+25 DATA callbacks, two constructor bindings and18 children/18 distinct tables.
+The child tables resolve to eight distinct read targets. Eleven target0x841170,
+whose pinned entire body is `AL=1; ret4` with no state restoration. This may be
+intentional for those child types; it is not evidence of a game defect. It does
+show why success/count alone cannot certify required story state. All18 read
+slots and that stub now pass exact-byte audit. Seven non-stub targets are
+0x892c30/0x893590/0x88bbc0/0x88bcf0/0x893600/0x88c140/0x861e60.
+The first reads one bit and may call0x8929f0 before updating child+0x74; this
+branch is pinned, but field/class/parent semantics remain unassigned.
+
+The opaque word was nonzero. A second snapshot after guarded1500ms W input
+matched the first word/child catalogue exactly; no mission-state transition or
+word meaning is inferred from that. No pointer-replay batch was repeated.
+DISPLAY2/windowed, mute ready before launch/session muted, two intro Escapes.
+Normal quit1546ms; child0/launcher0/original profile changes0, worker/audio errors
+empty. Raw snapshots stay private; SAVE hook/model/network paths disabled.
+No shared mission/gameplay or two-PC acceptance is claimed.
+
+Next: inspect the seven non-stub child read/write contracts and their owners,
+then identify the opaque word's writers/meaning. Do not promote these aggregate
+bindings, the unchanged word or successful no-op readers to mission authority.
