@@ -166,6 +166,17 @@
   1546ms/child0/launcher0/profile0, audio/worker errors empty. Private snapshots;
   no SAVE hook/models/network. Next: seven non-stub child contracts/owners and
   opaque-word writers, not repeating pointer replay. SAVE_RESTORE.md.
+- Child contracts checkpoint: seven non-stub direct stream read/delegate paths
+  pinned/static PASS. One bit delegate ignores its passed bit; one eight-bit
+  prefix0 skips subsequent fields yet returns AL1. Added passive raw fields for
+  exact child table195c9e0/reader861e60 only, within explicit DATA state mode:
+  four32-bit current words plus byte5d, closing rereads/no partial results,
+  all semantics/checkpoint/world flags false. Focused24/full149 Python PASS
+  (17.255s). Actual observer194230400 loaded scene/one field group accepted;
+  native quit1578ms/child0/launcher0/profile0/audio+worker errors empty, all closed.
+  Native unchanged, no SAVE hook/models/network. DATA_CHILD_CONTRACTS.md.
+  Next: child writers/constructor-parent bindings, then a relevant natural
+  field transition; do not repeat idle/movement captures as mission evidence.
 
 Состояние предыдущей передачи 2026-12-02. По прямому поручению пользователя «загрузи все изменения
 в основной репозиторий» интеграционный [PR33](https://github.com/GorkovSer/MafiaII-Coop/pull/33)

@@ -755,3 +755,8 @@ No shared mission/gameplay or two-PC acceptance is claimed.
 Next: inspect the seven non-stub child read/write contracts and their owners,
 then identify the opaque word's writers/meaning. Do not promote these aggregate
 bindings, the unchanged word or successful no-op readers to mission authority.
+
+Seven non-stub direct-read contracts and the first supported passive child-field
+snapshot are now documented in [DATA_CHILD_CONTRACTS.md](DATA_CHILD_CONTRACTS.md).
+149 Python tests/static audit PASS; actual field-group acceptance is recorded
+there, without assigning field semantics or mission authority.

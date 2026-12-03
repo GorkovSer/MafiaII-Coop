@@ -53,7 +53,7 @@ def run(memory, mutate=None, selected=None, data_owners=False, data_state=False)
         data = memory.get(at)
         return data if data is None or len(data) <= size else data[:size]
     executable = lambda address: address in (0x500000, 0x500010, layer.APPLICATION_READER,
-                                             0x4d7e20, 0x882750)
+                                             0x4d7e20, 0x882750, 0x861e60)
     result = (layer.inspect_postload_registrations(read, executable) if selected is None else
               layer.inspect_layer_registrations(read, executable, selected, data_owners=data_owners,
                                                  data_state=data_state))
@@ -87,6 +87,45 @@ def data_fixture():
 
 
 class LayerTests(unittest.TestCase):
+    def test_pinned_child_fields_keep_raw_bits_and_proof_closed(self):
+        memory = data_fixture()
+        memory[0xf010] = words(0x195c9e0)
+        memory[0x195ca00] = words(0x861e60)
+        memory[0xf044] = words(0x7fc00000)
+        memory[0xf05c] = words(0x80000000, 0x7f800000, 0xffffffff)
+        memory[0xf06c] = b'\xaa\x01\xbb\xcc'
+        result, _ = run(memory, selected=5, data_owners=True, data_state=True)
+        self.assertEqual(result['status'], 'observed_registrations')
+        child = result['callbacks'][0]['data_state']['children'][1]
+        fields = child['field_candidates']
+        self.assertEqual(fields['word34'], 0x7fc00000)
+        self.assertEqual(fields['words4c'], [0x80000000, 0x7f800000, 0xffffffff])
+        self.assertEqual(fields['flag5d'], 1)
+        self.assertFalse(fields['semantics_verified'])
+        self.assertFalse(fields['checkpoint_identity_verified'])
+        self.assertFalse(fields['loaded_world_verified'])
+        self.assertNotIn('field_candidates', result['callbacks'][0]['data_state']['children'][0])
+
+    def test_pinned_child_fields_refuse_short_changed_or_replaced_reader(self):
+        memory = data_fixture()
+        memory.update({0xf010: words(0x195c9e0), 0x195ca00: words(0x861e60),
+                       0xf044: words(1), 0xf05c: words(2, 3, 4), 0xf06c: words(0)})
+        for target in (0xf044, 0xf05c, 0xf06c):
+            short = dict(memory);short[target] = short[target][:-1]
+            result, _ = run(short, selected=5, data_owners=True, data_state=True)
+            self.assertEqual(result['status'], 'unavailable')
+            self.assertEqual(result['callbacks'], [])
+            def mutate(at, size, calls):
+                if at == target and calls.count((at, size)) == 2:
+                    changed = bytearray(memory[at]);changed[-1] ^= 1;return bytes(changed)
+            result, _ = run(memory, mutate, selected=5, data_owners=True, data_state=True)
+            self.assertEqual(result['status'], 'changed_during_read')
+            self.assertEqual(result['callbacks'], [])
+        memory[0x195ca00] = words(0x500000)
+        result, _ = run(memory, selected=5, data_owners=True, data_state=True)
+        self.assertEqual(result['status'], 'changed_data_child_reader')
+        self.assertEqual(result['callbacks'], [])
+
     def test_data_state_is_separate_opt_in_and_keeps_proof_closed(self):
         plain, calls = run(data_fixture(), selected=5, data_owners=True)
         for at in (0xc044, 0xc0b4, 0xe000, 0xf000, 0xf010, 0xf120):

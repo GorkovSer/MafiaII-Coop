@@ -396,6 +396,37 @@ def audit(path):
     match(0x892c3d, bytes.fromhex('6a01ffd285c00f95c33a5e747412'))
     match(0x892c4b, bytes.fromhex('8b46300fb68856010000518bcee893fdffff'))
     match(0x892c5d, bytes.fromhex('885e745eb0015bc20400'))
+    # Non-stub child contracts. These are raw stream widths/stores/delegates,
+    # never identified quest IDs or permission to execute the readers.
+    match(0x89359c, bytes.fromhex('6a01ffd285c00f95c00fb6c8518bcee860ffffffb0015ec20400'))
+    match(0x89360c, bytes.fromhex('6a01ffd285c00f95c00fb6c8518bcee8b0ffffffb0015ec20400'))
+    # The second delegate never reads its stack argument: the consumed bit
+    # does not choose the branch or the constant1 passed to its nested setter.
+    match(0x8935d0, bytes.fromhex('568bf1807e4d007418f30f1046480f2f05bc018f01760a8b4e586a01e8df7bffffc6464e005ec20400'))
+    match(0x88bbcd, bytes.fromhex('6a018bcfffd285c00f95c08844240c'))
+    match(0x88bbe1, bytes.fromhex('8b8ee4030000e8e4f5ffff'))
+    match(0x88bc0a, bytes.fromhex('6a018bcfffd085c00f95c1884c240c'))
+    match(0x88bc2e, bytes.fromhex('6a018bcfffd285c00f95c08844240c'))
+    match(0x88bc4d, bytes.fromhex('8b8edc0300006a01e876f5ffff5fb0015ec20400'))
+    match(0x88bcfd, bytes.fromhex('6a088bceffd23c010f82c6000000'))
+    match(0x88bd16, bytes.fromhex('85c00f95c0884754'))
+    match(0x88bd29, bytes.fromhex('85c00f95c1884f56'))
+    match(0x88bd84, bytes.fromhex('d95f4c'))
+    match(0x88bda8, bytes.fromhex('d95f486a00'))
+    match(0x88bdd1, bytes.fromhex('c64757005fb0015ec20400'))
+    match(0x88c148, bytes.fromhex('8b4e3057e89fffffff8b4e3457e896ffffff8b4e3857e88dffffff8b4e3c57e884ffffff5fb0015ec20400'))
+    match(0x88c0f4, bytes.fromhex('e877ffffff'))
+    match(0x88c102, bytes.fromhex('6a088bceffd285c07e2c'))
+    match(0x88c115, bytes.fromhex('6a208bceffd28bf88b068b50046a208bceffd250578bcbe8af7efbff83ed0175da'))
+    match(0x861e6d, bytes.fromhex('6a208bceffd28944240c'))
+    match(0x861e81, bytes.fromhex('d900d95f4c'))
+    match(0x861e8e, bytes.fromhex('6a208bceffd0'))
+    match(0x861ea2, bytes.fromhex('d900d95f50'))
+    match(0x861eaf, bytes.fromhex('6a208bceffd0'))
+    match(0x861ec3, bytes.fromhex('d900d95f54'))
+    match(0x861ed0, bytes.fromhex('6a208bceffd0'))
+    match(0x861ee4, bytes.fromhex('d900d95f34'))
+    match(0x861ef1, bytes.fromhex('6a018bceffd085c00f95c1884f5d5fb0015ec20400'))
 
 
     match(0x11ca1ae, bytes.fromhex('8b168d78ff8b4424248b580833c9395a087f33'))
@@ -651,6 +682,11 @@ def audit(path):
                 data_restore_child_tables_pinned=len(child_readers),
                 data_restore_child_noop_reader='00841170',
                 data_restore_child_noop_table_count=11,
+                data_restore_child_raw_fields_reader='00861e60',
+                data_restore_child_raw_word_offsets=[0x4c, 0x50, 0x54, 0x34],
+                data_restore_child_raw_flag_offset=0x5d,
+                data_restore_child_field_semantics_verified=False,
+                data_restore_child_bit_delegate_may_ignore_argument=True,
                 data_restore_reader23_empty_vector_may_return_true=True,
                 data_restore_reader23_child_false_aborts=True,
                 data_restore_owner_lifetime_verified=False,

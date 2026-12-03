@@ -184,8 +184,22 @@ def inspect_layer_registrations(read_bytes, executable, layer_id=8, *, data_owne
                         child_reader = struct.unpack('<I', take(child_table+0x20, 4))[0]
                         if not executable(child_reader):
                             raise ValueError('unknown_data_child_reader')
-                        children.append(dict(child_candidate=child, vtable_candidate=child_table,
-                                             read_method_candidate=child_reader))
+                        child_row = dict(child_candidate=child, vtable_candidate=child_table,
+                                         read_method_candidate=child_reader)
+                        # One pinned child has four32-bit stores and one byte
+                        # flag. Keep raw words (including NaN bit patterns), not
+                        # invented units, IDs, canonical states or live handles.
+                        if child_table == 0x195c9e0:
+                            if child_reader != 0x861e60:
+                                raise ValueError('changed_data_child_reader')
+                            word34 = struct.unpack('<I', take(child+0x34, 4))[0]
+                            words4c = struct.unpack('<III', take(child+0x4c, 12))
+                            flag5d = take(child+0x5c, 4)[1]
+                            child_row['field_candidates'] = dict(
+                                word34=word34, words4c=list(words4c), flag5d=flag5d,
+                                semantics_verified=False, checkpoint_identity_verified=False,
+                                loaded_world_verified=False)
+                        children.append(child_row)
                     callback['data_state'] = dict(serialized_word_candidate=word, children=children,
                                                  word_semantics_verified=False,
                                                  checkpoint_identity_verified=False,
