@@ -1,9 +1,13 @@
 """Validate complete private quest event samples; never derive mission authority."""
 import argparse
+import hashlib
 import json
 from pathlib import Path
 
 MAX_BYTES = 8 * 1024 * 1024
+MAX_SCAN_BYTES = 64 * 1024 * 1024
+MAX_LINE_BYTES = 4096
+ROW_PREFIXES = ("quest_observation", "quest_child", "quest_named", "quest_transition", "quest_budget", "quest_sample_end")
 HEADER = {"sample", "ms", "event", "thread", "status", "key", "kind", "state", "children", "identity_verified"}
 CHILD = {"sample", "slot", "text_id", "state", "name0", "name1"}
 END = {"sample", "budget_end"}
@@ -133,7 +137,7 @@ def audit(text):
                         raise ValueError("transition differs from adjacent observations")
             samples.append(pending)
             pending = None
-        elif line.startswith(("quest_observation", "quest_child", "quest_named", "quest_transition", "quest_budget", "quest_sample_end")):
+        elif line.startswith(ROW_PREFIXES):
             raise ValueError("malformed diagnostic row")
     if pending is not None:
         raise ValueError("truncated final sample")
@@ -152,18 +156,48 @@ def audit(text):
     }
 
 
+def audit_stream(source):
+    """Scan bounded complete input; retain only bounded quest evidence in RAM.
+
+    Unrelated telemetry can grow during a long session after quest capture ends.
+    Known malformed row prefixes must survive filtering so audit still refuses
+    them. Every source line is UTF-8 validated; the hash covers ALL scanned bytes.
+    EOF/hash are a read-time record, not atomic-file or physical-world proof.
+    """
+    selected = []
+    source_bytes = quest_bytes = 0
+    digest = hashlib.sha256()
+    while True:
+        raw = source.readline(MAX_LINE_BYTES + 1)
+        if not raw:
+            break
+        if len(raw) > MAX_LINE_BYTES:
+            raise ValueError("private log line exceeds budget")
+        source_bytes += len(raw)
+        if source_bytes > MAX_SCAN_BYTES:
+            raise ValueError("private source scan exceeds budget")
+        digest.update(raw)
+        line = raw.decode("utf-8-sig" if source_bytes == len(raw) else "utf-8")
+        if line.startswith(ROW_PREFIXES):
+            quest_bytes += len(raw)
+            if quest_bytes > MAX_BYTES:
+                raise ValueError("private quest evidence exceeds budget")
+            selected.append(line)
+    report = audit("".join(selected))
+    report.update(source_bytes=source_bytes, quest_bytes=quest_bytes,
+                  source_sha256=digest.hexdigest(), source_scan_complete=True)
+    return report
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("log", type=Path)
     parser.add_argument("--output", required=True, type=Path, help="Private report path; never upload raw candidates")
     args = parser.parse_args()
-    with args.log.open("rb") as source:
-        data = source.read(MAX_BYTES + 1)
-    if len(data) > MAX_BYTES:
-        parser.error("private log exceeds budget")
     try:
-        report = audit(data.decode("utf-8-sig"))
-    except (ValueError, UnicodeError) as error:
+        with args.log.open("rb") as source:
+            report = audit_stream(source)
+    except (OSError, ValueError, UnicodeError) as error:
         parser.error(str(error))
     # Exclusive creation keeps an earlier report intact on accidental reuse.
     with args.output.open("x", encoding="utf-8") as destination:

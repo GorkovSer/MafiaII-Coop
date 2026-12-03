@@ -1,4 +1,41 @@
-# Natural goal: external transition observed; owner confirmation pending
+# Natural goal: owner-thread transition observed
+
+## Accepted named owner observation, 2026-12-03
+
+Nativebd046a9, isolated session20261203-014353-058. Quiet/windowed DISPLAY2,
+ready mute watcher before launch, normal intro/menu/streets/doors/stairs. No
+teleport, objective write, game setter or mission skip. Before the operator
+created the empty arm marker, the log had zero quest samples despite navigation.
+Capture then started with active slot5/state0; the next sample was UNCHANGED.
+
+Sample33 ->34, both ordinary event3 on the same registered callback thread:
+500ms apart, six children before/after, named goal0251010003 at slot5 changes
+raw0 ->1. The production filter emits kind3 exactly once, agreeing with the
+complete adjacent raw snapshots. The normal meeting/interior scene was visually
+confirmed. The full1200-sample capture contains1200 OBSERVED groups on one
+thread and exactly one terminal candidate, with no repeated completion later.
+This accepts read-only owner observation/filter plumbing; it is NOT canonical
+checkpoint/attempt/instance proof, world authority or mission game apply.
+
+First native quit refused after foreground focus changed and sent no input.
+After activating the observed owned game, normal exit1781ms; child/launcher0,
+original profile changes0, audio/worker errors empty. No network peer or avatar
+model was created in this observer run.
+
+The long mixed probe log reached25473546 bytes after quest capture ended.
+The old CLI8MiB whole-file reader refused it, leaving no report. A bounded
+streaming scanner now validates the complete source (64MiB cap,4096-byte lines),
+retains at most8MiB quest rows, preserves malformed known row prefixes and
+hashes every scanned byte. It validated1164078 bytes of quest rows, all1200
+complete groups and the single transition. Full Python85 tests PASS, including
+23 auditor groups. Raw source/report/hash remain private. Ordinary telemetry
+after budget exhaustion is not a rearmed capture or an active-game soak claim.
+
+Next: establish canonical checkpoint/attempt and host-issued objective mapping
+before wiring an event into the mission journal or applying it at a guest.
+
+## Earlier external-only transition
+
 
 2026-12-03, native85364df. Isolated quiet/windowed DISPLAY2 session
 20261203-011219-643 loaded the supplied alley and reached Joe normally through

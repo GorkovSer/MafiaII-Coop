@@ -1,6 +1,9 @@
 import importlib.util
+import hashlib
+import io
 from pathlib import Path
 import unittest
+from unittest import mock
 
 spec = importlib.util.spec_from_file_location("quest_event_audit", Path(__file__).parents[1] / "scripts/quest_event_audit.py")
 module = importlib.util.module_from_spec(spec)
@@ -18,6 +21,46 @@ class AuditTests(unittest.TestCase):
     def reject(self, text):
         with self.assertRaises(ValueError):
             module.audit(text)
+
+    def test_stream_accepts_long_unrelated_telemetry_with_full_source_hash(self):
+        data = (b"x" * 1023 + b"\n") * (module.MAX_BYTES // 1024 + 1) + sample().encode()
+        with self.assertRaises(ValueError):
+            module.audit(data.decode())  # Reproduces the old whole-input refusal.
+        report = module.audit_stream(io.BytesIO(data))
+        self.assertEqual(report["complete_samples"], 1)
+        self.assertEqual(report["source_bytes"], len(data))
+        self.assertEqual(report["quest_bytes"], len(sample().encode()))
+        self.assertEqual(report["source_sha256"], hashlib.sha256(data).hexdigest())
+        self.assertTrue(report["source_scan_complete"])
+
+    def test_stream_source_and_selected_evidence_have_separate_limits(self):
+        with mock.patch.object(module, "MAX_SCAN_BYTES", 64):
+            with self.assertRaisesRegex(ValueError, "source scan"):
+                module.audit_stream(io.BytesIO((b"noise\n") * 20))
+        with mock.patch.object(module, "MAX_BYTES", 64):
+            with self.assertRaisesRegex(ValueError, "quest evidence"):
+                module.audit_stream(io.BytesIO(sample().encode()))
+
+    def test_stream_refuses_overlong_lines_even_outside_quest_evidence(self):
+        with self.assertRaisesRegex(ValueError, "line exceeds"):
+            module.audit_stream(io.BytesIO(b"x" * (module.MAX_LINE_BYTES + 1)))
+        data = b"x" * (module.MAX_LINE_BYTES - 1) + b"\n" + sample().encode()
+        self.assertEqual(module.audit_stream(io.BytesIO(data))["complete_samples"], 1)
+
+    def test_stream_preserves_malformed_rows_and_rejects_invalid_source_encoding(self):
+        for text in (sample().replace("quest_child ", "quest_child\t"),
+                     sample().replace("quest_sample_end", "quest_transition bad=1\nquest_sample_end")):
+            with self.assertRaises(ValueError):
+                module.audit_stream(io.BytesIO(text.encode()))
+        with self.assertRaises(UnicodeError):
+            module.audit_stream(io.BytesIO(b"unrelated \xff\n" + sample().encode()))
+
+    def test_stream_bom_and_empty_input_do_not_invent_evidence(self):
+        data = b"\xef\xbb\xbf" + sample().encode()
+        report = module.audit_stream(io.BytesIO(data))
+        self.assertEqual(report["source_sha256"], hashlib.sha256(data).hexdigest())
+        self.assertEqual(report["complete_samples"], 1)
+        self.assertEqual(module.audit_stream(io.BytesIO(b""))["complete_samples"], 0)
 
     def transition_sample(self, n=1, ms=1000, state=0, kind=1):
         text = sample(n, ms).replace("slot=1 text_id=42 state=0", f"slot=1 text_id=42 state={state}")

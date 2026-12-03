@@ -22,18 +22,18 @@
   launch options PS7/PS5.1 PASS. Native85364df full build/test-probe, Python80
   PASS; actual1200 complete groups/1182OBSERVED and exact stop, exits0/profile0;
   предназначено для natural goal capture, не расширяет authority.
-- Новый opt-in deferred capture: ждёт EMPTY private quest-observe.arm до
-  первого quest read; latch once, бюджет не rearm. C O0/O2 и CLI PS7/PS5.1 PASS;
-  full build/test-probe bd046a9 PASS; actual arming/goal capture pending.
-  QUEST_TRANSITION_EVIDENCE.md. Предыдущий owner repeat
-  снова исчерпал1200 кадров до двери, exits0/profile0; natural owner пока pending.
-- Названия/слоты/local series не являются instance/checkpoint identity.
-  Natural completion внешне наблюдалась0->1 на пути к Джо (QUEST_GOAL_ACCEPTANCE.md),
-  но owner budget закончился раньше: owner confirmation pending. Canonical
-  checkpoint/attempt, host event producer,
-  guest game apply и общий campaign progress ещё не реализованы/не приняты.
-  Следующий шаг — получить реальный переход цели с достаточным бюджетом
-  наблюдения, затем установить verified checkpoint/attempt до journal/apply.
+- Deferred capture/owner natural goal ACCEPTED: nativebd046a9,
+  session20261203-014353-058. Zero quest rows before operator marker; sample34
+  kind3/raw0->1 after500ms, event3/same owner, six children before/after.
+  Full1200 OBSERVED groups, exactly one terminal candidate, normal exit1781ms,
+  child/launcher0/profile0. QUEST_GOAL_ACCEPTANCE.md / QUEST_TRANSITION_EVIDENCE.md.
+- Long mixed log25.5MiB exceeded old CLI cap. Streaming checker scans whole
+  source up to64MiB,4096-byte line cap, retains max8MiB quest rows and hashes all
+  bytes.23 audit groups/full85 Python PASS; actual1200 groups validate completely.
+- Names/slots/local series still are NOT canonical instance/checkpoint identity.
+  Next: canonical checkpoint/attempt and host-issued objective mapping, then
+  host event producer/journal and guest game apply. No live mission publishing
+  or campaign support is enabled by this accepted read-only observation.
 - Два ПК/Radmin quality и fixed/adaptive comparison остаются pending;
   локальные два процесса не подменяют эти проверки. Raw logs/сейвы/сборки private.
 

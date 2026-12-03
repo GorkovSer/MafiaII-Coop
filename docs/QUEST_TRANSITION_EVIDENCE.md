@@ -1,5 +1,11 @@
 # Read-only objective transition evidence
 
+Current acceptance: nativebd046a9 session20261203-014353-058 captured a natural
+owner-thread0->1 transition at sample34,500ms after active sample33. Exactly one
+terminal candidate in1200 complete OBSERVED groups, normal exit/profile0.
+See QUEST_GOAL_ACCEPTANCE.md. Canonical identity and mission apply remain closed.
+The chronological stages below retain preceding failed/pending checkpoints.
+
 2026-12-03, same working branch/PR32. quest_transition.c/h compares consecutive
 caller-owned snapshots and emits candidate raw active0 -> finished1/failed2
 changes for a bounded ASCII named query. Pinned enum evidence is recorded in
@@ -138,3 +144,18 @@ Owner repeat20261203-012743-522 on the preceding runtime again exhausted1200
 groups (1177observed) before reaching the goal; normal exit1594ms, child/launcher0
 and profile0. Natural owner completion is still pending. This motivates deferred
 operator arming rather than pretending an exhausted trace captured the event.
+
+## Long mixed-log scanner
+
+The CLI now uses audit_stream: max64MiB complete source scan, max4096 bytes per
+line and the existing8MiB selected quest-evidence cap. It UTF-8-validates all
+source lines and hashes every byte, retains every known quest prefix (including
+malformed rows) and delegates complete-group/transition validation to audit().
+Bounds/encoding/group failures produce no new report; exclusive output creation
+is unchanged. Read-time EOF/hash does not prove an atomic file or world identity.
+Pure audit(text) retains its8MiB text-input contract for existing callers.
+Reproduction: old whole-input audit refuses the valid long-telemetry fixture;
+streaming succeeds with one complete group and exact full-source hash. New tests
+cover independent source/quest bounds, exact/overlong line boundaries, malformed
+row preservation, invalid unrelated UTF-8, BOM and empty input.23 auditor groups
+and full85 Python tests PASS; no native rebuild needed for the Python change.
