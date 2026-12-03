@@ -56,8 +56,9 @@ int main(void) {
     p.payload.control.scope=scope; p.payload.control.baseline_id=42;
     unsigned char bytes[COOP_MISSION_WIRE_MAX]; size_t length=CoopMissionEncode(&p,bytes,sizeof(bytes));
     assert(length && CoopMissionInboxPush(&inbox,COOP_MISSION_GUEST,17,bytes,length)==COOP_INBOX_QUEUED);
-    CoopMissionPumpReport report=CoopMissionPumpTick(&pump,&inbox,&h,17,&scope,record,&sent,1);
-    assert(report.consumed==1 && pump.pending.packet.payload.snapshot.baseline_id==42);
+    CoopMissionPumpReport report=CoopMissionPumpTick(&pump,&inbox,&h,17,&scope,NULL,NULL,1);
+    assert(report.status==COOP_PUMP_BACKPRESSURE && !report.responses_queued &&
+        report.consumed==1 && pump.pending.packet.payload.snapshot.baseline_id==42);
     assert(CoopMissionPumpSet(&pump,&h,&scope,&goal)==COOP_MISSION_APPLIED);
     report=CoopMissionPumpTick(&pump,&inbox,&h,17,&scope,record,&sent,1);
     assert(report.responses_queued==1 && sent.type==COOP_MISSION_SNAPSHOT);

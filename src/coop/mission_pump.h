@@ -19,6 +19,9 @@ typedef struct {
     CoopMissionState *owner;
     CoopMissionScope scope;
     CoopMissionResponse pending;
+    uint32_t have_request_scope;
+    uint64_t request_floor;
+    CoopMissionScope request_scope;
 } CoopMissionPump;
 typedef struct {
     CoopMissionPumpStatus status;
@@ -32,7 +35,15 @@ typedef struct {
    Scope/ticket must be supplied from CURRENT verified authorization, not cached
    input metadata. A closed gate or changed scope needs a strictly NEW ticket;
    old ticket values cannot reopen it. Floor survives Withdraw, never wraps.
-   Tick never invents a loaded checkpoint or binds state. */
+   Tick never invents a loaded checkpoint or binds state. On blocked outbound
+   host sends, remaining receive budget still services authenticated ACK/resync
+   controls and retains a host request-nonce floor for the full mission scope.
+   Superseded logical retries cannot replace pending or already queued replies;
+   equal-nonce retries remain valid. Transport-only closure retains that floor,
+   changed full scope/physical withdrawal resets it. Host control bursts are
+   consumed before encoding at most one reply per tick; the receive budget
+   includes any controls drained after a blocked sink callback. No sink retry
+   or progress mutation from those controls; guest receive ordering unchanged. */
 void CoopMissionPumpInit(CoopMissionPump *pump);
 CoopMissionPumpReport CoopMissionPumpTick(CoopMissionPump *pump,
     CoopMissionInbox *inbox,CoopMissionState *state,uint32_t current_ticket,
@@ -42,6 +53,12 @@ CoopMissionPumpReport CoopMissionPumpTick(CoopMissionPump *pump,
    game event. Coalesces unsent changes into a full authoritative snapshot. */
 CoopMissionResult CoopMissionPumpSet(CoopMissionPump *pump,CoopMissionState *state,
     const CoopMissionScope *current_scope,const CoopMissionObjective *objective);
+/* Atomic host event batch. Local adapter must independently authorize EVERY
+   event and current physical scope. On success queue one full snapshot,
+   preserving a pending resync baseline nonce. Any failure leaves state/pump
+   byte-for-byte unchanged, including an unassigned owner. No sink is called. */
+CoopMissionResult CoopMissionPumpSetBatch(CoopMissionPump *pump,CoopMissionState *state,
+    const CoopMissionScope *current_scope,const CoopMissionObjective *objectives,uint32_t count);
 int CoopMissionPumpRequest(CoopMissionPump *pump,CoopMissionState *guest);
 /* Game-thread transport fault: retire all local tickets <= retired_ticket.
    Keeps host objectives, closes guest Ready, clears pending sends. Repeated

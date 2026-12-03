@@ -4,6 +4,10 @@ param([Parameter(Mandatory=$true)][string]$GameDirectory, [switch]$WaitForExit,
       [string]$Address='127.0.0.1', [ValidateRange(1,65535)][int]$Port=28960,
       [ValidatePattern('^\d{8}-\d{6}-\d{3}$')][string]$TestProfileFrom,
       [string]$SessionInfoPath, [uint32]$QuestObservationKey,
+      [ValidatePattern('^[A-Za-z0-9_.:-]{1,128}$')][string]$QuestObservationName,
+      [ValidateRange(1,1200)][uint32]$QuestObservationSamples=240,
+      [switch]$QuestObservationDeferred,
+      [switch]$SaveLoadObservation,
       [ValidateSet('fixed','adaptive')][string]$AvatarInterpolation='fixed',
       [switch]$ContinueMainStory, [switch]$TestModelClone, [switch]$TestHuman,
       [switch]$TestScriptMove, [switch]$TestVisualAvatar, [switch]$VisualNetwork,
@@ -11,11 +15,23 @@ param([Parameter(Mandatory=$true)][string]$GameDirectory, [switch]$WaitForExit,
       [ValidatePattern('^\d{8}-\d{6}-\d{3}$')][string]$ConcurrentHostSession)
 $ErrorActionPreference = 'Stop'
 $NetworkRole=$NetworkRole.ToLowerInvariant()
+if($PSBoundParameters.ContainsKey('QuestObservationName') -and !$PSBoundParameters.ContainsKey('QuestObservationKey')) {
+    throw 'A named observation requires QuestObservationKey; no game started'
+}
+if($PSBoundParameters.ContainsKey('QuestObservationSamples') -and !$PSBoundParameters.ContainsKey('QuestObservationKey')) {
+    throw 'A custom observation budget requires QuestObservationKey; no game started'
+}
+if($QuestObservationDeferred -and !$PSBoundParameters.ContainsKey('QuestObservationKey')) {
+    throw 'Deferred observation requires QuestObservationKey; no game started'
+}
 if($AvatarInterpolation -eq 'adaptive' -and !$VisualNetwork) {
     throw 'Adaptive avatar presentation requires visual network diagnostics; no game started'
 }
 if($PSBoundParameters.ContainsKey('QuestObservationKey') -and (!$Observer -or !$TestProfileFrom)) {
     throw 'Quest observation requires an isolated observer profile; no game started'
+}
+if($SaveLoadObservation -and (!$Observer -or !$TestProfileFrom)) {
+    throw 'Save-load observation requires an isolated observer profile; no game started'
 }
 $root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'launch-result.ps1')
@@ -52,8 +68,14 @@ if($TestVisualAvatar -and (!$Observer -or !$TestProfileFrom -or $NetworkRole -ne
 }
 if($BackgroundVisualTest -and (!$Observer -or !$VisualNetwork -or !$TestProfileFrom)){throw 'Background diagnostic requires isolated visual networking'}
 New-Item -ItemType Directory -Path $local -Force | Out-Null
+if($SaveLoadObservation) {
+    "[save_load_observation]`r`nenabled=1`r`ncapture_limit=8`r`n" |
+        Set-Content -LiteralPath (Join-Path $local 'save-load-observe.ini') -Encoding ascii
+}
 if($PSBoundParameters.ContainsKey('QuestObservationKey')) {
-    "[quest_observation]`r`nenabled=1`r`ncandidate_key=$QuestObservationKey`r`n" |
+    $nameSetting=if($PSBoundParameters.ContainsKey('QuestObservationName')){"candidate_name=$QuestObservationName`r`n"}else{''}
+    $deferredSetting=[int][bool]$QuestObservationDeferred
+    "[quest_observation]`r`nenabled=1`r`ncandidate_key=$QuestObservationKey`r`nsample_limit=$QuestObservationSamples`r`ndeferred=$deferredSetting`r`n$nameSetting" |
         Set-Content -LiteralPath (Join-Path $local 'quest-observe.ini') -Encoding ascii
 }
 if($SessionInfoPath) {

@@ -5,6 +5,7 @@
 #include "../src/coop/mission_enet.h"
 #include "../src/coop/mission_pump.h"
 #include "../src/coop/mission_outbox.h"
+#include "../src/coop/mission_fence.h"
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
@@ -12,9 +13,12 @@ typedef struct {
     ENetHost *host; ENetPeer *peer,*override_peer;
     uint32_t role,ticket,enabled,physical,visual,format,allow_full,allow_stale,stale_received,retiring;
     size_t largest_received;
+    uint64_t watch_resync_nonce;
+    uint32_t watched_resyncs;
     CoopMissionScope scope;
     CoopMissionState state; CoopMissionPump pump; CoopMissionInbox inbox;
     CoopMissionOutbox outbox; CoopMissionSender sender; CoopMissionEnet adapter;
+    CoopMissionRetirementFence fence; CoopMissionAuthorizationTickets tickets;
 } Endpoint;
 static uint32_t exchange_timeout_ms=5000;
 static int port_number(const char *text,uint16_t *out) {
@@ -40,6 +44,7 @@ static void init(Endpoint *e,uint32_t role,const CoopMissionScope *scope) {
     CoopMissionInit(&e->state,role); assert(CoopMissionBind(&e->state,scope));
     CoopMissionPumpInit(&e->pump); CoopMissionInboxInit(&e->inbox,role);
     CoopMissionOutboxInit(&e->outbox,role); CoopMissionSenderInit(&e->sender);
+    CoopMissionFenceInit(&e->fence); CoopMissionTicketsInit(&e->tickets);
     CoopMissionEnetInit(&e->adapter,read_gate,e);
 }
 static void service(Endpoint *e) {
@@ -49,6 +54,12 @@ static void service(Endpoint *e) {
         else if(event.type==ENET_EVENT_TYPE_RECEIVE) {
             if(event.packet->dataLength>e->largest_received) e->largest_received=event.packet->dataLength;
             CoopMissionInboxResult result=CoopMissionEnetReceive(&e->adapter,&event);
+            if(result==COOP_INBOX_QUEUED && e->role==COOP_MISSION_HOST) {
+                CoopMissionPacket decoded;
+                assert(CoopMissionDecode(event.packet->data,event.packet->dataLength,&decoded));
+                if(decoded.type==COOP_MISSION_RESYNC &&
+                    decoded.payload.control.baseline_id==e->watch_resync_nonce) ++e->watched_resyncs;
+            }
             enet_packet_destroy(event.packet);
             if(result==COOP_INBOX_STALE) ++e->stale_received;
             assert(result==COOP_INBOX_QUEUED || (e->allow_full && result==COOP_INBOX_FULL) ||
@@ -58,8 +69,9 @@ static void service(Endpoint *e) {
     }
 }
 static void step(Endpoint *e) {
-    CoopMissionPumpReport report=CoopMissionPumpTick(&e->pump,&e->inbox,&e->state,e->ticket,
-        &e->scope,CoopMissionOutboxSink,&e->outbox,COOP_MISSION_INBOX_CAPACITY);
+    CoopMissionPumpReport report=CoopMissionPumpTickFenced(&e->fence,&e->pump,&e->inbox,
+        &e->state,e->ticket,&e->scope,CoopMissionOutboxSink,&e->outbox,
+        COOP_MISSION_INBOX_CAPACITY).work;
     assert(report.status==COOP_PUMP_PROGRESS || report.status==COOP_PUMP_IDLE);
     CoopMissionSendStatus sent=CoopMissionSenderTick(&e->sender,&e->outbox,e->ticket,
         &e->scope,CoopMissionEnetSend,&e->adapter);
@@ -75,6 +87,103 @@ static void settle(Endpoint *h,Endpoint *g) {
         Sleep(1);
     } while(GetTickCount64()<deadline);
     assert(!"Mission UDP exchange did not converge within the configured test bound");
+}
+static void retired_batch(Endpoint *h,Endpoint *g,const ENetAddress *address) {
+    CoopMissionScope old=h->scope,next=old; ++next.connection_id;
+    uint64_t baseline=g->state.accepted_baseline;
+    CoopMissionObjective batch[2]={{4,COOP_OBJECTIVE_ACTIVE,1,100},{5,COOP_OBJECTIVE_ACTIVE,1,100}};
+    h->enabled=0;
+    assert(CoopMissionPumpSetBatch(&h->pump,&h->state,&old,batch,2)==COOP_MISSION_APPLIED);
+    step(h);
+    assert(h->sender.have_pending && h->state.state.revision==47 && g->state.state.revision==45);
+    CoopMissionPacket packet={0}; packet.type=COOP_MISSION_SNAPSHOT;
+    assert(CoopMissionExport(&h->state,&packet.payload.snapshot));
+    unsigned char bytes[COOP_MISSION_WIRE_MAX];
+    size_t length=CoopMissionEncode(&packet,bytes,sizeof(bytes)); assert(length);
+    g->enabled=0;
+    assert(CoopMissionFencePublish(&h->fence,h->ticket));
+    assert(CoopMissionFencePublish(&g->fence,g->ticket));
+    CoopMissionFencedPumpReport hf=CoopMissionPumpTickFenced(&h->fence,&h->pump,
+        &h->inbox,&h->state,0,&old,NULL,NULL,1);
+    CoopMissionFencedPumpReport gf=CoopMissionPumpTickFenced(&g->fence,&g->pump,
+        &g->inbox,&g->state,0,&old,NULL,NULL,1);
+    assert(hf.retired_ticket==h->ticket && gf.retired_ticket==g->ticket &&
+        hf.work.status==COOP_PUMP_WAIT_TRANSPORT && gf.work.status==COOP_PUMP_WAIT_TRANSPORT);
+    assert(!h->pump.pending.present && !CoopMissionReady(&g->state));
+    assert(h->state.state.revision==47 && h->state.state.objectives[3].progress==1);
+    h->retiring=g->retiring=1;
+    enet_peer_disconnect_now(h->peer,0); enet_peer_disconnect_now(g->peer,0);
+    ULONGLONG deadline=GetTickCount64()+250;
+    while(GetTickCount64()<deadline) {service(h); service(g); Sleep(1);}
+    h->retiring=g->retiring=0; h->peer=g->peer=NULL;
+    assert(CoopMissionHostRebind(&h->state,&next));
+    assert(CoopMissionBind(&g->state,&next) && !CoopMissionReady(&g->state));
+    assert(g->state.expected_baseline>baseline && !h->state.acknowledged_revision);
+    h->scope=g->scope=next;
+    uint32_t old_ticket=h->ticket;
+    h->ticket=CoopMissionTicketsNext(&h->tickets,&h->fence);
+    g->ticket=CoopMissionTicketsNext(&g->tickets,&g->fence);
+    assert(h->ticket>old_ticket && g->ticket==h->ticket);
+    uint64_t sent=h->adapter.sent;
+    /* Fresh-ticket closure drops the sender-held item before queue polling;
+       an empty queue reports IDLE, distinct from queued stale envelopes. */
+    assert(CoopMissionSenderTick(&h->sender,&h->outbox,h->ticket,&next,
+        CoopMissionEnetSend,&h->adapter)==COOP_SEND_IDLE);
+    assert(!h->sender.have_pending && h->adapter.sent==sent);
+    CoopMissionState unchanged=h->state; CoopMissionPump saved=h->pump;
+    assert(CoopMissionPumpSetBatch(&h->pump,&h->state,&old,batch,2)==COOP_MISSION_INVALID);
+    assert(!memcmp(&unchanged,&h->state,sizeof(unchanged)) && !memcmp(&saved,&h->pump,sizeof(saved)));
+    g->peer=enet_host_connect(g->host,address,3,0); assert(g->peer);
+    deadline=GetTickCount64()+exchange_timeout_ms;
+    while((!h->peer || h->peer->state!=ENET_PEER_STATE_CONNECTED ||
+           g->peer->state!=ENET_PEER_STATE_CONNECTED) && GetTickCount64()<deadline) {
+        service(h); service(g); Sleep(1);
+    }
+    assert(h->peer && h->peer->state==ENET_PEER_STATE_CONNECTED && g->peer->state==ENET_PEER_STATE_CONNECTED);
+    h->enabled=g->enabled=1;
+    uint32_t stale=g->stale_received;
+    ENetPacket *late=enet_packet_create(bytes,length,ENET_PACKET_FLAG_RELIABLE); assert(late);
+    assert(!enet_peer_send(h->peer,COOP_MISSION_CHANNEL,late)); enet_host_flush(h->host);
+    deadline=GetTickCount64()+exchange_timeout_ms;
+    while(g->stale_received==stale && GetTickCount64()<deadline) {service(h);service(g);Sleep(1);}
+    assert(g->stale_received>stale && !CoopMissionReady(&g->state) && !h->state.acknowledged_revision);
+    settle(h,g);
+    assert(g->state.state.revision==47 && h->state.acknowledged_revision==47 &&
+        g->state.state.objectives[3].progress==1 && g->state.state.objectives[4].progress==1 &&
+        g->state.accepted_baseline>baseline);
+    /* Same-scope old logical request in a fresh reliable ENet envelope. It is
+       accepted by transport, but must not generate an obsolete new response. */
+    assert(g->state.accepted_baseline>1 && h->pump.request_floor==g->state.accepted_baseline);
+    h->watch_resync_nonce=g->state.accepted_baseline-1; h->watched_resyncs=0;
+    packet.type=COOP_MISSION_RESYNC; packet.payload.control.scope=next;
+    packet.payload.control.revision=0; packet.payload.control.baseline_id=h->watch_resync_nonce;
+    length=CoopMissionEncode(&packet,bytes,sizeof(bytes)); assert(length);
+    sent=h->adapter.sent;
+    assert(CoopMissionEnetSend(&g->adapter,g->ticket,bytes,length)); enet_host_flush(g->host);
+    deadline=GetTickCount64()+exchange_timeout_ms;
+    while(!h->watched_resyncs && GetTickCount64()<deadline) {service(h);service(g);Sleep(1);}
+    assert(h->watched_resyncs);step(h);
+    assert(h->adapter.sent==sent && !h->pump.pending.present &&
+        CoopMissionReady(&g->state) && g->state.state.revision==47);
+    /* Deliver a full inbox-sized burst before running the host owner. Only
+       the final nonce is useful to the guest; no obsolete replies may remain
+       queued in the pump or outbox after the single host send. */
+    assert(atomic_load(&h->inbox.head)==atomic_load(&h->inbox.tail));
+    for(uint32_t i=0;i<COOP_MISSION_INBOX_CAPACITY;++i) {
+        assert(CoopMissionRequireSnapshot(&g->state));
+        CoopMissionResponse request;assert(CoopMissionRequestSnapshot(&g->state,&request));
+        length=CoopMissionEncode(&request.packet,bytes,sizeof(bytes));assert(length);
+        assert(CoopMissionEnetSend(&g->adapter,g->ticket,bytes,length));
+    }
+    h->watch_resync_nonce=g->state.expected_baseline;h->watched_resyncs=0;
+    enet_host_flush(g->host);deadline=GetTickCount64()+exchange_timeout_ms;
+    while(!h->watched_resyncs && GetTickCount64()<deadline) {service(h);service(g);Sleep(1);}
+    assert(h->watched_resyncs && !CoopMissionReady(&g->state));
+    sent=h->adapter.sent;step(h);
+    assert(h->adapter.sent==sent+1 && !h->pump.pending.present && !h->sender.have_pending &&
+        atomic_load(&h->outbox.queue.head)==atomic_load(&h->outbox.queue.tail));
+    settle(h,g);
+    assert(g->state.accepted_baseline==h->watch_resync_nonce && g->state.state.revision==47);
 }
 int main(int argc,char **argv) {
     /* Optional local relay path: bind host to argv1 and connect guest to argv2.
@@ -197,7 +306,28 @@ int main(int argc,char **argv) {
     settle(&h,&g);
     assert(g.state.state.count==COOP_MISSION_OBJECTIVES && g.state.state.revision==43 &&
         g.state.state.objectives[0].progress==11 && g.state.accepted_baseline>previous_baseline);
-    printf("PASS actual UDP: max_payload=%zu objectives=%u revision=%llu inbound_full=%llu relay_path=%u exchange_bound_ms=%u reconnected=1 stale_scope_refused=%u journal_preserved=1; synthetic scope only\n",
+    /* New host frame: a conflicting second objective must not publish the
+       valid first update. A successful retry sends one complete snapshot. */
+    CoopMissionState unchanged=h.state; CoopMissionPump unchanged_pump=h.pump;
+    CoopMissionObjective batch[2]={{2,COOP_OBJECTIVE_ACTIVE,1,100},{3,COOP_OBJECTIVE_ACTIVE,1,99}};
+    assert(CoopMissionPumpSetBatch(&h.pump,&h.state,&fresh,batch,2)==COOP_MISSION_CONFLICT);
+    assert(!memcmp(&unchanged,&h.state,sizeof(unchanged)) &&
+        !memcmp(&unchanged_pump,&h.pump,sizeof(unchanged_pump)));
+    assert(g.state.state.revision==43 && g.state.state.objectives[1].progress==0);
+    batch[1].goal=100;
+    h.enabled=0; /* Local host ledger remains valid while transport is closed. */
+    assert(CoopMissionPumpSetBatch(&h.pump,&h.state,&fresh,batch,2)==COOP_MISSION_APPLIED);
+    assert(h.pump.pending.packet.type==COOP_MISSION_SNAPSHOT && h.state.state.revision==45);
+    uint64_t batch_sent=h.adapter.sent;
+    step(&h);
+    assert(h.adapter.sent==batch_sent && h.sender.have_pending &&
+        g.state.state.revision==43 && g.state.state.objectives[1].progress==0);
+    h.enabled=1;
+    settle(&h,&g);
+    assert(g.state.state.revision==45 && h.state.acknowledged_revision==45 &&
+        g.state.state.objectives[1].progress==1 && g.state.state.objectives[2].progress==1);
+    retired_batch(&h,&g,&address);
+    printf("PASS actual UDP: max_payload=%zu objectives=%u revision=%llu inbound_full=%llu relay_path=%u exchange_bound_ms=%u reconnected=1 stale_scope_refused=%u journal_preserved=1 atomic_batch=1 batch_rollback=1 offline_batch=1 retired_batch=1 fresh_baseline=1 superseded_resync=1 coalesced_burst=1; synthetic scope only\n",
         g.largest_received,g.state.state.count,(unsigned long long)g.state.state.revision,
         (unsigned long long)g.adapter.full,relay_port!=0,exchange_timeout_ms,h.stale_received+g.stale_received);
     enet_peer_disconnect_now(h.peer,0); enet_peer_disconnect_now(g.peer,0);

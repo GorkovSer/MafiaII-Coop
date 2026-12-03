@@ -1,5 +1,70 @@
 # Статический путь восстановления SAVE
 
+## 2026-12-03 — обработчик запроса загрузки и его продолжения
+
+Exact-byte audit теперь закрепляет update операции `0x197343c`:
+slot+4 -> `0xb40570`. Ветка byte+4=0 при global `0x1cc397c`=0
+сначала вызывает backend `0x1ac0c50` slot+0x14 с operation+8
+(`0xb406d1`), затем SAVE service `0x1ac0c48` slot+0x10 с тем же
+аргументом (`0xb406ea`). Полный контракт backend slot+0x14 ещё не установлен.
+
+- При нулевом AL SAVE reader ветка `0xb4077d` создаёт операцию
+  `0x1973464`, копируя byte+4 и ID+8, и передаёт её в `0xb2c9d0`.
+  Затем возвращает **AL=1**. Общая ветка `0xb407ad` с другой операцией
+  и отказ выделения памяти `0xb407db` также возвращают AL=1.
+- При ненулевом AL и дополнительной классификации ID=1 ветка
+  `0xb4074d` создаёт уже известную операцию **SAVE writer `0x1973444`**
+  с преобразованным аргументом. Остальные ветки могут очистить pending.
+  Успешный возврат reader не означает завершение всей цепочки.
+- Владелец `0xb6a7b7..0xb6a7e1` вообще не проверяет AL update:
+  сравнивает current/main+0x10 с pending/main+0x14, освобождает старую
+  операцию, подставляет новую и может сразу вызвать её update в том же цикле.
+
+Продолжение `0x1973464` slot+4 -> `0xb3fcb0` проверяет результат
+виртуального вызова сервиса `0x11a0110` slot+0xa8. В зависимости от нуля
+создаёт через `0xb3f540` или `0xb3f6c0` операции `0x1974084` / `0x19740bc`;
+на обоих путях возвращает AL=0. Их slot+8 ведут в `0xb2cc70` /
+`0xb2cdb0`. Ветка нулевого callback-аргумента у обоих ставит `0x197345c`;
+его update `0xb2cc30` очищает pending, вызывает другие методы и возвращает
+AL=0. Общий update этих операций `0xb3e850` уточняет смысл аргумента:
+при state/main+0x14=0 вызывает slot+8(1) и ставит state1;
+при state2 вызывает slot+8(0), обнуляет handle/main+0x10 и ставит state3.
+То есть 1/0 различают начало/завершение, **не успешность загрузки**.
+При state1 виртуальный predicate slot+0x0c (здесь `0xb3e840`, AL=1)
+оставляет ожидание; альтернативный false-путь снимает handle и ставит state3
+без вызова slot+8(0). Update возвращает AL=1 на всех этих путях.
+
+Оба callback-subobject main+4 имеют slot+0 -> `0xb3e8e0`:
+тот игнорирует первый аргумент, сохраняет второй в main+0x0c и ставит state2.
+При исходном запросе в сервис передаётся именно этот subobject.
+Контракт сервиса, значение второго аргумента, ошибки и срок жизни callback
+ещё не установлены; факт state2 не является game-ready или load success.
+
+Дальнейшая адресная проверка уточнила получателя: constructor `0xb3f540`
+получает object+8 через `0x44d720 -> 0x862250 -> [0x1cbac28]`.
+Инициализатор `0x901054` публикует туда объект `0x8fd3f0` с vtable
+`0x1961664`. Его slot+8 — wrapper `0x845220`, который переходит в slot+4
+`0x904120`; последний ставит запись в очередь и может вызвать `0x8fd7a0`.
+Внутри неё `0x8fd7f3` вызывает `0x8d9760` с аргументом type2.
+
+В локальном upstream m2o-reborn commit
+`4af7edfec2e450112943f69926f4a394d5868ea6`,
+[CMenu.hpp](https://github.com/mafia2online/m2o-reborn/blob/4af7edfec2e450112943f69926f4a394d5868ea6/vendor/m2sdk/include/classes/CMenu.hpp)
+связывает этот singleton с **C_Menu**, а `0x8d9760` с ActivateScreen/type2 QUESTION.
+Имена SDK здесь — corroboration для проверенного native пути, не доказательство
+всех ABI/ошибок. Mod не вызывает эти методы. Следовательно, исследуемое
+продолжение связано с очередью показа экранов; завершение UI callback не
+доказывает восстановленную миссию. Не тратить игровой прогон на попытку
+превратить этот UI state в checkpoint identity. Диагностические имена
+service_wait_a/b остаются нейтральными классификаторами точных vtable.
+
+Проверка pinned полного EXE и всех добавленных инструкций PASS.
+Это статический разбор файла: **0 game API calls / 0 memory writes**,
+без нового игрового прогона. Ни AL update, ни исчезновение операции,
+ни ID из запроса не разрешают сетевое применение миссии. Следующий узкий
+вопрос: источник восстановленной идентичности checkpoint в story DATA/INIT
+и его lifetime, независимо от запроса, SAVE writer и очереди меню.
+
 ## 2026-11-29 — QUEST_MANAGER, следующее направление общих целей
 
 Getter имён save objects0x11bc990 дляID28 возвращает `QUEST_MANAGER`.
@@ -83,6 +148,19 @@ layer5. Перед сериализацией вызывает0x58b410; зате
 version/ID не является завершением этого пути или готовностью миссии.
 
 ## Слои
+
+Уточнение2026-12-03: нулевой результат layer dispatcher в `0x11c5bcf`
+ведёт в `0x11c5c37`. Если mutable context bytes service+0x30=1 и +0x31=0,
+ветка принудительно ставит BL=1, вызывает `0x11c48f0`, затем возвращает BL
+как AL. При входе reader эти bytes исходно установлены0/1 (`0x11c59b2`);
+все их writers/recovery contracts ещё не восстановлены. Сам факт возможной
+ветки не доказывает её достижимость в проверенной игровой сцене.
+
+`0x11c48f0` сбрасывает bytes0/1, ищет layer9/LOAD_FAILED и передаёт
+нулевой stream в его dispatcher. Поэтому окончательный AL reader нельзя
+считать доказательством нормального успешного восстановления каждого слоя.
+Ветки/начальные bytes/передача layer9 закреплены exact-byte audit, PASS по
+полному pinned EXE; мод их не вызывает и не меняет.
 
 0x11ca2e0 создаёт 11 объектов слоёв с индексами 0..10. Их строковые имена
 возвращает 0x11bc8f0. В конструкторе слоя 0x11ca100 имя преобразуется в hash
@@ -358,3 +436,327 @@ appends the returned pointer. These spans are pinned exact-byte checks.
 Object addresses therefore cannot survive restoration as instance identities.
 Prefix validation, full stream error propagation and cross-client apply remain
 unaudited; a completed child reader does not prove completed world restoration.
+
+
+## 2026-12-03 — event33 is inside a layer callback
+
+The pinned audit now also covers the continuation after Application POSTLOAD:
+0x507e28..0x507e38 dispatches event0x21 (33) through the event manager. The same
+callback then checks another subsystem and can call0x11c3940 before returning
+AL1 at0x507e4d/0x507e6e. Thus the observer's load_finished occurs **inside** this
+callback, before it returns to the SAVE dispatcher, not at a proven transaction
+commit barrier.
+
+For a non-null stream, dispatcher0x11c4698 calls a registered reader, checks its
+result at0x11c46ac, then reads another key and loops0x11c46c1->0x11c4670 until LAST.
+For a null stream,0x11c471f calls each vector reader and ANDs results at0x11c4724,
+continuing even after a zero result. These are static control-flow capabilities;
+the actual ordering of other registered POSTLOAD callbacks after Application
+has not been established in the tested scene. Do not claim a later failure was
+observed merely because continuation is possible.
+
+Both service read branches0x11c5b9f/0x11c5bb6 pass service+0x30 as the final
+dispatch argument. The dispatcher puts that pointer at callback-context+0x10;
+Application POSTLOAD reads/checks it at0x507d81 before event33. This links the
+already audited mutable context byte to the callback, but does not establish all
+writers or its full failure/cancellation contract. No setter/API/hook was added.
+Exact-byte audit on the full pinned EXE PASS; report now explicitly marks
+application_postload_event33_inside_callback=true and
+event33_is_all_layers_success_barrier=false. Physical-world verification remains
+false. Next: registration/order and all writers of the context flags, then
+transaction-wide success/withdrawal and DATA/INIT lifetime evidence.
+
+
+### Opt-in bounded registration catalogue
+
+`inspect_runtime.py <pid> --output <new private.json> --save-postload-callbacks`
+adds a one-shot private POSTLOAD catalogue. Sampling combinations are refused
+before process access. Default inspection is unchanged. Complete pinned EXE/base
+checks remain mandatory. It reads the signed ID lookup path in the service's
+11-layer map, validates layer8/hash, vector bounds/ascending signed priority,
+unique callback pointers/IDs, executable reader targets and the known Application
+vtable/thunk. At most128 callbacks/256 capacity,600 reads/16KiB including closing
+rereads; these are diagnostic budgets, not engine capacities. Foreign/mutating/
+short/overlapping layouts return no partial callbacks. Roots close last.
+
+All addresses/IDs/priorities/slots remain private; stdout adds status/count and
+false execution/world proof flags only. Bracketed rereads do not exclude ABA or
+acquire engine references. Catalogue order is the null-stream vector order;
+non-null section execution follows serialized keys. Even Application being the
+last vector entry would not prove the last executed callback/all-layers success.
+
+Seven synthetic groups PASS (ordered/equal-class/empty vectors; invalid manager,
+layer, method, tree, bounds, duplicates, priority, all observed-body mutations,
+short reads, overlap, and one-shot CLI guard). Pinned insertion/lookup exact-byte
+audit PASS; full Python132 PASS. Actual catalogue acceptance is recorded below.
+
+
+### Actual catalogue and corrected layer hash offset
+
+Private observer-only session20261203-115308-823, native4876562 (new SAVE call
+hook disabled). The first menu inspection refused unknown_layer and returned no
+partial callbacks. Review found a source-reader mistake: constructor0x11ca182
+stores the layer name hash at+0x20, not word0. Corrected layer read is36bytes;
+fixture word0 is now deliberately unrelated, and the exact constructor store is
+pinned by audit. This was a real layout refusal, not an accepted catalogue.
+
+Corrected menu and loaded inspections both returned three registrations with
+identical catalogue contents: Application priority24 at slot0, followed by
+priority31 and33. Ordinary Continue loaded the visually confirmed alley.
+Two intro Escapes, DISPLAY2/windowed, audio watcher muted owned PID; no new game
+hook/call/model/network test. Normal quit1609ms, child0/launcher0/profile0;
+worker/audio errors empty. Raw pointers/IDs and JSON remain private.
+
+The two following registration readers resolve statically to thunks0x471f00
+(vtable0x18f4dc0) and0x4ec970 (vtable0x18f53a0). First forwards through0x44cbe0
+to0x11352c0; second forwards to0x4ec7a0. Its context-layer8 jump-table entry leads
+to0x4ec8d4, which may reset an index at owner+0x10, changes bytes+0x72/+0x73,
+then can call0x4e3460 and forwards context to0x4aef40. These paths/thunks and the
+constructor hash store pass exact-byte/full-EXE audit. Field semantics and full
+handler lifetime are not established; do not name them checkpoint IDs or call
+these functions. The priority vector does not establish actual non-null SAVE
+section order. Next owning-source targets:0x11352c0 and0x4ec7a0/0x4aef40 plus
+serialized callback-key order and final transaction outcome.
+
+
+### Priority31 target can report success while skipping an object
+
+Pinned target0x11352c0 uses context layer5/8 for its stream loops. Layer8's arm
+at0x1135497 calls lookup0x111e8f0 with a serialized32-bit word. A null result
+branches0x11354ed->0x1135536, skips that object's follow-up calls, continues the
+remaining entries and reaches unconditional AL1 at0x1135548. Getter0x10e87c0
+returns the manager from0x1abe67c. Class/word semantics and object lifetime remain
+unverified; these are not identified as quest/checkpoint IDs. Exact-byte/full-EXE
+audit PASS. No actual missing object or failure was observed in the game test.
+
+This is another reason to avoid deriving physical restore agreement from the
+callback's AL alone: a missing serialized target can be skipped without a false
+return. Next: map those entries/lookup contract and distinguish optional/skipped
+objects from required mission state before proposing a physical-world producer.
+
+
+### Reuse the catalogue for INIT/DATA and other layers
+
+`--save-layer-callbacks <0..10>` can be repeated for up to11 distinct layers in
+one inspection/process handle. For example layer1/5 select INIT/DATA. Existing
+`--save-postload-callbacks` remains compatible with layer8; selecting8 twice is
+refused. Duplicate/out-of-range choices and all sampling combinations are rejected
+before OpenProcess. The same bounded reader/hash/ID/vector/reread checks are
+reused for each selected layer. Totals are bounded by11 times the per-layer
+budget; observations across layers are not atomic or an execution trace.
+
+Private output `layer_registrations` retains addresses/IDs/priorities; public
+output contains only status/count/false execution/world flags. Ten focused test
+groups cover all11 selections, compatibility, invalid selectors without memory
+reads, and early CLI refusals. Full Python135 PASS; actual selection capture is recorded below.
+
+
+### Actual all-layer catalogue acceptance
+
+Inspection source f1853ff, native4876562 observer-only session20261203-121055-165.
+All11 selections returned observed_registrations in menu and after Continue.
+Counts for layers0..10: menu4/11/21/10/9/23/9/10/3/7/1 (108 total), loaded
+4/11/21/10/9/25/9/10/3/7/1 (110 total). Only DATA/layer5 changed: two additions,
+no removals. Every other catalogue matched. Known Application registrations
+were0/1/4/8/9/10, QUEST_MANAGER2/3/6, datastore5, corroborating pinned source.
+These are registrations, not a trace of execution or completed restoration.
+
+New DATA targets are vtable0x18f4e84/read0x4d7e20/priority26 and
+vtable0x195ae48/read0x882750/priority23. Initial read-only disassembly shows both
+check layer5 and delegate through callback+0x0c to0x4d7df0 and0x882630. Their
+class/fields/lifetime are not yet established; these initial targets have not
+been added to the exact-byte audit. Next developer should pin and inspect them,
+then inspect registration/removal lifetime and serialized data before proposing
+any checkpoint or physical-world proof. Do not equate registration presence
+with a loaded mission instance.
+
+Alley/Vito/HUD visually confirmed. Mute ready before launch, two intro Escapes,
+DISPLAY2/windowed. Native normal quit1563ms, child0/launcher0/profile0;
+worker/audio errors empty. SAVE-call observation/model/network tests disabled.
+Raw menu/loaded JSON stays private. Full Python135 passed before this capture;
+no code changes after that test run. User then requested ending tests/publishing.
+
+### Pinned DATA delegates and constructor registration
+
+Follow-up exact-byte audit now covers both DATA vtable read slots, layer5 gates,
+delegation and result propagation. Full pinned-EXE audit PASS; full Python135
+PASS (17.107s). These are offline checks, with no new native runtime build or
+gameplay acceptance. No game process was launched for this checkpoint.
+
+Reader26 at0x4d7e20 takes the owner from callback+0x0c, calls0x4d7df0 and
+preserves its AL across stream helper calls. The delegate reads an eight-bit
+prefix and rejects values other than1 before calling0x4d7920. This is a checked
+prefix, not yet a proven format-version contract. The inner reader consumes a
+32-bit entry count, allocates entries and restores typed fields. In one branch,
+lookup through the object at0x1abfe20 returns null at0x4d79f9. That branch clears
+a local flag;0x4d7da7 then routes the unresolved entry to cleanup0x4d7c6f instead
+of insertion. The loop continues at0x4d7c8f and the final path0x4d7cd4 returns
+AL1. Therefore accepting the prefix and returning success still does not prove
+every serialized entry survived restoration. Actual unresolved entries have not
+been observed; their type, key semantics and required/optional status are unknown.
+
+Reader23 at0x882750 delegates through callback+0x0c to0x882630. It stores a
+32-bit stream result into owner+0xb4, then iterates the existing pointer vector
+owner+0x44..+0x48 and calls each child's vtable+0x20. An empty vector returns
+AL1; the first false child result returns AL0 immediately. The store and earlier
+child calls precede that failure, with no rollback in this function. The word
+at+0xb4 is NOT identified as a checkpoint/attempt ID; neither its uniqueness nor
+its cross-load lifetime is established. No calls or writes to these owners are
+introduced by the audit.
+
+Constructor0x4e68d0 embeds callback26 at owner+0x24. It supplies priority26 to
+the generic callback constructor, installs0x18f4e84, binds callback+0x0c to the
+owner at0x4e6a2e and registers it in layer5 via0x11ca3a0. Constructor0x8d62c0
+similarly embeds callback23 at owner+0x10, supplies priority23, installs0x195ae48,
+binds the owner at0x8d63d8 and registers layer5 at0x8d63e5. Exact bytes for these
+constructor segments also PASS. These relationships describe those constructor
+paths only; generic callback construction alone does not register membership.
+
+Next: follow unregister/destruction paths (including0x4d7620 for the first
+owning class), then trace serialized fields and child contracts. Only after
+that design bounded passive lifetime evidence across Continue/replay/menu.
+Do not publish host mission events or enable guest apply from either AL,
+constructor presence, vector size or owner+0xb4 alone.
+
+### DATA owner binding and teardown checkpoint
+
+Owning teardown0x4d7620 passes embedded callback owner+0x24 and layer5 to
+0x11c9790 before calling content cleanup0x4af520; it resets the callback's table
+later at0x4d76c6. The other owning teardown0x8916f0 passes owner+0x10/layer5 to
+the same unregister routine at0x891711 before deleting vector children through
+their virtual destructor. Exact-byte/full-EXE audit PASS for these segments.
+Unregister has conditional early exits for an out-of-range layer, absent layer
+or absent callback key; removal0x11c96e0 shrinks the priority vector and erases
+the callback-key entry. It returns void. A call to unregister is neither a
+checked-success result nor proof that every previously fetched callback is
+quiescent. No detour, destructor call or game mutation is added.
+
+New opt-in command option `--save-data-owners` requires
+`--save-layer-callbacks 5`; the existing one-shot/no-sampling guards apply.
+Without the option, catalogue output and memory-read coverage are unchanged.
+The bounded reader recognizes only the two pinned DATA read tables, checks the
+expected read method, callback+0x0c binding and constructor-specific embedding:
+offset0x24 with parent table0x18f82ac, or offset0x10 with parent secondary table
+0x195ae40 at+8 and self-binding at+0x0c. It reads only the owner prefix ending
+before the embedded callback, not child objects, stream data or a whole owner.
+It uses the same600-read/16KiB per-layer budget and closing reread checks.
+Short reads, mismatched/null binding, unknown owner shape, changed reader or
+visible mutation refuse the entire selected catalogue with no partial rows.
+
+Private callback rows may contain `data_owner_binding` with owner candidate,
+embedding offset and explicit false lifetime/checkpoint/world flags. Public
+stdout still emits only counts/status and false execution/world flags. Unknown
+DATA classes remain generic catalogue entries. Empty/absent known registrations
+are not classified as errors or as proof of an unloaded world. Matching pointers
+across snapshots do not establish persistent identity: allocator reuse/ABA,
+read races and already borrowed references remain unresolved.
+
+Validation:14 focused synthetic groups and full139 Python tests PASS (17.290s);
+full pinned static audit PASS after the teardown additions. Cases include both
+valid bindings, unchanged default read coverage, null/rebound owners, wrong
+parent/table/reader, short reads and closing mutations at every extra address,
+invalid API/CLI selection before memory access, budget and proof-flag checks.
+No native runtime code changed; no new runtime build or game test was needed
+for this offline/diagnostic stage. Actual owner binding captures are pending.
+
+Next game batch, when resuming: obtain menu/Continue/replay/menu snapshots with
+the new explicit option in an isolated, muted diagnostic session and compare
+private bindings alongside existing load/epoch/quest evidence. Treat all of
+that as lifetime candidates. Trace owner+0xb4 writers/serialized meanings and
+child contracts before proposing an authority producer; mission apply stays
+closed. No new two-PC or campaign acceptance is claimed by these tests.
+
+### Actual owner binding batch and bounded comparison
+
+Inspector49add80 / unchanged accepted native4876562, session20261203-192702-121:
+menu -> Continue -> Replay Mission -> end mission/main menu -> Continue again.
+All five catalogues returned observed_registrations. DATA counts23/25/25/23/25;
+known bound owners0/2/2/0/2. Both owners retained their addresses across replay,
+then disappeared from the catalogue at the main menu. After Continue again both
+candidate addresses differed from the first Continue. All three load_started/
+load_finished pairs were observed; log epochs0/1/2 occurred. Vito/alley/HUD
+visually confirmed after each load, and main menu confirmed after ending mission.
+
+This is a concrete counterexample to using the DATA owner pointer as a load
+attempt identity: replay performed another load while both candidate addresses
+were unchanged. Different addresses after main-menu reload likewise do not
+prove canonical checkpoint identity or complete object lifetime. No callback
+destructor execution was traced; only bounded registration/binding snapshots.
+
+The game was windowed on DISPLAY2 with the owned audio watcher ready before
+launch, two native intro Escapes and observed muted session. Native normal quit
+1594ms, child0/launcher0/original_profile_changed_files0, worker/audio errors
+empty. All owned game/worker/watcher processes ended. SAVE-call hook, visual
+model/network paths disabled (zero SAVE/visual rows); no model lifetime or
+network acceptance is claimed by this observer-only batch. Raw snapshots and
+comparison report remain private.
+
+Added `compare_data_owner_bindings(before, after)` for bounded offline checking
+of these catalogue results. It returns address-free added/removed/same-address/
+changed-address counts, with instance/checkpoint/world proof flags always false.
+Keys are table plus serialized registration identifier candidates; they are not
+canonical object IDs. Missing opt-in data for a known row is unavailable rather
+than an absent registration. Partial catalogues, duplicate candidate keys, invalid
+owner shapes/addresses or promoted proof flags yield unavailable with no counts.
+It performs no memory reads or writes. The actual four adjacent transitions
+were checked through this helper; direct first/second Continue comparison gives
+two changed addresses. Focused17 groups/full142 Python PASS (17.204s), including
+unchanged addresses without continuity claims and absent-vs-unavailable cases.
+
+Next: trace actual serialized meanings/child contracts and possible candidate
+state changes within one owner. Do not repeat this same batch merely to confirm
+the unchanged-pointer counterexample. A host-issued attempt needs causal
+evidence and explicit scope retirement; mission publication/apply remain closed.
+
+### Bounded DATA23 state and child-reader catalogue
+
+New explicit `--save-data-state` requires `--save-data-owners` and selected
+layer5. Existing default catalogue and owner-only read coverage remain unchanged.
+For the pinned DATA23 constructor binding only, it reads the opaque word+0xb4,
+the pointer-vector header+0x44/+0x48/+0x4c, at most64 child pointers, each child's
+table pointer and virtual read slot+0x20. Capacity is bounded256; null/unaligned/
+reversed vectors, duplicate children, invalid tables, non-executable targets,
+short reads, overlaps or visible closing mutation reject the entire catalogue.
+All reads use the existing600-read/16KiB per-layer budget and closing rereads.
+No child calls, child state dumps, acquired references or writes are introduced.
+Private output retains candidates; public stdout still has only status/counts.
+Word semantics and checkpoint/world flags stay false. Mutable memory/ABA races
+remain possible; these are diagnostic snapshots, not safe persistent handles.
+
+Pinned writer0x8825d0 serializes owner+0xb4 as32 bits and calls existing child
+writer slots+0x1c; reader0x882630 stores the32-bit value and calls child slots
++0x20. Constructor initializes vector words and the opaque word to zero. These
+exact-byte facts do not identify the word as a counter/seed/checkpoint. Full
+pinned-EXE audit PASS.22 focused groups/full147 Python PASS (17.275s), including
+default coverage, empty/over-budget vectors, aliases/duplicate/invalid children,
+all extra-address short/changed reads, bounds, proof flags and pre-process CLI
+refusal. Native runtime/build unchanged.
+
+Actual observer-only session20261203-193523-088, unchanged native4876562:
+Continue reached Vito/alley/HUD; new mode returned observed_registrations with
+25 DATA callbacks, two constructor bindings and18 children/18 distinct tables.
+The child tables resolve to eight distinct read targets. Eleven target0x841170,
+whose pinned entire body is `AL=1; ret4` with no state restoration. This may be
+intentional for those child types; it is not evidence of a game defect. It does
+show why success/count alone cannot certify required story state. All18 read
+slots and that stub now pass exact-byte audit. Seven non-stub targets are
+0x892c30/0x893590/0x88bbc0/0x88bcf0/0x893600/0x88c140/0x861e60.
+The first reads one bit and may call0x8929f0 before updating child+0x74; this
+branch is pinned, but field/class/parent semantics remain unassigned.
+
+The opaque word was nonzero. A second snapshot after guarded1500ms W input
+matched the first word/child catalogue exactly; no mission-state transition or
+word meaning is inferred from that. No pointer-replay batch was repeated.
+DISPLAY2/windowed, mute ready before launch/session muted, two intro Escapes.
+Normal quit1546ms; child0/launcher0/original profile changes0, worker/audio errors
+empty. Raw snapshots stay private; SAVE hook/model/network paths disabled.
+No shared mission/gameplay or two-PC acceptance is claimed.
+
+Next: inspect the seven non-stub child read/write contracts and their owners,
+then identify the opaque word's writers/meaning. Do not promote these aggregate
+bindings, the unchanged word or successful no-op readers to mission authority.
+
+Seven non-stub direct-read contracts and the first supported passive child-field
+snapshot are now documented in [DATA_CHILD_CONTRACTS.md](DATA_CHILD_CONTRACTS.md).
+149 Python tests/static audit PASS; actual field-group acceptance is recorded
+there, without assigning field semantics or mission authority.

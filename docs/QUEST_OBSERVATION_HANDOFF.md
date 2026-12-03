@@ -69,3 +69,5 @@ python scripts/quest_event_audit.py <private-probe.log> --output <new-private.js
 The output report contains raw candidates and stays private. Stdout is counts
 only. Private runtime reports are under the session directory; no game assets,
 raw reports or build products are committed. Fixed100 remains the default.
+Named lookup follow-up and accepted one-game read-only smoke (2026-12-03):
+see QUEST_NAME_LOOKUP.md. This does not establish a natural goal transition.

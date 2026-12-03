@@ -79,6 +79,72 @@ def audit(path):
     match(0xb2d041, bytes.fromhex('508d4ffcc7003c349701c6400400897008e869f9ffff'))
     match(0xb2c9c0, bytes.fromhex('8b442404894114894110c20400'))
 
+    # Follow the queued load operation, including failure/replacement paths.
+    # The owner ignores its AL result and dispatches replacement operations;
+    # neither AL nor operation disappearance is a completed-world signal.
+    match(0x197343c + 4, struct.pack('<I', 0xb40570))
+    match(0xb6a7b7, bytes.fromhex('8b4e108b118b4204ffd08b4e10394e140f8441010000'))
+    match(0xb6a7d9, bytes.fromhex('8b4e14894e103bcb75d4'))
+    match(0xb406d1, bytes.fromhex('8b0d500cac018b018b56088b401452ffd085c00f85c3000000'))
+    match(0xb406ea, bytes.fromhex('8b0d480cac018b118b46088b521050ffd284c0747e'))
+    # A nonzero SAVE reader result can still enqueue the SAVE writer operation.
+    match(0xb40709, bytes.fromhex('8b460850e87ebf67008bc8e867be670083f8010f8526ffffff'))
+    match(0xb4074d, bytes.fromhex('c70744349701c6470400894708c7470c00000000e86ac2feff'))
+    # A zero reader result instead schedules 0x1973464. Both this path and the
+    # other error/allocation-refusal paths return AL=1 after replacing pending.
+    match(0xb4077d, bytes.fromhex('6a0ce8ac108cff83c40485c07450'))
+    match(0xb4079a, bytes.fromhex('c70064349701885004e828c2feff5fb0015ec3'))
+    match(0xb407ad, bytes.fromhex('6a20e87c108cff83c40485c07420'))
+    match(0xb407c6, bytes.fromhex('e855eaffff50b95839cc01e8fac1feff5fb0015ec3'))
+    match(0xb407db, bytes.fromhex('33c050b95839cc01e8e8c1feff5fb0015ec3'))
+    match(0x1973464 + 4, struct.pack('<I', 0xb3fcb0))
+    match(0xb3fcb3, bytes.fromhex('e8580466008b108bc88b82a8000000ffd085c0742d'))
+    match(0xb3fce1, bytes.fromhex('e85af8ffff50b95839cc01e8dfccfeff32c05ec3'))
+    match(0xb3fd05, bytes.fromhex('e8b6f9ffff50b95839cc01e8bbccfeff32c05ec3'))
+    match(0xb3fd19, bytes.fromhex('33c050b95839cc01e8aaccfeff32c05ec3'))
+    # Resolve the two follow-up constructors and their completion callbacks.
+    # The callback argument selects another operation even on its false path.
+    match(0xb3f586, bytes.fromhex('c70684409701c7460478409701894e1c'))
+    match(0xb3f6fb, bytes.fromhex('c706bc409701c74604b0409701'))
+    match(0x1974084 + 8, struct.pack('<I', 0xb2cc70))
+    match(0x19740bc + 8, struct.pack('<I', 0xb2cdb0))
+    for table, callback_table in ((0x1974084, 0x1974078), (0x19740bc, 0x19740b0)):
+        match(table + 4, struct.pack('<I', 0xb3e850))
+        match(table + 0x0c, struct.pack('<I', 0xb3e840))
+        match(callback_table, struct.pack('<I', 0xb3e8e0))
+    # Shared update dispatches slot+8(1) at state0, and slot+8(0) at state2.
+    # That argument is a lifecycle phase, not a successful-load boolean.
+    match(0xb3e853, bytes.fromhex('8b461483e800746483e801743283e801756a'))
+    match(0xb3e875, bytes.fromhex('8b168b42086a008bcec7461000000000ffd0c7461403000000b0015ec3'))
+    match(0xb3e892, bytes.fromhex('8b168b420cffd084c07532'))
+    match(0xb3e8ad, bytes.fromhex('c7461000000000c7461403000000b0015ec3'))
+    match(0xb3e8bf, bytes.fromhex('8b068b50086a01ffd2c7461401000000b0015ec3'))
+    match(0xb3e840, bytes.fromhex('b001c3'))
+    # Service callback this is main+4: its second argument goes to main+0x0c,
+    # then main+0x14 becomes state2. It never inspects the first argument.
+    match(0xb3e8e0, bytes.fromhex('8b442408894108c7411002000000b001c20800'))
+    # The service is reached through the installed menu singleton, not a
+    # checkpoint getter. SDK C_Menu names corroborate this exact native route;
+    # they do not establish an ABI safe to call from the mod.
+    match(0xb3f55e, bytes.fromhex('e8bddd90ff'))
+    match(0xb3f565, bytes.fromhex('e8b6e190ff'))
+    match(0x44d720, bytes.fromhex('e92b4b4100'))
+    match(0x862250, bytes.fromhex('a128accb01c3'))
+    match(0x901054, bytes.fromhex('e897c3ffff33d285c00f95c2a328accb01'))
+    match(0x8fd41f, bytes.fromhex('c70764169601'))
+    match(0x1961664 + 8, struct.pack('<I', 0x845220))
+    match(0x1961664 + 4, struct.pack('<I', 0x904120))
+    match(0x845235, bytes.fromhex('8b018b4004'))
+    match(0x845258, bytes.fromhex('6a0068e8a9cb01ffd0c22400'))
+    match(0x90423a, bytes.fromhex('568bcde85e95ffff'))
+    match(0x8fd7e7, bytes.fromhex('6a028d56405283c008508bcfe868bffdff'))
+    match(0xb2cc70, bytes.fromhex('807c240400568bf1746b'))
+    match(0xb2ccf3, bytes.fromhex('c7005c3497015e89442404b95839cc01e9c8fcffff'))
+    match(0xb2cdb0, bytes.fromhex('807c240400568bf17445'))
+    match(0xb2ce0d, bytes.fromhex('c7005c3497015e89442404b95839cc01e9aefbffff'))
+    match(0x197345c + 4, struct.pack('<I', 0xb2cc30))
+    match(0xb2cc55, bytes.fromhex('6a00b95c39cc01e8fffaffff32c0c3'))
+
     # Lua SaveGame resolves an asynchronous request ticket and then an object.
     # The ticket is generated separately from the Lua numeric argument.
     match(0x196e1f0, b'SaveGame\0')
@@ -126,6 +192,38 @@ def audit(path):
     match(0x11ca912, bytes.fromhex('8b55008b82b4000000568bcdffd0'))
     match(0x11ca9a6, bytes.fromhex('8b55008b421c8bcdffd05e5b5f33c05d81c40c040000c20800'))
 
+    # File read/preflight uses the same shared stream as the SAVE service.
+    # Pin the footer read/count checks and signed-byte DJB2 checksum route.
+    match(0x190c6b4 + 0x14, struct.pack('<I', 0x11c3340))
+    match(0x11c3340, bytes.fromhex('81ec08030000'))
+    match(0x11bf960, bytes.fromhex('a1440cac0183c020894104c3'))
+    match(0x11ca2ee, bytes.fromhex('8b0d440cac0183c120894e04'))
+    match(0x11c3419, bytes.fromhex('83f8040f851901000085d20f8511010000'))
+    match(0x11c3443, bytes.fromhex('e8d8e4ffff84c07424'))
+    match(0x11c3499, bytes.fromhex('6a0083ef04ffd2'))
+    match(0x11c34a5, bytes.fromhex('8b400c8d14fd0000000052ffd084c07439'))
+    match(0x11c34d3, bytes.fromhex('993bc875633bea755f'))
+    match(0x11c356e, bytes.fromhex('e8cd2f6b008bc8e866ea6a005584c07527'))
+    match(0x11c35be, bytes.fromhex('33c05b81c408030000c20400'))
+    match(0x1871fe0, bytes.fromhex('8b54240833c0b90515000085d2761e'))
+    match(0x1871ff6, bytes.fromhex('0fbe3c308bd9c1e30503d903fb408bcf3bc272ec'))
+    match(0x187200d, bytes.fromhex('8b54240c33c085d27409837c24100475028b023bc80f94c0c21400'))
+    match(0x11bfd7d, bytes.fromhex('6a208bceffd289073d475341567407'))
+    match(0x11bfdaf, bytes.fromhex('88443b104383fb2072eb'))
+    match(0x11bfdbe, bytes.fromhex('6a208bceffd2894708'))
+    # +0x10 is rounded allocation capacity in bits, NOT loaded payload extent.
+    match(0x1823506, bytes.fromhex('c700e0dd9201'))
+    match(0x192dde0 + 0x0c, struct.pack('<I', 0x183d5f0))
+    match(0x183d615, bytes.fromhex('c1e903b81f85eb51f7e1c1ea054269d220030000895610'))
+    match(0x183d66c, bytes.fromhex('0146108b4610c1e80383c004'))
+    match(0x192dde0 + 0x34, struct.pack('<I', 0x11bb7e0))
+    match(0x192dde0 + 0x3c, struct.pack('<I', 0x11bb820))
+    match(0x192dde0 + 0x40, struct.pack('<I', 0x11bb830))
+    match(0x11bb7e0, bytes.fromhex('8b4108c1e00503410ca8077405c1f80340c3c1f803c3'))
+    match(0x11bb820, bytes.fromhex('8b4104c3'))
+    match(0x11bb830, bytes.fromhex('8b4110c3'))
+    match(0x11bd1c1, bytes.fromhex('8bcee8286366008d4e20e8206366008935440cac01'))
+
     # Later operation writes the candidate BEFORE dispatching SAVE data work.
     # A matching candidate is not evidence that the requested load succeeded.
     match(0x1973444 + 4, struct.pack('<I', 0xb407f0))
@@ -165,7 +263,210 @@ def audit(path):
     match(0x11c5b70, bytes.fromhex('8d4c2414518d542424528d4e08e82ee0ffff'))
     match(0x11c5b8f, bytes.fromhex('8b48108b511c83fa097d3983fa087517'))
     match(0x11c5bc4, bytes.fromhex('e837eaffff8ad8885c241c84db7464'))
+    # A layer reader's zero result has a recovery branch. Mutable context
+    # flags can promote the final BL to1 before LOAD_FAILED dispatch; final
+    # AL alone does not establish that every layer restored normally.
+    match(0x11c59b2, bytes.fromhex('8d5e2cc6430400c6430501'))
+    match(0x11c5c37, bytes.fromhex('807e3000740c807e31007506b301885c241c'))
+    match(0x11c5c49, bytes.fromhex('8b44241c8b4c241050518bcee896ecffff'))
+    match(0x11c5c63, bytes.fromhex('5d5f5e8ac35b81c484010000c20400'))
+    match(0x11c491a, bytes.fromhex('c6470400c6470501c744241009000000'))
+    match(0x11c4938, bytes.fromhex('8b5424148d4e30518b481083c62456526a00e8b1fcffff'))
     match(0x11c468b, bytes.fromhex('8b48108b018b40048d54241052ffd0'))
+    # POSTLOAD event33 is emitted inside Application's callback, before its
+    # return and before the dispatcher can check/advance other callbacks. This
+    # is not a transaction-wide all-layers-success barrier.
+    match(0x11c5b9f, bytes.fromhex('8b5424108d4e30518b4e045752c6462000518b4810eb0e'))
+    match(0x11c5bb6, bytes.fromhex('8b4424108d5630528b5604575052'))
+    match(0x507d81, bytes.fromhex('8b761085f67409803e000f8514feffff'))
+    match(0x507d5a, bytes.fromhex('83f8080f85f3000000'))
+    match(0x507e28, bytes.fromhex('e8e3f3c5008b106a008bc88b42106a21ffd0'))
+    match(0x507e3a, bytes.fromhex('8b0d580cac0180791c007426e8f5bacb00'))
+    match(0x507e4b, bytes.fromhex('5f5eb0015b83c410c20400'))
+    # Stream dispatcher tests callback result, then reads the next key; the
+    # zero-stream vector continues and ANDs all results without short circuit.
+    match(0x11c469a, bytes.fromhex('8b4c24348039008ad875078bcfe804eb650084db7426'))
+    match(0x11c46b0, bytes.fromhex('8b178b42046a208bcfffd08944242c3bc675ad'))
+    match(0x11c4713, bytes.fromhex('8b0e8b118b52048d44241050ffd283c60422d83b750875e8'))
+    match(0x11c472b, bytes.fromhex('5f5e5d8ac35b83c414c21000'))
+    # ID-indexed layer map and ascending signed-priority registration vector.
+    # This is catalogue order, not the non-null stream's serialized key order.
+    match(0x11c3c65, bytes.fromhex('39700c7d058b4008eb048bd08b008078150074ec'))
+    match(0x11ca3a8, bytes.fromhex('3b461073538d4c2410518d542408528d4e14e89198ffff'))
+    match(0x11ca3c8, bytes.fromhex('8b7010578b7c24108b4704'))
+    match(0x11ca14e, bytes.fromhex('8b442410895e1889461c'))
+    match(0x11ca182, bytes.fromhex('897e205f8bc65e5bc20400'))
+    # Actual read-only catalogue found two registrations after Application in
+    # the priority vector. Pin their thunks and the second reader's layer8 arm;
+    # neither vector order nor these branches prove serialized execution order.
+    match(0x18f4dc0+4, struct.pack('<I',0x471f00))
+    match(0x471f00, bytes.fromhex('b93c5bab01e9d6acfdff'))
+    match(0x44cbe0, bytes.fromhex('8b44240450e8d6bbc9008bc8e8cf86ce00c20400'))
+    match(0x18f53a0+4, struct.pack('<I',0x4ec970))
+    match(0x4ec970, bytes.fromhex('8b0d285aab01e925feffff'))
+    match(0x4ec7a7, bytes.fromhex('8b4704488be983f8080f877b010000ff248548c94e00'))
+    match(0x4ec948+7*4, struct.pack('<I',0x4ec8d4))
+    match(0x4ec8d4, bytes.fromhex('8b451083f8ff7412c1e0040345483b454c7507c74510ffffffff'))
+    match(0x4ec8ee, bytes.fromhex('c6457200c64573018b6d4c85ed7434'))
+    # Priority31's POSTLOAD arm may skip a missing looked-up object, continue
+    # its stream loop, then return AL1. Generic reader success is not proof
+    # that every serialized target existed/restored; actual misses unobserved.
+    match(0x10e87c0, bytes.fromhex('a17ce6ab01c3'))
+    match(0x11353fd, bytes.fromhex('83f805740983f8080f853a010000'))
+    match(0x1135497, bytes.fromhex('83f8080f859a000000558bcbe84894feff'))
+    match(0x11354ed, bytes.fromhex('85f6744584db7441'))
+    match(0x1135536, bytes.fromhex('8b5c2414836c2410010f85dffeffff'))
+    match(0x1135545, bytes.fromhex('5f5e5db0015b81c4a8000000c20400'))
+
+    # Two DATA registrations appeared only after loading in the actual catalogue.
+    # Pin their context gates/delegates; callback+0x0c is a borrowed owner,
+    # not a canonical mission instance. No new game call is authorized here.
+    match(0x18f4e84+4, struct.pack('<I', 0x4d7e20))
+    match(0x195ae48+4, struct.pack('<I', 0x882750))
+    match(0x44cdc0, bytes.fromhex('566a1a8bf1e8e6fdd600c706844e8f01c7460c00000000'))
+    match(0x44cde0, bytes.fromhex('8b44240489410cc20400'))
+    # Owning constructors embed, bind and register the callback for layer5.
+    # The generic callback constructor only sets hash/priority, not membership.
+    match(0x4e690b, bytes.fromhex('8d7e246a1a8bcf895e18895e1c895e20e89062cd00'))
+    match(0x4e6922, bytes.fromhex('c707844e8f01895f0c'))
+    match(0x4e6a2c, bytes.fromhex('6a058976308b0d480cac0157e86339ce00'))
+    match(0x83f150, bytes.fromhex('566a178bf1e856da9700c70648ae9501c7460c00000000'))
+    match(0x83f170, bytes.fromhex('8b44240489410cc20400'))
+    match(0x8d62d0, bytes.fromhex('8d6f1033f66a178bcdc7470840ae950189770ce8c8688e00'))
+    match(0x8d62eb, bytes.fromhex('89750cc7450048ae9501'))
+    match(0x8d63cd, bytes.fromhex('6a058987a0000000897f0c897f1c897f248b0d480cac0155e8b63f8f00'))
+    match(0x4e68f5, bytes.fromhex('c706ac828f01c7460c94828f01c746108c828f01'))
+    # Owning teardown calls SAVE unregister before deleting owned contents.
+    # Unregister is a void conditional lookup/removal, not a success barrier;
+    # its presence does not grant references or make a borrowed pointer safe.
+    match(0x4d7626, bytes.fromhex('6a05c706ac828f01c7460c94828f01c746108c828f018b0d480cac018d6e2455e84521cf00'))
+    match(0x4d7658, bytes.fromhex('8bcee8c17efdff'))
+    match(0x4d76c6, bytes.fromhex('c7450070238f018b4618'))
+    match(0x891705, bytes.fromhex('8b0d480cac018d46106a0550e87a809300'))
+    match(0x891716, bytes.fromhex('8b46482b464433dbc1f80233ff85c07620'))
+    match(0x891727, bytes.fromhex('8b4e448b0cb93bcb74088b118b026a01ffd0'))
+    match(0x11c9798, bytes.fromhex('3b4610734c'))
+    match(0x11c97af, bytes.fromhex('8b4424043b46187431'))
+    match(0x11c97db, bytes.fromhex('3b46147408578bcee8f8feffff5f5e59c20800'))
+    match(0x11c9723, bytes.fromhex('834608fc8b51048d44240c508d4e1089542410e875faffff'))
+    match(0x4d7e20, bytes.fromhex('56578bf98b4c240c837904058b31b001751d'))
+    match(0x4d7e32, bytes.fromhex('538bcee876b334018b4f0c56e8adffffff'))
+    match(0x4d7e43, bytes.fromhex('8bce8ad8e864b334018ac35b5f5ec20400'))
+    # Reader26 rejects a leading eight-bit value other than1. Once accepted,
+    # the inner reader can discard an unresolved entry and still return AL1.
+    match(0x4d7df0, bytes.fromhex('568b7424088b068b5004578bf96a088bceffd283e80174075f32c05ec20400'))
+    match(0x4d7e0f, bytes.fromhex('568bcfe809fbffff5f5ec20400'))
+    match(0x4d7940, bytes.fromhex('6a208bceffd28bf885ff0f8e4f030000'))
+    match(0x4d7982, bytes.fromhex('8b068b50046a208bcec644241701ffd2'))
+    match(0x4d79dd, bytes.fromhex('8b168b42048b2d20feab016a208bceffd08b5500508b421c8bcdffd0890785c0750688442413eb65'))
+    match(0x4d7da7, bytes.fromhex('807c2413000f84bdfeffff'))
+    match(0x4d7c6f, bytes.fromhex('8b6f5c85ed74108bcde8132d3c0055e86d9df2ff83c40457e8649df2ff83c404'))
+    match(0x4d7c8f, bytes.fromhex('836c2420018b5c24140f85e4fcffff5d'))
+    match(0x4d7c9f, bytes.fromhex('8b068b50046a208bceffd289434c'))
+    match(0x4d7ccd, bytes.fromhex('e8de0dfaff5f5eb0015b81c4c8000000c20400'))
+    # Reader23 stores a serialized word, then dispatches each existing child.
+    # Empty vectors succeed; a false child result aborts without rollback here.
+    match(0x882750, bytes.fromhex('8b542404837a0405568b32b00175098b490c56e8c8feffff5ec20400'))
+    match(0x882630, bytes.fromhex('5356578b7c24108b078b50048bd96a208bcfffd28bcf8983b4000000'))
+    match(0x882651, bytes.fromhex('8b73443b73487424'))
+    match(0x882660, bytes.fromhex('8b0e8b018b502057ffd284c07417'))
+    match(0x88266e, bytes.fromhex('8bcfe83b0bfa0083c6043b734875e3'))
+    match(0x88267d, bytes.fromhex('5f5eb0015bc204005f5e32c05bc20400'))
+    # The same opaque word is written back as32 bits, followed by existing
+    # child writer calls. No checkpoint/counter/seed meaning is assigned.
+    match(0x195ae48, struct.pack('<I', 0x882730))
+    match(0x882730, bytes.fromhex('8b542404837a0405568b32b00175098b490c56e888feffff5ec20400'))
+    match(0x8825dd, bytes.fromhex('8b8bb40000006a20518bcfffd2'))
+    match(0x882600, bytes.fromhex('8b0e8b018b501c57ffd284c07417'))
+    match(0x8d630d, bytes.fromhex('89474489474889474c'))
+    match(0x8d6328, bytes.fromhex('8987b4000000'))
+    # Actual bounded child catalogue:18 tables, eight distinct read targets.
+    # Eleven tables use a no-op AL1 reader. This may be intentional for those
+    # child types; registration/count/success is not restored-world evidence.
+    child_readers = (
+        (0x195cd28, 0x892c30), (0x195d104, 0x893590), (0x195ccc0, 0x88bbc0),
+        (0x195ce94, 0x841170), (0x195cefc, 0x841170), (0x195cec8, 0x841170),
+        (0x195cd90, 0x841170), (0x195cdf8, 0x88bcf0), (0x195cd5c, 0x841170),
+        (0x195ccf4, 0x841170), (0x195ce2c, 0x893600), (0x195cdc4, 0x841170),
+        (0x195ce60, 0x841170), (0x195c9a4, 0x88c140), (0x195d2d4, 0x841170),
+        (0x195c9e0, 0x861e60), (0x195c578, 0x841170), (0x195cf3c, 0x841170))
+    for table, reader in child_readers:
+        match(table+0x20, struct.pack('<I', reader))
+    match(0x841170, bytes.fromhex('b001c20400'))
+    match(0x892c3d, bytes.fromhex('6a01ffd285c00f95c33a5e747412'))
+    match(0x892c4b, bytes.fromhex('8b46300fb68856010000518bcee893fdffff'))
+    match(0x892c5d, bytes.fromhex('885e745eb0015bc20400'))
+    # Non-stub child contracts. These are raw stream widths/stores/delegates,
+    # never identified quest IDs or permission to execute the readers.
+    match(0x89359c, bytes.fromhex('6a01ffd285c00f95c00fb6c8518bcee860ffffffb0015ec20400'))
+    match(0x89360c, bytes.fromhex('6a01ffd285c00f95c00fb6c8518bcee8b0ffffffb0015ec20400'))
+    # The second delegate never reads its stack argument: the consumed bit
+    # does not choose the branch or the constant1 passed to its nested setter.
+    match(0x8935d0, bytes.fromhex('568bf1807e4d007418f30f1046480f2f05bc018f01760a8b4e586a01e8df7bffffc6464e005ec20400'))
+    match(0x88bbcd, bytes.fromhex('6a018bcfffd285c00f95c08844240c'))
+    match(0x88bbe1, bytes.fromhex('8b8ee4030000e8e4f5ffff'))
+    match(0x88bc0a, bytes.fromhex('6a018bcfffd085c00f95c1884c240c'))
+    match(0x88bc2e, bytes.fromhex('6a018bcfffd285c00f95c08844240c'))
+    match(0x88bc4d, bytes.fromhex('8b8edc0300006a01e876f5ffff5fb0015ec20400'))
+    match(0x88bcfd, bytes.fromhex('6a088bceffd23c010f82c6000000'))
+    match(0x88bd16, bytes.fromhex('85c00f95c0884754'))
+    match(0x88bd29, bytes.fromhex('85c00f95c1884f56'))
+    match(0x88bd84, bytes.fromhex('d95f4c'))
+    match(0x88bda8, bytes.fromhex('d95f486a00'))
+    match(0x88bdd1, bytes.fromhex('c64757005fb0015ec20400'))
+    match(0x88c148, bytes.fromhex('8b4e3057e89fffffff8b4e3457e896ffffff8b4e3857e88dffffff8b4e3c57e884ffffff5fb0015ec20400'))
+    match(0x88c0f4, bytes.fromhex('e877ffffff'))
+    match(0x88c102, bytes.fromhex('6a088bceffd285c07e2c'))
+    match(0x88c115, bytes.fromhex('6a208bceffd28bf88b068b50046a208bceffd250578bcbe8af7efbff83ed0175da'))
+    match(0x861e6d, bytes.fromhex('6a208bceffd28944240c'))
+    match(0x861e81, bytes.fromhex('d900d95f4c'))
+    match(0x861e8e, bytes.fromhex('6a208bceffd0'))
+    match(0x861ea2, bytes.fromhex('d900d95f50'))
+    match(0x861eaf, bytes.fromhex('6a208bceffd0'))
+    match(0x861ec3, bytes.fromhex('d900d95f54'))
+    match(0x861ed0, bytes.fromhex('6a208bceffd0'))
+    match(0x861ee4, bytes.fromhex('d900d95f34'))
+    match(0x861ef1, bytes.fromhex('6a018bceffd085c00f95c1884f5d5fb0015ec20400'))
+    # The inspected four-word child references alcohol visual-effect assets,
+    # and its update subtracts frame delta from+0x4c and clamps below zero.
+    # These fields are not a justified mission-identity source.
+    match(0x195bbb4, b'/cutscenes/FSefekty/FS_Alcohol_fadein\0')
+    match(0x195bb8c, b'/cutscenes/FSefekty/FS_Alcohol_fadeOut\0')
+    match(0x861a86, bytes.fromhex('6a0068b4bb9501'))
+    match(0x861a9b, bytes.fromhex('6a00688cbb9501'))
+    match(0x8b3580, bytes.fromhex('c706e0c99501c74630d8c99501'))
+    match(0x8b3530, bytes.fromhex('894604'))
+    match(0x861bea, bytes.fromhex('d864241c0f57c9d95c241cd944241cd9564cd9eedff1ddd87605f30f114e4c'))
+    # Matching writer serializes the same four words/normalized flag.
+    match(0x195c9e0+0x1c, struct.pack('<I', 0x861da0))
+    for at, offset in ((0x861dac, 0x4c), (0x861dcf, 0x50),
+                       (0x861df4, 0x54), (0x861e19, 0x34)):
+        match(at, bytes.fromhex('f30f1047')+bytes([offset]))
+    match(0x861e3e, bytes.fromhex('0fb64f5d8b068b10f7d91bc96a01518bceffd2'))
+    # DATA26 stores a typed-record tree: vector traversal uses node+0x10;
+    # value type6 dispatches the quest/objective-name lookup restore arm.
+    match(0x18f4e84, struct.pack('<I', 0x49f540))
+    match(0x49f55a, bytes.fromhex('8b4f0c56e86dfaffff'))
+    match(0x49efed, bytes.fromhex('8b7f388b0733ed'))
+    match(0x49f103, bytes.fromhex('8b7b108b4f44c1e90d'))
+    match(0x4e694f, bytes.fromhex('894638c64015018b46388940048b463889008b4638894008'))
+    match(0x4e6967, bytes.fromhex('6a18895e3c'))
+    match(0x4d7dd4, struct.pack('<6I', 0x4d7d5e, 0x4d7d2b, 0x4d7ce0,
+                              0x4d7d86, 0x4d7c11, 0x4d7d49))
+    match(0x4d7bfb, bytes.fromhex('8b472083c0fe83f8050f879d010000ff2485d47d4d00'))
+    match(0x4d7c58, bytes.fromhex('8d542418528bcde89c635600894708'))
+    match(0x49f106, bytes.fromhex('8b4f44c1e90df6c1017458'))
+    match(0x4d7d30, bytes.fromhex('6a208bceffd289470c8b068b50046a208bceffd2894708'))
+    match(0x4d7d4e, bytes.fromhex('6a018bceffd285c00f95c0884708'))
+    match(0x4d7d63, bytes.fromhex('6a018bceffd085c00f95c1884f09'))
+    match(0x4d7d76, bytes.fromhex('6a018bceffd085c00f95c1884f08'))
+    match(0x4d7d8b, bytes.fromhex('6a018bceffd085c00f95c1884f148b168b42046a208bceffd0894710'))
+
+
+    match(0x11ca1ae, bytes.fromhex('8b168d78ff8b4424248b580833c9395a087f33'))
+    match(0x11ca1c1, bytes.fromhex('8b04be3958087c42'))
+
+
     match(0x11c4615, bytes.fromhex('bec59d1c81b9e83e8f01b04c69f693010001'))
     match(0x18f3ee8, b'LAST\0')
     match(0x11ca364, bytes.fromhex('4783ff0b7ca6'))
@@ -316,6 +617,22 @@ def audit(path):
     match(0xa3e020, bytes.fromhex('8b4ffc83ef04534ee8e348feff84c0750d'))
     match(0xa22910, bytes.fromhex('8b51188b4424043b1075108b491c3b48047508'))
     match(0xa22900, bytes.fromhex('83c118e9c8a7df00'))
+    # Name conversion: empty=>0, nonzero-leading unsigned decimal if it fits,
+    # otherwise FNV-1-64. This is multiply-before-XOR, not FNV-1a.
+    match(0x181d0dd, bytes.fromhex('e82efeffff83c4088906895604'))
+    match(0x181cf28, bytes.fromhex('3c305356570f8e8f0000003c390f8f87000000'))
+    match(0x181cf60, bytes.fromhex('81fb99999919775a720881ff999999997750'))
+    match(0x181cf72, bytes.fromhex('81ff99999999750d81fb999999197505803e357f3b'))
+    match(0x181cf87, bytes.fromhex('6a006a0a5357e82e6265ff'))
+    match(0x181cfcd, bytes.fromhex('68e49cf2cb682523228455e853f8bffe'))
+    match(0x181cff0, bytes.fromhex('33c033d25dc3'))
+    match(0x41c845, bytes.fromhex('680001000068b30100005250e86a69a500'))
+    match(0x41c856, bytes.fromhex('8bc80fb6c38a5e018bfa994633c833fa'))
+    match(0xe74270, bytes.fromhex('8b0d300eab010fb7044183e004'))
+    match(0x1ab0e30, struct.pack('<I', 0x1a6e2d0))
+    default_classes = struct.unpack('<128H', read(0x1a6e2d0, 256))
+    if [i for i, flags in enumerate(default_classes) if flags & 4] != list(range(48, 58)):
+        raise ValueError('Default ASCII numeric predicate does not match')
     # Save/read reconstructs a fresh child and restores state and name token.
     match(0xa3e274, bytes.fromhex('8b4f108b068b106a20518bceffd2'))
     match(0xa3e2a4, bytes.fromhex('8b4f1c8b571851528bcee8bdc5a2ff'))
@@ -335,6 +652,20 @@ def audit(path):
                 neighboring_clear_main_offset=0x68,
                 load_operation_vtable='0197343c',
                 load_operation_save_id_offset=8,
+                load_operation_update='00b40570',
+                load_operation_result_ignored_by_owner=True,
+                load_reader_zero_followup_vtable='01973464',
+                load_reader_zero_path_returns_true=True,
+                load_followup_update='00b3fcb0',
+                load_followup_callback_methods=['00b2cc70', '00b2cdb0'],
+                load_followup_shared_update='00b3e850',
+                load_followup_service_callback='00b3e8e0',
+                load_followup_callback_argument_is_success=False,
+                load_followup_menu_singleton_pointer='01cbac28',
+                load_followup_menu_activate_screen_call='008fd7f3',
+                load_followup_terminal_update='00b2cc30',
+                load_operation_return_is_world_ready=False,
+                load_operation_absence_is_world_ready=False,
                 load_request_mode_interface_offset=0x64,
                 lua_save_binding='00ad6620',
                 lua_save_request_method='00b6e130',
@@ -352,6 +683,13 @@ def audit(path):
                                            '-2': 'setup/open/preflight failure'},
                 save_backend_close_result_verified=False,
                 save_backend_durability_verified=False,
+                save_backend_read_method='011c3340',
+                save_backend_shared_stream_offset=0x20,
+                save_file_checksum='signed-byte DJB2-32 seed5381 multiply33',
+                save_file_checksum_method='01871fe0',
+                save_stream_capacity_is_payload_extent=False,
+                save_file_envelope_is_loaded_checkpoint=False,
+                save_reader_layer_failure_may_return_true=True,
                 loaded_mission_confirmation=False,
                 cgame_restore_callback='005977a0',
                 cgame_restore_virtual_slot=0x30,
@@ -363,6 +701,37 @@ def audit(path):
                 save_layer_read_dispatcher='011c4600',
                 save_layers={str(i): name for i, (_, _, name) in enumerate(layers)},
                 save_layer_callbacks_verified=False,
+                application_postload_event33_inside_callback=True,
+                postload_dispatch_can_continue_after_callback=True,
+                postload_reader31_missing_object_may_return_true=True,
+                data_restore_reader26='004d7e20',
+                data_restore_reader26_prefix_bits=8,
+                data_restore_reader26_prefix_value=1,
+                data_restore_reader26_can_discard_unresolved_entry=True,
+                data_restore_reader23='00882750',
+                data_restore_reader23_child_read_slot=0x20,
+                data_restore_reader23_child_write_slot=0x1c,
+                data_restore_reader23_serialized_word_offset=0xb4,
+                data_restore_reader23_serialized_word_bits=32,
+                data_restore_child_tables_pinned=len(child_readers),
+                data_restore_child_noop_reader='00841170',
+                data_restore_child_noop_table_count=11,
+                data_restore_child_raw_fields_reader='00861e60',
+                data_restore_child_raw_word_offsets=[0x4c, 0x50, 0x54, 0x34],
+                data_restore_child_raw_flag_offset=0x5d,
+                data_restore_child_field_semantics_verified=False,
+                data_restore_child_alcohol_effect_asset_association=True,
+                data_restore_typed_record_value_type_offset=0x20,
+                data_restore_typed_record_type6_objective_offset=8,
+                data_restore_typed_record_identity_verified=False,
+                data_restore_child_bit_delegate_may_ignore_argument=True,
+                data_restore_reader23_empty_vector_may_return_true=True,
+                data_restore_reader23_child_false_aborts=True,
+                data_restore_owner_lifetime_verified=False,
+                data_restore_teardown_unregister_precedes_contents=True,
+                data_restore_unregister_success_verified=False,
+                data_restore_serialized_word_semantics_verified=False,
+                event33_is_all_layers_success_barrier=False,
                 application_progress_read_callback='00507b30',
                 script_variables_global='01abfe24',
                 script_progress_names=['missionNumber', 'missionPart'],
@@ -394,6 +763,11 @@ def audit(path):
                 objective_add_allocates_new_instance=True,
                 objective_name_token_offset=0x18,
                 objective_name_token_unique_verified=False,
+                objective_name_hash='FNV-1-64 multiply-before-XOR',
+                objective_name_numeric_first_byte='1..9',
+                objective_name_numeric_overflow='whole-string hash fallback',
+                objective_name_default_ascii_digit_class_verified=True,
+                objective_name_runtime_locale_verified=False,
                 objective_name_lookup_order='reverse_vector',
                 objective_restore_allocates_new_instance=True,
                 objective_save_method='00a3e260',

@@ -48,12 +48,12 @@ function Read-CoopLiveState([string]$Root,[string]$RunDirectory,[hashtable]$Stat
             if($event -eq 'retry_refused') {$State.retry_blocked=$true}
             if($event -in @('ready_host','ready_guest')) {$State.retry_blocked=$false}
             if($event -in @('listening','connecting','ready_host','ready_guest','disconnected',
-                'timeout','retry_wait','retry_connecting','retry_unavailable','retry_refused','start_failed','stopped')) {
+                'timeout','retry_busy','retry_wait','retry_connecting','retry_unavailable','retry_refused','start_failed','stopped')) {
                 $State.network=$event
-            } elseif($event -like 'reject_*') {$State.network='refused'}
+            } elseif($event -like 'reject_*' -and $event -ne 'reject_busy') {$State.network='refused'}
             if($event -in @('disconnected','timeout','remote_inactive','remote_expired','stopped',
-                'retry_wait','retry_connecting','retry_unavailable','retry_refused','start_failed') -or
-                $event -like 'reject_*') {$State.avatar=$false}
+                'retry_busy','retry_wait','retry_connecting','retry_unavailable','retry_refused','start_failed') -or
+                ($event -like 'reject_*' -and $event -ne 'reject_busy')) {$State.avatar=$false}
         }
         if($line -match '^observer=load_started ') {$State.loaded=$false;$State.avatar=$false}
         if($line -match '^observer=load_finished ' -or $line -like 'player_sample *') {$State.loaded=$true}
@@ -72,7 +72,7 @@ function Get-CoopLiveCode([hashtable]$State) {
     if($State.retry_blocked){return 'refused'}
     if($State.network -in @('refused','retry_refused','start_failed')){return 'refused'}
     if($State.paused){return 'paused'}
-    if($State.network -in @('disconnected','timeout','retry_wait','retry_connecting','retry_unavailable')){return 'reconnecting'}
+    if($State.network -in @('disconnected','timeout','retry_busy','retry_wait','retry_connecting','retry_unavailable')){return 'reconnecting'}
     if($State.avatar){return 'avatar_visible'}
     if($State.network -in @('ready_host','ready_guest')){if($State.loaded){return 'waiting_scene'};return 'connected_loading'}
     if($State.network -eq 'listening'){return 'waiting_guest'}

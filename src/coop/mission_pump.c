@@ -10,6 +10,16 @@ static void clear_transport(CoopMissionPump *p) {
     p->authorization_ticket=0; p->have_scope=0;
     memset(&p->scope,0,sizeof(p->scope)); memset(&p->pending,0,sizeof(p->pending));
 }
+static void sync_requests(CoopMissionPump *p,const CoopMissionState *s) {
+    if(s->role!=COOP_MISSION_HOST) return;
+    if(!p->have_request_scope || !CoopMissionScopeEqual(&p->request_scope,&s->state.scope)) {
+        p->request_scope=s->state.scope; p->request_floor=0; p->have_request_scope=1;
+    }
+    if(p->pending.present && p->pending.packet.type==COOP_MISSION_SNAPSHOT &&
+        CoopMissionScopeEqual(&p->pending.packet.payload.snapshot.scope,&s->state.scope) &&
+        p->pending.packet.payload.snapshot.baseline_id>p->request_floor)
+        p->request_floor=p->pending.packet.payload.snapshot.baseline_id;
+}
 static int snapshot(CoopMissionPump *p,const CoopMissionState *s) {
     uint64_t baseline_id=0;
     if(p->pending.present && p->pending.packet.type==COOP_MISSION_SNAPSHOT &&
@@ -34,7 +44,9 @@ int CoopMissionPumpRequest(CoopMissionPump *p,CoopMissionState *s) {
 }
 int CoopMissionPumpWithdraw(CoopMissionPump *p,CoopMissionState *s) {
     if(!p || !s || p->active || !owns(p,s)) return 0;
-    CoopMissionWithdraw(s); clear_transport(p); return 1;
+    CoopMissionWithdraw(s); clear_transport(p);
+    p->request_floor=0; p->have_request_scope=0;
+    memset(&p->request_scope,0,sizeof(p->request_scope)); return 1;
 }
 int CoopMissionPumpRetire(CoopMissionPump *p,CoopMissionState *s,uint32_t ticket) {
     if(!p || !s || !ticket || p->active ||
@@ -59,6 +71,20 @@ CoopMissionResult CoopMissionPumpSet(CoopMissionPump *p,CoopMissionState *s,
     }
     return result;
 }
+CoopMissionResult CoopMissionPumpSetBatch(CoopMissionPump *p,CoopMissionState *s,
+    const CoopMissionScope *scope,const CoopMissionObjective *objectives,uint32_t count) {
+    if(!p || !s || p->active || s->role!=COOP_MISSION_HOST ||
+        !CoopMissionScopeValid(scope) || !CoopMissionScopeEqual(scope,&s->state.scope) ||
+        (p->owner && p->owner!=s)) return COOP_MISSION_INVALID;
+    CoopMissionState staged_state=*s;
+    CoopMissionResult result=CoopMissionSetBatch(&staged_state,objectives,count);
+    if(result!=COOP_MISSION_APPLIED) return result;
+    CoopMissionPump staged_pump=*p;
+    staged_pump.owner=s;
+    if(!snapshot(&staged_pump,&staged_state)) return COOP_MISSION_INVALID;
+    *s=staged_state; *p=staged_pump;
+    return COOP_MISSION_APPLIED;
+}
 static int refresh(CoopMissionPump *p,const CoopMissionState *s) {
     if(!p->pending.present) return 1;
     if(s->role==COOP_MISSION_HOST) {
@@ -74,6 +100,34 @@ static int refresh(CoopMissionPump *p,const CoopMissionState *s) {
     p->pending.packet.payload.control.revision=s->state.revision;
     return 1;
 }
+static int consume(CoopMissionPump *p,CoopMissionInbox *q,CoopMissionState *s,
+    uint32_t ticket,const CoopMissionScope *scope,CoopMissionPumpReport *report) {
+    CoopMissionEnvelope item;
+    CoopMissionInboxResult result=CoopMissionInboxPop(q,ticket,scope,&item);
+    if(result==COOP_INBOX_EMPTY) return 0;
+    if(result==COOP_INBOX_OVERFLOW) {
+        ++report->overflows;
+        return recover(p,s) ? 1 : -1;
+    }
+    if(result==COOP_INBOX_STALE){++report->stale; return 1;}
+    if(result!=COOP_INBOX_PACKET) return -1;
+    ++report->consumed;
+    CoopMissionResponse response;
+    CoopMissionResult handled=CoopMissionHandle(s,item.sender_role,&item.packet,&response);
+    if(handled==COOP_MISSION_INVALID) ++report->rejected;
+    if(response.present) {
+        /* Only a validated host response can advance the scoped request floor.
+           A nonce is correlation metadata, never physical-world authority. */
+        if(s->role==COOP_MISSION_HOST && response.packet.type==COOP_MISSION_SNAPSHOT) {
+            sync_requests(p,s);
+            uint64_t nonce=response.packet.payload.snapshot.baseline_id;
+            if(nonce && nonce<p->request_floor) return 1;
+            if(nonce>p->request_floor) p->request_floor=nonce;
+        }
+        p->pending=response;
+    }
+    return 1;
+}
 static CoopMissionPumpReport tick_owner(CoopMissionPump *p,CoopMissionInbox *q,
     CoopMissionState *s,uint32_t ticket,const CoopMissionScope *scope,
     CoopMissionSink sink,void *context,uint32_t budget) {
@@ -83,6 +137,7 @@ static CoopMissionPumpReport tick_owner(CoopMissionPump *p,CoopMissionInbox *q,
         if(s->role==COOP_MISSION_GUEST && s->bound && !s->needs_snapshot) CoopMissionRequireSnapshot(s);
         report.status=COOP_PUMP_WAIT_SCOPE; return report;
     }
+    sync_requests(p,s);
     if(!ticket) {
         clear_transport(p);
         if(s->role==COOP_MISSION_GUEST && !s->needs_snapshot) CoopMissionRequireSnapshot(s);
@@ -100,6 +155,17 @@ static CoopMissionPumpReport tick_owner(CoopMissionPump *p,CoopMissionInbox *q,
         clear_transport(p); p->authorization_ticket=ticket; p->scope=*scope; p->have_scope=1;
         p->ticket_floor=ticket;
         if(!recover(p,s)){report.status=COOP_PUMP_INVALID; return report;}
+    }
+    uint32_t prefetched=0;
+    if(s->role==COOP_MISSION_HOST) {
+        /* Guest controls cannot change host objectives. Coalesce a bounded
+           burst before encoding a reply, rather than queueing obsolete
+           correlated snapshots between successive requests. */
+        for(;prefetched<budget;++prefetched) {
+            int received=consume(p,q,s,ticket,scope,&report);
+            if(received<0){report.status=COOP_PUMP_INVALID; return report;}
+            if(!received) break;
+        }
     }
     for(uint32_t step=0;step<budget;++step) {
         /* Overflow outranks a retained ACK. Never acknowledge an old prefix
@@ -119,25 +185,29 @@ static CoopMissionPumpReport tick_owner(CoopMissionPump *p,CoopMissionInbox *q,
                 if(s->role==COOP_MISSION_HOST && !snapshot(p,s)) {
                     report.status=COOP_PUMP_INVALID; return report;
                 }
+                /* Host input is authenticated ACK/resync control, not progress.
+                   A blocked send must not starve a newer baseline request.
+                   Spend only this tick's remaining receive budget; no retry
+                   of the sink. Guest apply/ACK ordering remains unchanged. */
+                if(s->role==COOP_MISSION_HOST) {
+                    for(uint32_t left=prefetched;left<budget;++left) {
+                        int received=consume(p,q,s,ticket,scope,&report);
+                        if(received<0){report.status=COOP_PUMP_INVALID; return report;}
+                        if(!received) break;
+                    }
+                    if(CoopMissionInboxTakeOverflow(q)) {
+                        ++report.overflows;
+                        if(!recover(p,s)){report.status=COOP_PUMP_INVALID; return report;}
+                    }
+                }
                 report.status=COOP_PUMP_BACKPRESSURE; return report;
             }
             memset(&p->pending,0,sizeof(p->pending)); ++report.responses_queued;
         }
-        CoopMissionEnvelope item;
-        CoopMissionInboxResult result=CoopMissionInboxPop(q,ticket,scope,&item);
-        if(result==COOP_INBOX_EMPTY) break;
-        if(result==COOP_INBOX_OVERFLOW) {
-            ++report.overflows;
-            if(!recover(p,s)){report.status=COOP_PUMP_INVALID; return report;}
-            continue;
-        }
-        if(result==COOP_INBOX_STALE){++report.stale; continue;}
-        if(result!=COOP_INBOX_PACKET){report.status=COOP_PUMP_INVALID; return report;}
-        ++report.consumed;
-        CoopMissionResponse response;
-        CoopMissionResult handled=CoopMissionHandle(s,item.sender_role,&item.packet,&response);
-        if(handled==COOP_MISSION_INVALID) ++report.rejected;
-        if(response.present) p->pending=response;
+        if(s->role==COOP_MISSION_HOST) break; /* At most one host sink attempt. */
+        int received=consume(p,q,s,ticket,scope,&report);
+        if(received<0){report.status=COOP_PUMP_INVALID; return report;}
+        if(!received) break;
     }
     /* A callback may have allowed the producer to run while the consumer was
        busy. Close Ready before returning if another overflow was published. */

@@ -1,104 +1,130 @@
 # Текущее состояние и передача работы
 
-Сверено 2026-12-02. По прямому поручению пользователя «загрузи все изменения
-в основной репозиторий» интеграционный [PR33](https://github.com/GorkovSer/MafiaII-Coop/pull/33)
-переносит накопленные PR23–32 и исправления `30a07cc` в `development`
-поверх базы `4ee648a`, обычным merge без переписывания истории.
-Все десять веток PR23–32 подтверждены как предки кандидата; повторно
-переносить их код не нужно. После интеграции новую работу начинать от свежего
-`origin/development`. Это интеграция исходников, не выпуск готовой кампании.
+Сверено 2026-12-04. Основной репозиторий GorkovSer/MafiaII-Coop,
+интеграционная ветка — `development`. В обновление включены 25 коммитов
+соавтора после PR33 (5f9077e), до bfc45fc включительно. Интеграция проверена
+в `codex/integrate-update-20261204`; исходная ветка соавтора сохранена.
+Результаты: [INTEGRATION_20261204.md](INTEGRATION_20261204.md).
 
-Текущая задача и границы файлов в чате имеют приоритет. Эта сводка не даёт
-разрешения запускать игру по старому поручению. Для необходимых игровых
-проверок: окно на DISPLAY2, Mafia-only mute до запуска, отдельный профиль;
-не закрывать пользовательскую игру. См. [GAME_UI.md](GAME_UI.md).
+Пользователь возобновил работу и поручил обновлять основную ветку чаще.
+Публиковать небольшие законченные этапы после подходящих проверок, не копить
+независимые изменения в большом PR. Для текущей интеграции merge разрешён.
+Перед новой работой fetch development, сохранить параллельные изменения;
+после push/merge сверить удалённый SHA и дать ссылку. Не повторять неизменённые
+проверки без причины. Фоновой публикации после завершения чата нет.
+Игровые тесты: изолированный профиль, DISPLAY2/windowed, Mafia-only mute watcher
+готов ДО запуска, сразу два native Escape. Не трогать пользовательскую игру.
+Штатный выход и проверка child/launcher exits, исходного профиля и моделей.
+Подробности: [GAME_UI.md](GAME_UI.md). Не запускать игру ради проверки чисто
+модельного кода. Raw logs/сейвы/сборки/дumps остаются private.
 
-## Ветки и интеграция
+## Что работает и чего пока нет
 
-| Участок | PR / база | Состояние кандидата |
-| --- | --- | --- |
-| Интеграционная база | development, `4ee648a` | PR21 включён |
-| Лаунчер | [PR23](https://github.com/GorkovSer/MafiaII-Coop/pull/23) → development | В предках PR32 |
-| Mission foundation | [PR24](https://github.com/GorkovSer/MafiaII-Coop/pull/24) → PR23 | Синтетическая модель, без game apply |
-| Adaptive timeline | [PR22](https://github.com/GorkovSer/MafiaII-Coop/pull/22) | Код и R1 уже включены в PR24, затем улучшены в PR26 |
-| Чистка | [PR25](https://github.com/GorkovSer/MafiaII-Coop/pull/25) → PR24 | В предках PR32 |
-| Avatar/adaptive consumers | [PR26](https://github.com/GorkovSer/MafiaII-Coop/pull/26) → PR25 | Timeline/actor/visual guards и синтетические проверки |
-| coop-anything adapter | [PR27](https://github.com/GorkovSer/MafiaII-Coop/pull/27) → PR26 | Закреплённые исходники и optional UDP relay |
-| Quest observation | [PR28](https://github.com/GorkovSer/MafiaII-Coop/pull/28) → PR27 | Прочитано на game callback, без authority |
-| Mailbox clock | [PR29](https://github.com/GorkovSer/MafiaII-Coop/pull/29) → PR28 | Согласованные snapshot/local/time под одной блокировкой |
-| Adaptive opt-in | [PR30](https://github.com/GorkovSer/MafiaII-Coop/pull/30) → PR29 | Одна игра + synthetic peer: lifecycle принят |
-| Chaos validation | [PR31](https://github.com/GorkovSer/MafiaII-Coop/pull/31) → PR30 | Wrapper и local ENet LAN/bad_wifi проверены |
-| Mission recovery / goal diagnostics | [PR32](https://github.com/GorkovSer/MafiaII-Coop/pull/32) → PR31 | Общая база текущей работы; natural goal ещё не завершён |
-| Интеграция и исправления review | [PR33](https://github.com/GorkovSer/MafiaII-Coop/pull/33) → development | Весь кандидат PR32 + чистый запуск tests, строгая оценка relay и актуальные инструкции |
+Общая готовность сюжетного кооператива — субъективно около20%. Визуальный
+сетевой MVP значительно дальше; это разные критерии. Общие миссии, NPC/бой,
+транспорт, кат-сцены, анимация аватара и прогресс/сейв хоста ещё не приняты.
+Live protocol3/64-byte dispatcher прежний. Draft M2MJv2 не подключён к игре;
+physical-world reader/mission publication/guest apply остаются закрытыми.
 
-Этот Codex выполняет текущую интеграцию как основной разработчик по поручению
-пользователя. Таблица сохраняет исходные зависимости включаемых PR, а не
-список для повторного объединения. Launcher/session/game_bridge, протокол,
-game hooks и mission runtime сохраняют границы владения соавтора для новых
-изменений. Перед интеграцией сверены heads, ancestry, состав diff и результаты
-проверок; Git mergeability сам по себе не доказывает поведение. Новые задачи
-вести отдельными ветками согласно [GITHUB.md](GITHUB.md).
+- Visual MVP: два actual клиента на одном ПК через bad_wifi приняли движение,
+  pause/rejoin,7/7 model lifetimes, все exits0/profile0. Последний принятый
+  игровой native4876562/preview не заменён новыми диагностическими сборками.
+  [NATIVE_SAVE_LOAD_EVIDENCE.md](NATIVE_SAVE_LOAD_EVIDENCE.md).
+- Quick rejoin: busy reason3 отделён от permanent1; pre-ready channel1 STATE
+  отбрасывается без identity/sequence/deadline. [BUSY_REJOIN_HANDOFF.md](BUSY_REJOIN_HANDOFF.md).
+- Fixed100ms остаётся default. Actual fixed/adaptive lifecycle и счётчики
+  доставки есть; controlled quality A/B и приёмки текущей сборки на двух ПК
+  нет. [ADAPTIVE_GAME_ACCEPTANCE.md](ADAPTIVE_GAME_ACCEPTANCE.md),
+  [AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md](AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md).
+- Natural goToJoe transition уже принят: observer014353058, sample34 kind3/raw0->1,
+  exactly one terminal candidate. Это не canonical instance/checkpoint identity;
+  не повторять маршрут ради уже полученного read-only результата.
+  [QUEST_GOAL_ACCEPTANCE.md](QUEST_GOAL_ACCEPTANCE.md),
+  [QUEST_TRANSITION_EVIDENCE.md](QUEST_TRANSITION_EVIDENCE.md).
 
-## Подтверждённое состояние
+## Состояние расследования сохранений
 
-- Visual MVP: пользовательский двух-ПК Radmin прогон 2026-11-28 подтвердил
-  модели, движение/поворот, паузу, выход/rejoin без дублей. Guest exits0,
-  profile changes0, lifetime balance true. Последний reload/relaunch подтверждён
-  пользователем, отдельная новая сессия для него не найдена. Это старый MVP,
-  а не приёмка текущего adaptive-кандидата. См. [TESTING.md](../TESTING.md).
-- Timeline: legacy17, clock и adaptive19 groups O0/O2; actor/reentry/partial-move,
-  шесть replay без rewind. Повторный review PR32 подтвердил сборку runtime,
-  test-probe, test-network, mission fixtures O0/O2 и codec100k на каждый режим.
-  Подробности и результаты текущего исправления:
-  [VALIDATION_FIXES_HANDOFF.md](VALIDATION_FIXES_HANDOFF.md).
-- Fixed100 и adaptive прошли отдельные реальные однопроцессные игровые
-  lifecycle сессии с synthetic peer. Adaptive: 5 созданий/удалений, pause,
-  expiry, rejoin, child/launcher0 и profile changes0. Default остаётся fixed100.
-  Плавность, задержка и нагрузка adaptive при помехах на двух реальных ПК
-  ещё не приняты. См. [ADAPTIVE_GAME_ACCEPTANCE.md](ADAPTIVE_GAME_ACCEPTANCE.md).
-- Quest observation: 240 полных групп на game callback, load/reload, совпадение
-  всех6 children с external C/Python после reload. Это read-only observation;
-  не atomic snapshot, canonical identity или физическая authority.
-  `coop_questcheck.exe` входит в build-probe, но не portable ZIP.
-  [QUEST_OBSERVATION_HANDOFF.md](QUEST_OBSERVATION_HANDOFF.md).
-- Natural goToJoe: правильный подъезд найден, завершение цели не получено;
-  бюджет наблюдений закончился до поздней навигации. Следующий прогон должен
-  получить именно переход состояния цели. Маршрут и ограничения:
-  [QUEST_GOAL_ACCEPTANCE.md](QUEST_GOAL_ACCEPTANCE.md).
-- Mission model/codec/queues: синтетическая модель, actual ENet recovery через
-  pinned LAN/bad_wifi, reconnect, отказы старому scope и сохранение host journal.
-  Live protocol3 остаётся прежним: будущий M2MJv2 adapter не подключён к игре.
-  [MISSION_RECOVERY_VALIDATION.md](MISSION_RECOVERY_VALIDATION.md).
-- coop-anything pin `836ec31f`: wrapper tests и реальные локальные UDP relay
-  прогоны выполнены. Новый runner требует передачи в обе стороны и наблюдаемых
-  потерь для bad_wifi; отсутствие evidence даёт inconclusive и ненулевой exit.
-  [COOP_ANYTHING_INTEGRATION.md](COOP_ANYTHING_INTEGRATION.md),
-  [CHAOS_VALIDATION_HANDOFF.md](CHAOS_VALIDATION_HANDOFF.md).
+Native SAVE-call capture opt-in/default-off; Stop-before-claim race исправлена,
+empty private .stop marker восстанавливает owned slot. Actual checksum batch:
+четыре result-3 без load_started, Escape cancel, точное восстановление disposable
+файла, Continue/result0/scene. Original profile не менялся. Event39 не приходит
+на наблюдаемых обычных выходах — не предполагать восстановление слота по нему.
+[NATIVE_SAVE_LOAD_EVIDENCE.md](NATIVE_SAVE_LOAD_EVIDENCE.md).
 
-## Оставшиеся ограничения и следующий шаг
+Stream hash переживает replay/menu/Continue; event33 происходит внутри POSTLOAD,
+диспетчер может продолжить другие callbacks, missing object может быть пропущен
+при AL1. Ни hash, ни счётчик загрузки, ни callback success не доказывают мир.
+[SAVE_INPUT_EVIDENCE.md](SAVE_INPUT_EVIDENCE.md), [SAVE_RESTORE.md](SAVE_RESTORE.md).
 
-1. Сравнить fixed/adaptive под измеренными задержками и потерями в игре;
-   затем один согласованный пакет на двух реальных клиентах через Radmin.
-   Синтетические replay и один synthetic peer этого не заменяют.
-2. Mission-владельцу получить естественное завершение цели и доказать
-   checkpoint/attempt lifetime и host-issued instance identity. Уже выполненную
-   read-only callback-проверку не выдавать за новую работу.
-3. После этого подключать host events и guest game apply. Совместные миссии,
-   бой, машины, кат-сцены и общий прогресс не реализованы/не приняты.
+All11 registration catalogues accepted. Два DATA owner pointers сохраняются
+при replay, исчезают при menu, меняются при новом Continue: это не attempt ID.
+DATA23 child с четырьмя словами связан с alcohol visual-effect assets/countdown;
+не преследовать его как mission identity. [DATA_CHILD_CONTRACTS.md](DATA_CHILD_CONTRACTS.md).
 
-Не выводить world authority из missionPart, load counter, quest key или scene
-key. Keys/text IDs/name tokens/slots могут повторяться; QuestStates и
-ObjectiveStates различаются. Сглаживание не меняет raw authority/TTL.
+Отдельный opt-in DATA26 graph catalogue принят после исправления ложной
+уникальности node+c:24 records(types2/3/5/7/9, no6), normal exit1610ms/all0/profile0.
+Поздние scalar/flags44 reads только synthetic/static-tested. Type6 может хранить
+objective pointer, но в этой сцене его нет. Новая проверка должна иметь релевантный
+естественный переход; не повторять stationary captures.
+[DATA_TYPED_RECORDS.md](DATA_TYPED_RECORDS.md).
 
-Human physical backend и native animation не подключены. Статический
-animation audit50/50 и Clang analysis не доказывают native ABI/lifetime.
-До Human/AI изменений читать [HUMAN_CONTROL.md](HUMAN_CONTROL.md),
-[SCRIPT_MOVE.md](SCRIPT_MOVE.md), [AVATAR_ANIMATION_AUDIT.md](AVATAR_ANIMATION_AUDIT.md).
-Не освобождать borrowed pointers и не менять free lists.
+## Последний кодовый этап
 
-Цель/этапы: [REQUIREMENTS.md](REQUIREMENTS.md), [ROADMAP.md](../ROADMAP.md).
+Atomic host objective batches0..32 unique upserts: stage whole ledger/pending,
+rollback любого invalid/conflict/full/exhaustion, full snapshot на успех,
+pending nonce сохраняется для того же scope. Не заменяют проверку game events.
+[MISSION_BATCH_HANDOFF.md](MISSION_BATCH_HANDOFF.md).
+
+Исправлено starvation host ACK/resync при забитой исходящей очереди. RED exit3
+воспроизведён; теперь оставшийся receive budget обрабатывает controls при одном
+отказе sink, без retry-loop/изменения guest ordering. Scope/overflow guards общие.
+O0/O2 mission suite, full runtime/provenance build+test-probe, static analysis PASS.
+Full161 Python PASS(17.401s). Actual UDP O0/O2 и pinned LAN/bad_wifi после fix PASS:
+второй reconnect, retirement fence/fresh ticket, старый batch отвергнут, новая
+baseline+ACK revision47. Final LAN43/46 forwarded; bad_wifi46/45 и4 drops;
+все fixture/relay exits0/no forced cleanup. Не Mafia/два ПК/campaign acceptance.
+[MISSION_RESYNC_BACKPRESSURE.md](MISSION_RESYNC_BACKPRESSURE.md).
+
+Scoped host request-nonce floor закрывает superseded retries
+и до, и после отправки нового ответа. RED exit4/exit5 воспроизведены; equal-nonce
+retry разрешён, transport-only closure сохраняет floor, новый full scope/physical
+withdrawal сбрасывает. Проверены UINT64_MAX, fresh scope/nonce1 и invalid high
+nonce без отравления floor. O0/O2 mission suite, full runtime/provenance build+
+test-probe/static analysis PASS; текущие runtime input hashes сверены. Pump struct
+вырос: пересобирать все consumers вместе. Installed preview не заменён.
+Actual UDP O0/O2 и LAN/bad_wifi PASS: correct-scope старый logical request принят
+транспортом, но лишний ответ не создан; guest Ready/revision47 сохранены.
+Final LAN44/47; bad_wifi47/47 forwarded/4 drops, все exits0/no forced cleanup.
+Full161 Python PASS(17.348s). Подробности: MISSION_RESYNC_BACKPRESSURE.md.
+
+Текущий checkpoint: host сначала читает bounded control burst, затем отвечает
+одним актуальным snapshot за tick. Восемь queued resync -> один ответ с последним
+nonce; при overflow цели хоста сохраняются, guest остаётся неготовым до своего
+correlated baseline. RED exit6 воспроизведён до исправления. Mission O0/O2,
+full runtime/provenance build+test-probe, static analysis и161 Python PASS(17.338s).
+Actual UDP O0/O2 и pinned LAN/bad_wifi PASS с обязательным coalesced_burst=1:
+LAN47/49 forwarded, bad_wifi48/48 и5 drops, exits0/no forced cleanup.
+Это модель/loopback transport, не игровая приёмка. Игра не запускалась,
+installed preview не заменён. Детали: [MISSION_CONTROL_BURST.md](MISSION_CONTROL_BURST.md).
+
+При новом поручении не повторять эти неизменённые suites без причины. Для
+дальнейшей diagnostics нужны DATA26 kind/type/owner semantics и causal attempt,
+а для текущей сборки — согласованная приёмка двух ПК/Radmin. Это не выполнено.
+Не открывать mission gate по pointers/names/slots/missionPart/local series.
+
+## Границы и маршруты
+
+Raw authority отделять от delayed render pose. До Human/AI изменений читать
+[HUMAN_CONTROL.md](HUMAN_CONTROL.md), [SCRIPT_MOVE.md](SCRIPT_MOVE.md),
+[AVATAR_ANIMATION_AUDIT.md](AVATAR_ANIMATION_AUDIT.md). Не трогать borrowed refs/free lists.
+Готовность native ABI/lifetime не следует из статических адресов/Clang analysis.
+
+Цель: [REQUIREMENTS.md](REQUIREMENTS.md), [ROADMAP.md](../ROADMAP.md).
 Сборка: [BUILD_PACKAGING.md](BUILD_PACKAGING.md). Два ПК:
-[CODEX_TWO_PC_RUNBOOK.md](CODEX_TWO_PC_RUNBOOK.md). Timeline/consumer evidence:
-[AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md](AVATAR_ADAPTIVE_CONSUMERS_HANDOFF.md).
-Обновлять текущую сводку в коммите, а подробные результаты — в профильном
-документе. Raw logs, сохранения и сборки остаются вне Git.
+[CODEX_TWO_PC_RUNBOOK.md](CODEX_TWO_PC_RUNBOOK.md). Pinned relay:
+[COOP_ANYTHING_INTEGRATION.md](COOP_ANYTHING_INTEGRATION.md).
+Детали предыдущей интеграции: [VALIDATION_FIXES_HANDOFF.md](VALIDATION_FIXES_HANDOFF.md),
+[MISSION_RECOVERY_VALIDATION.md](MISSION_RECOVERY_VALIDATION.md).
+Не self-merge/force/release/delete branches без поручения пользователя.
+В handoff держать актуальную сводку; историю и сырые результаты — в профильных
+документах/private work. Не дописывать противоречащие старые задачи поверх новых.

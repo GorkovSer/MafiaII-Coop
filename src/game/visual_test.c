@@ -237,6 +237,19 @@ static void network_tick(void) {
                 d.snapshot_count,d.holding,d.warming,d.last_reset_reason,
                 d.last_refusal_reason,(unsigned long long)d.delivery.latency_clamps);
             append(line,n);
+            /* Scope-local delivery counters, sampled alongside the existing
+               500ms diagnostics. These are not RTT, lost-packet counts, frame
+               times or a measurement of how long the avatar was holding. */
+            n=snprintf(line,sizeof(line),
+                "visual_delivery ms=%llu accepted=%llu intervals=%llu underruns=%llu evictions=%llu mean_us=%u variation_us=%u gap_ms=%u peak=%u\r\n",
+                (unsigned long long)now,
+                (unsigned long long)d.delivery.accepted_snapshots,
+                (unsigned long long)d.delivery.positive_intervals,
+                (unsigned long long)d.delivery.underrun_events,
+                (unsigned long long)d.delivery.history_evictions,
+                d.delivery.mean_interval_us,d.delivery.variation_us,
+                d.delivery.last_interval_ms,d.delivery.history_peak);
+            append(line,n);
         }
     }
 }

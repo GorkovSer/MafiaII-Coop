@@ -11,6 +11,7 @@
 #include "../game/model_test.h"
 #include "../game/human_test.h"
 #include "../game/visual_test.h"
+#include "../game/save_load_evidence.h"
 
 static wchar_t log_path[MAX_PATH];
 static const unsigned char original[5] = {0x8b, 0x42, 0x1c, 0x6a, 0x0a};
@@ -83,6 +84,7 @@ typedef unsigned char (__attribute__((thiscall)) *add_action_type)(
 static void __attribute__((thiscall, force_align_arg_pointer)) on_event(void *self, void *context) {
     (void)context;
     observation *item = (observation *)self;
+    CoopSaveLoadEvidenceEvent(item->id);
     CoopTelemetryEvent(item->id);
     CoopModelTestEvent(item->id);
     CoopHumanTestEvent(item->id);
@@ -151,10 +153,13 @@ DWORD CoopObserverInstall(const wchar_t *path) {
     if (CoopHumanTestStart(path)) { record("refused_human_test_config", 0, 0); return 16; }
     if (CoopVisualTestStart(path)) { record("refused_visual_test_config", 0, 0); return 17; }
     if (CoopTelemetryStart(path)) { record("refused_network_config", 0, 0); return 14; }
+    if (CoopSaveLoadEvidenceStart(path)) { record("refused_save_load_observation",0,0); return 18; }
     unsigned char patch[5] = {0xe9};
     uint32_t delta = (uint32_t)(uintptr_t)startup_bridge - (0x4f2f05u + 5u);
     memcpy(patch + 1, &delta, sizeof(delta));
-    if (!write_startup_patch(patch)) { record("patch_failed", 0, 0); return 13; }
+    if (!write_startup_patch(patch)) {
+        CoopSaveLoadEvidenceStop();record("patch_failed", 0, 0);return 13;
+    }
     record("startup_hook_installed", 1, 0);
     return 0;
 }

@@ -25,6 +25,12 @@ function Finish-Peer($process,$name) {
     return Get-Content (Join-Path $dir "$name.txt") -Raw
 }
 $port=Get-Random -Minimum 30000 -Maximum 50000
+& (Join-Path (Join-Path $root $BuildDirectory) 'test_session_handshake_order.exe') $port
+if($LASTEXITCODE -ne 0){throw 'Handshake ordering fixture failed'}
+$port+=2
+& (Join-Path (Join-Path $root $BuildDirectory) 'test_session_busy.exe') $port
+if($LASTEXITCODE -ne 0){throw 'Busy guest retry fixture failed'}
+$port++
 & (Join-Path (Join-Path $root $BuildDirectory) 'test_session_retry.exe') $port
 if($LASTEXITCODE -ne 0) {throw 'Production guest reconnect fixture failed'}
 $hostPeer=Start-Peer good-host host $port 5000

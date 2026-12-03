@@ -95,6 +95,27 @@ CoopMissionResult CoopMissionSet(CoopMissionState *s,const CoopMissionObjective 
     s->state.revision=delta.revision; s->last_delta=delta; s->have_delta=1;
     *out=delta; return COOP_MISSION_APPLIED;
 }
+CoopMissionResult CoopMissionSetBatch(CoopMissionState *s,const CoopMissionObjective *items,uint32_t count) {
+    if(!s || s->role!=COOP_MISSION_HOST || !s->bound || count>COOP_MISSION_OBJECTIVES ||
+        (count && !items)) return COOP_MISSION_INVALID;
+    for(uint32_t i=0;i<count;++i) {
+        if(!CoopMissionObjectiveValid(&items[i])) return COOP_MISSION_INVALID;
+        for(uint32_t j=0;j<i;++j)
+            if(items[i].id==items[j].id) return COOP_MISSION_INVALID;
+    }
+    CoopMissionState staged=*s;
+    uint32_t changed=0;
+    for(uint32_t i=0;i<count;++i) {
+        CoopMissionDelta ignored;
+        CoopMissionResult result=CoopMissionSet(&staged,&items[i],&ignored);
+        if(result==COOP_MISSION_APPLIED) ++changed;
+        else if(result!=COOP_MISSION_UNCHANGED) return result;
+    }
+    if(!changed) return COOP_MISSION_UNCHANGED;
+    staged.have_delta=0; memset(&staged.last_delta,0,sizeof(staged.last_delta));
+    *s=staged;
+    return COOP_MISSION_APPLIED;
+}
 int CoopMissionExport(const CoopMissionState *s,CoopMissionSnapshot *out) {
     if(!out) return 0;
     memset(out,0,sizeof(*out));
