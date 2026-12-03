@@ -59,6 +59,20 @@ CoopMissionResult CoopMissionPumpSet(CoopMissionPump *p,CoopMissionState *s,
     }
     return result;
 }
+CoopMissionResult CoopMissionPumpSetBatch(CoopMissionPump *p,CoopMissionState *s,
+    const CoopMissionScope *scope,const CoopMissionObjective *objectives,uint32_t count) {
+    if(!p || !s || p->active || s->role!=COOP_MISSION_HOST ||
+        !CoopMissionScopeValid(scope) || !CoopMissionScopeEqual(scope,&s->state.scope) ||
+        (p->owner && p->owner!=s)) return COOP_MISSION_INVALID;
+    CoopMissionState staged_state=*s;
+    CoopMissionResult result=CoopMissionSetBatch(&staged_state,objectives,count);
+    if(result!=COOP_MISSION_APPLIED) return result;
+    CoopMissionPump staged_pump=*p;
+    staged_pump.owner=s;
+    if(!snapshot(&staged_pump,&staged_state)) return COOP_MISSION_INVALID;
+    *s=staged_state; *p=staged_pump;
+    return COOP_MISSION_APPLIED;
+}
 static int refresh(CoopMissionPump *p,const CoopMissionState *s) {
     if(!p->pending.present) return 1;
     if(s->role==COOP_MISSION_HOST) {

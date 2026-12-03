@@ -65,6 +65,13 @@ int CoopMissionReady(const CoopMissionState *state);
 int CoopMissionRequireSnapshot(CoopMissionState *state);
 CoopMissionResult CoopMissionSet(CoopMissionState *state,
     const CoopMissionObjective *objective, CoopMissionDelta *out);
+/* Host-only atomic frame batch:0..32 unique objective IDs. Empty/all-identical
+   input is UNCHANGED. Any invalid/conflicting/full/exhausted item rolls back
+   the entire batch, including revision/delta/ACK bookkeeping. No callbacks or
+   allocation. Applied batches clear last_delta: publish a FULL snapshot, never
+   the last individual delta. This does not verify local game events/scope. */
+CoopMissionResult CoopMissionSetBatch(CoopMissionState *state,
+    const CoopMissionObjective *objectives,uint32_t count);
 int CoopMissionExport(const CoopMissionState *state, CoopMissionSnapshot *out);
 CoopMissionResult CoopMissionReceiveSnapshot(CoopMissionState *state,
     const CoopMissionSnapshot *snapshot);

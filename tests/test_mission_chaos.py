@@ -9,9 +9,9 @@ spec = importlib.util.spec_from_file_location("mission_chaos", REPO / "scripts/t
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
-SUCCESS = ("PASS actual UDP: max_payload=596 objectives=32 revision=43 inbound_full=1 "
+SUCCESS = ("PASS actual UDP: max_payload=596 objectives=32 revision=45 inbound_full=1 "
            "relay_path=1 exchange_bound_ms=15000 reconnected=1 stale_scope_refused=2 "
-           "journal_preserved=1; synthetic scope only\n")
+           "journal_preserved=1 atomic_batch=1 batch_rollback=1 offline_batch=1; synthetic scope only\n")
 TRAFFIC = [{"dir": "c2s", "verdict": "fwd"}, {"dir": "s2c", "verdict": "fwd"}]
 LOSS = TRAFFIC + [{"dir": "c2s", "verdict": "drop"}]
 
@@ -63,10 +63,12 @@ class AcceptanceTests(unittest.TestCase):
 
     def test_missing_or_changed_scenario_markers_refuse(self):
         for old, new in (("max_payload=596", "max_payload=59"), ("objectives=32", "objectives=3"),
-                         ("revision=43", "revision=4"), ("inbound_full=1", "inbound_full=0"),
+                         ("revision=45", "revision=4"), ("inbound_full=1", "inbound_full=0"),
                          ("relay_path=1", "relay_path=0"), ("exchange_bound_ms=15000", "exchange_bound_ms=5000"),
                          ("reconnected=1", "reconnected=0"), ("stale_scope_refused=2", "stale_scope_refused=1"),
-                         ("journal_preserved=1", "journal_preserved=0")):
+                         ("journal_preserved=1", "journal_preserved=0"),
+                         ("atomic_batch=1", "atomic_batch=0"), ("batch_rollback=1", "batch_rollback=0"),
+                         ("offline_batch=1", "offline_batch=0")):
             with self.subTest(marker=old):
                 self.assertFalse(self.evaluate(LOSS, stdout=SUCCESS.replace(old, new))["recovery_pass"])
 

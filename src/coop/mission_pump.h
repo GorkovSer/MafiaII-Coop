@@ -42,6 +42,12 @@ CoopMissionPumpReport CoopMissionPumpTick(CoopMissionPump *pump,
    game event. Coalesces unsent changes into a full authoritative snapshot. */
 CoopMissionResult CoopMissionPumpSet(CoopMissionPump *pump,CoopMissionState *state,
     const CoopMissionScope *current_scope,const CoopMissionObjective *objective);
+/* Atomic host event batch. Local adapter must independently authorize EVERY
+   event and current physical scope. On success queue one full snapshot,
+   preserving a pending resync baseline nonce. Any failure leaves state/pump
+   byte-for-byte unchanged, including an unassigned owner. No sink is called. */
+CoopMissionResult CoopMissionPumpSetBatch(CoopMissionPump *pump,CoopMissionState *state,
+    const CoopMissionScope *current_scope,const CoopMissionObjective *objectives,uint32_t count);
 int CoopMissionPumpRequest(CoopMissionPump *pump,CoopMissionState *guest);
 /* Game-thread transport fault: retire all local tickets <= retired_ticket.
    Keeps host objectives, closes guest Ready, clears pending sends. Repeated

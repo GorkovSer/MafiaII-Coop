@@ -197,7 +197,27 @@ int main(int argc,char **argv) {
     settle(&h,&g);
     assert(g.state.state.count==COOP_MISSION_OBJECTIVES && g.state.state.revision==43 &&
         g.state.state.objectives[0].progress==11 && g.state.accepted_baseline>previous_baseline);
-    printf("PASS actual UDP: max_payload=%zu objectives=%u revision=%llu inbound_full=%llu relay_path=%u exchange_bound_ms=%u reconnected=1 stale_scope_refused=%u journal_preserved=1; synthetic scope only\n",
+    /* New host frame: a conflicting second objective must not publish the
+       valid first update. A successful retry sends one complete snapshot. */
+    CoopMissionState unchanged=h.state; CoopMissionPump unchanged_pump=h.pump;
+    CoopMissionObjective batch[2]={{2,COOP_OBJECTIVE_ACTIVE,1,100},{3,COOP_OBJECTIVE_ACTIVE,1,99}};
+    assert(CoopMissionPumpSetBatch(&h.pump,&h.state,&fresh,batch,2)==COOP_MISSION_CONFLICT);
+    assert(!memcmp(&unchanged,&h.state,sizeof(unchanged)) &&
+        !memcmp(&unchanged_pump,&h.pump,sizeof(unchanged_pump)));
+    assert(g.state.state.revision==43 && g.state.state.objectives[1].progress==0);
+    batch[1].goal=100;
+    h.enabled=0; /* Local host ledger remains valid while transport is closed. */
+    assert(CoopMissionPumpSetBatch(&h.pump,&h.state,&fresh,batch,2)==COOP_MISSION_APPLIED);
+    assert(h.pump.pending.packet.type==COOP_MISSION_SNAPSHOT && h.state.state.revision==45);
+    uint64_t batch_sent=h.adapter.sent;
+    step(&h);
+    assert(h.adapter.sent==batch_sent && h.sender.have_pending &&
+        g.state.state.revision==43 && g.state.state.objectives[1].progress==0);
+    h.enabled=1;
+    settle(&h,&g);
+    assert(g.state.state.revision==45 && h.state.acknowledged_revision==45 &&
+        g.state.state.objectives[1].progress==1 && g.state.state.objectives[2].progress==1);
+    printf("PASS actual UDP: max_payload=%zu objectives=%u revision=%llu inbound_full=%llu relay_path=%u exchange_bound_ms=%u reconnected=1 stale_scope_refused=%u journal_preserved=1 atomic_batch=1 batch_rollback=1 offline_batch=1; synthetic scope only\n",
         g.largest_received,g.state.state.count,(unsigned long long)g.state.state.revision,
         (unsigned long long)g.adapter.full,relay_port!=0,exchange_timeout_ms,h.stale_received+g.stale_received);
     enet_peer_disconnect_now(h.peer,0); enet_peer_disconnect_now(g.peer,0);

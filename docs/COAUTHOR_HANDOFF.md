@@ -190,6 +190,17 @@
   Full161 Python PASS (17.372s), static PASS, native unchanged. Details/next:
   DATA_TYPED_RECORDS.md. Next code task: atomic host objective batch updates;
   mission publication/apply remain closed, all scope requirements unchanged.
+- Atomic host batches: CoopMissionSetBatch / PumpSetBatch stage0..32 unique
+  objective upserts; any conflict/invalid/full/exhausted item rolls back all
+  state/pending/owner bytes. Success sends full snapshot, preserves same-scope
+  pending nonce, clears last-only delta. No new live producer/apply/protocol.
+  Mission suite O0/O2/full runtime build+test-probe/static analysis PASS. Actual
+  UDP O0/O2 and pinned LAN/bad_wifi PASS: batch while transport disabled, then
+  guest+ACK revision45; invalid batch unchanged. Final bad_wifi35/35 forwarded,
+  four drops, all exits0/no forced cleanup. Full161 Python/final focused11 PASS.
+  MISSION_BATCH_HANDOFF.md. No Mafia launch/preview replacement in this stage.
+  Next: retirement fence/fresh ticket/reconnect baseline around a pending batch,
+  preserving host ledger and refusing stale delivery. Campaign still ~20%.
 
 Состояние предыдущей передачи 2026-12-02. По прямому поручению пользователя «загрузи все изменения
 в основной репозиторий» интеграционный [PR33](https://github.com/GorkovSer/MafiaII-Coop/pull/33)
