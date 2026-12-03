@@ -1,12 +1,12 @@
 # Текущее состояние и передача работы
 
-Сверено 2026-12-03. Основной репозиторий GorkovSer/MafiaII-Coop, база
+Сверено 2026-12-04. Основной репозиторий GorkovSer/MafiaII-Coop, база
 `development`5f9077e (PR33 merged). Работа продолжается в одной ветке
 `codex/quest-goal-acceptance-20261202` / Draft PR32. Новых веток не создавать.
 Публикация ветки не означает merge в development или выпуск готового мода.
 
-Последнее поручение пользователя: обновить GitHub и закончить работу пока что.
-Этот checkpoint опубликован после завершённых проверок; новых работ/тестов
+Последнее поручение пользователя: продолжить до ближайшего обновления GitHub.
+Этот этап завершён и опубликован после проверок; новых работ/тестов
 не запускать без следующего поручения. При активной работе сохранять результат
 примерно каждые20 минут и писать «обновила». Фоновой задачи после чата нет.
 Игровые тесты: изолированный профиль, DISPLAY2/windowed, Mafia-only mute watcher
@@ -82,7 +82,7 @@ baseline+ACK revision47. Final LAN43/46 forwarded; bad_wifi46/45 и4 drops;
 все fixture/relay exits0/no forced cleanup. Не Mafia/два ПК/campaign acceptance.
 [MISSION_RESYNC_BACKPRESSURE.md](MISSION_RESYNC_BACKPRESSURE.md).
 
-Последний follow-up: scoped host request-nonce floor закрывает superseded retries
+Scoped host request-nonce floor закрывает superseded retries
 и до, и после отправки нового ответа. RED exit4/exit5 воспроизведены; equal-nonce
 retry разрешён, transport-only closure сохраняет floor, новый full scope/physical
 withdrawal сбрасывает. Проверены UINT64_MAX, fresh scope/nonce1 и invalid high
@@ -93,6 +93,16 @@ Actual UDP O0/O2 и LAN/bad_wifi PASS: correct-scope старый logical reques
 транспортом, но лишний ответ не создан; guest Ready/revision47 сохранены.
 Final LAN44/47; bad_wifi47/47 forwarded/4 drops, все exits0/no forced cleanup.
 Full161 Python PASS(17.348s). Подробности: MISSION_RESYNC_BACKPRESSURE.md.
+
+Текущий checkpoint: host сначала читает bounded control burst, затем отвечает
+одним актуальным snapshot за tick. Восемь queued resync -> один ответ с последним
+nonce; при overflow цели хоста сохраняются, guest остаётся неготовым до своего
+correlated baseline. RED exit6 воспроизведён до исправления. Mission O0/O2,
+full runtime/provenance build+test-probe, static analysis и161 Python PASS(17.338s).
+Actual UDP O0/O2 и pinned LAN/bad_wifi PASS с обязательным coalesced_burst=1:
+LAN47/49 forwarded, bad_wifi48/48 и5 drops, exits0/no forced cleanup.
+Это модель/loopback transport, не игровая приёмка. Игра не запускалась,
+installed preview не заменён. Детали: [MISSION_CONTROL_BURST.md](MISSION_CONTROL_BURST.md).
 
 При новом поручении не повторять эти неизменённые suites без причины. Для
 дальнейшей diagnostics нужны DATA26 kind/type/owner semantics и causal attempt,

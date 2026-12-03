@@ -40,7 +40,9 @@ typedef struct {
    controls and retains a host request-nonce floor for the full mission scope.
    Superseded logical retries cannot replace pending or already queued replies;
    equal-nonce retries remain valid. Transport-only closure retains that floor,
-   changed full scope/physical withdrawal resets it. No sink retry
+   changed full scope/physical withdrawal resets it. Host control bursts are
+   consumed before encoding at most one reply per tick; the receive budget
+   includes any controls drained after a blocked sink callback. No sink retry
    or progress mutation from those controls; guest receive ordering unchanged. */
 void CoopMissionPumpInit(CoopMissionPump *pump);
 CoopMissionPumpReport CoopMissionPumpTick(CoopMissionPump *pump,

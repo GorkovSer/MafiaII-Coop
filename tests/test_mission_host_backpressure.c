@@ -25,7 +25,59 @@ static void enqueue(CoopMissionInbox *q,const CoopMissionScope *scope,uint32_t t
     uint64_t revision,uint64_t nonce) {
     assert(push(q,scope,type,revision,nonce)==COOP_INBOX_QUEUED);
 }
+static int burst(void) {
+    CoopMissionScope w={0};w.session_id=1;w.connection_id=2;w.world_generation=3;
+    w.host_epoch=4;w.checkpoint_key[0]=5;
+    CoopMissionState host;CoopMissionInit(&host,COOP_MISSION_HOST);assert(CoopMissionBind(&host,&w));
+    CoopMissionPump pump;CoopMissionPumpInit(&pump);
+    CoopMissionInbox q;CoopMissionInboxInit(&q,COOP_MISSION_HOST);
+    CoopMissionObjective goals[2]={{1,COOP_OBJECTIVE_ACTIVE,0,10},{2,COOP_OBJECTIVE_ACTIVE,0,10}};
+    assert(CoopMissionPumpSetBatch(&pump,&host,&w,goals,2)==COOP_MISSION_APPLIED);
+    for(uint32_t i=1;i<=COOP_MISSION_INBOX_CAPACITY;++i) enqueue(&q,&w,COOP_MISSION_RESYNC,0,i);
+    Sink sink={0};sink.allow=1;
+    CoopMissionPumpReport r=CoopMissionPumpTick(&pump,&q,&host,17,&w,accept,&sink,COOP_MISSION_INBOX_CAPACITY);
+    if(r.consumed!=COOP_MISSION_INBOX_CAPACITY || r.responses_queued!=1 || sink.calls!=1 ||
+        sink.packet.payload.snapshot.baseline_id!=COOP_MISSION_INBOX_CAPACITY || pump.pending.present) {
+        fputs("FAIL host burst produced superseded snapshots instead of one current response\n",stderr);
+        return 6;
+    }
+    assert(host.state.revision==2 && !host.acknowledged_revision);
+    CoopMissionState guest;CoopMissionInit(&guest,COOP_MISSION_GUEST);assert(CoopMissionBind(&guest,&w));
+    guest.baseline_serial=COOP_MISSION_INBOX_CAPACITY-1;assert(CoopMissionRequireSnapshot(&guest));
+    assert(CoopMissionReceiveSnapshot(&guest,&sink.packet.payload.snapshot)==COOP_MISSION_APPLIED);
+    assert(CoopMissionReady(&guest));
+    for(uint32_t i=0;i<=COOP_MISSION_INBOX_CAPACITY;++i) {
+        assert(CoopMissionRequireSnapshot(&guest));
+        CoopMissionInboxResult queued=push(&q,&w,COOP_MISSION_RESYNC,guest.state.revision,
+                                          guest.expected_baseline);
+        assert(queued==(i<COOP_MISSION_INBOX_CAPACITY ? COOP_INBOX_QUEUED : COOP_INBOX_FULL));
+    }
+    uint64_t current=guest.expected_baseline;
+    sink.allow=0;
+    r=CoopMissionPumpTick(&pump,&q,&host,17,&w,accept,&sink,COOP_MISSION_INBOX_CAPACITY);
+    assert(r.status==COOP_PUMP_BACKPRESSURE && r.overflows==1 && !r.consumed);
+    assert(host.state.revision==2 && pump.request_floor==COOP_MISSION_INBOX_CAPACITY);
+    sink.allow=1;
+    r=CoopMissionPumpTick(&pump,&q,&host,17,&w,accept,&sink,1);
+    assert(r.responses_queued==1 && !sink.packet.payload.snapshot.baseline_id);
+    CoopMissionResponse retry,ack;
+    assert(CoopMissionHandle(&guest,COOP_MISSION_HOST,&sink.packet,&retry)==COOP_MISSION_STALE);
+    assert(!CoopMissionReady(&guest) && retry.present && retry.packet.type==COOP_MISSION_RESYNC &&
+        retry.packet.payload.control.baseline_id==current);
+    enqueue(&q,&w,COOP_MISSION_RESYNC,retry.packet.payload.control.revision,current);
+    sink.calls=0;
+    r=CoopMissionPumpTick(&pump,&q,&host,17,&w,accept,&sink,1);
+    assert(r.consumed==1 && r.responses_queued==1 && sink.calls==1 &&
+        sink.packet.payload.snapshot.baseline_id==current && !host.acknowledged_revision);
+    assert(CoopMissionHandle(&guest,COOP_MISSION_HOST,&sink.packet,&ack)==COOP_MISSION_UNCHANGED);
+    assert(CoopMissionReady(&guest) && guest.state.revision==2 && guest.state.count==2 &&
+        guest.accepted_baseline==current);
+    assert(CoopMissionHandle(&host,COOP_MISSION_GUEST,&ack.packet,&retry)==COOP_MISSION_APPLIED);
+    assert(host.acknowledged_revision==2);
+    return 0;
+}
 int main(void) {
+    int burst_result=burst();if(burst_result) return burst_result;
     CoopMissionScope w={0};w.session_id=1;w.connection_id=2;w.world_generation=3;
     w.host_epoch=4;w.checkpoint_key[0]=5;
     CoopMissionState host;CoopMissionInit(&host,COOP_MISSION_HOST);assert(CoopMissionBind(&host,&w));

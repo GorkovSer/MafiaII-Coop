@@ -156,6 +156,17 @@ static CoopMissionPumpReport tick_owner(CoopMissionPump *p,CoopMissionInbox *q,
         p->ticket_floor=ticket;
         if(!recover(p,s)){report.status=COOP_PUMP_INVALID; return report;}
     }
+    uint32_t prefetched=0;
+    if(s->role==COOP_MISSION_HOST) {
+        /* Guest controls cannot change host objectives. Coalesce a bounded
+           burst before encoding a reply, rather than queueing obsolete
+           correlated snapshots between successive requests. */
+        for(;prefetched<budget;++prefetched) {
+            int received=consume(p,q,s,ticket,scope,&report);
+            if(received<0){report.status=COOP_PUMP_INVALID; return report;}
+            if(!received) break;
+        }
+    }
     for(uint32_t step=0;step<budget;++step) {
         /* Overflow outranks a retained ACK. Never acknowledge an old prefix
            after learning that inbound updates were dropped. */
@@ -179,7 +190,7 @@ static CoopMissionPumpReport tick_owner(CoopMissionPump *p,CoopMissionInbox *q,
                    Spend only this tick's remaining receive budget; no retry
                    of the sink. Guest apply/ACK ordering remains unchanged. */
                 if(s->role==COOP_MISSION_HOST) {
-                    for(uint32_t left=step;left<budget;++left) {
+                    for(uint32_t left=prefetched;left<budget;++left) {
                         int received=consume(p,q,s,ticket,scope,&report);
                         if(received<0){report.status=COOP_PUMP_INVALID; return report;}
                         if(!received) break;
@@ -193,6 +204,7 @@ static CoopMissionPumpReport tick_owner(CoopMissionPump *p,CoopMissionInbox *q,
             }
             memset(&p->pending,0,sizeof(p->pending)); ++report.responses_queued;
         }
+        if(s->role==COOP_MISSION_HOST) break; /* At most one host sink attempt. */
         int received=consume(p,q,s,ticket,scope,&report);
         if(received<0){report.status=COOP_PUMP_INVALID; return report;}
         if(!received) break;

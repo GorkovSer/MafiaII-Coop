@@ -165,6 +165,25 @@ static void retired_batch(Endpoint *h,Endpoint *g,const ENetAddress *address) {
     assert(h->watched_resyncs);step(h);
     assert(h->adapter.sent==sent && !h->pump.pending.present &&
         CoopMissionReady(&g->state) && g->state.state.revision==47);
+    /* Deliver a full inbox-sized burst before running the host owner. Only
+       the final nonce is useful to the guest; no obsolete replies may remain
+       queued in the pump or outbox after the single host send. */
+    assert(atomic_load(&h->inbox.head)==atomic_load(&h->inbox.tail));
+    for(uint32_t i=0;i<COOP_MISSION_INBOX_CAPACITY;++i) {
+        assert(CoopMissionRequireSnapshot(&g->state));
+        CoopMissionResponse request;assert(CoopMissionRequestSnapshot(&g->state,&request));
+        length=CoopMissionEncode(&request.packet,bytes,sizeof(bytes));assert(length);
+        assert(CoopMissionEnetSend(&g->adapter,g->ticket,bytes,length));
+    }
+    h->watch_resync_nonce=g->state.expected_baseline;h->watched_resyncs=0;
+    enet_host_flush(g->host);deadline=GetTickCount64()+exchange_timeout_ms;
+    while(!h->watched_resyncs && GetTickCount64()<deadline) {service(h);service(g);Sleep(1);}
+    assert(h->watched_resyncs && !CoopMissionReady(&g->state));
+    sent=h->adapter.sent;step(h);
+    assert(h->adapter.sent==sent+1 && !h->pump.pending.present && !h->sender.have_pending &&
+        atomic_load(&h->outbox.queue.head)==atomic_load(&h->outbox.queue.tail));
+    settle(h,g);
+    assert(g->state.accepted_baseline==h->watch_resync_nonce && g->state.state.revision==47);
 }
 int main(int argc,char **argv) {
     /* Optional local relay path: bind host to argv1 and connect guest to argv2.
@@ -308,7 +327,7 @@ int main(int argc,char **argv) {
     assert(g.state.state.revision==45 && h.state.acknowledged_revision==45 &&
         g.state.state.objectives[1].progress==1 && g.state.state.objectives[2].progress==1);
     retired_batch(&h,&g,&address);
-    printf("PASS actual UDP: max_payload=%zu objectives=%u revision=%llu inbound_full=%llu relay_path=%u exchange_bound_ms=%u reconnected=1 stale_scope_refused=%u journal_preserved=1 atomic_batch=1 batch_rollback=1 offline_batch=1 retired_batch=1 fresh_baseline=1 superseded_resync=1; synthetic scope only\n",
+    printf("PASS actual UDP: max_payload=%zu objectives=%u revision=%llu inbound_full=%llu relay_path=%u exchange_bound_ms=%u reconnected=1 stale_scope_refused=%u journal_preserved=1 atomic_batch=1 batch_rollback=1 offline_batch=1 retired_batch=1 fresh_baseline=1 superseded_resync=1 coalesced_burst=1; synthetic scope only\n",
         g.largest_received,g.state.state.count,(unsigned long long)g.state.state.revision,
         (unsigned long long)g.adapter.full,relay_port!=0,exchange_timeout_ms,h.stale_received+g.stale_received);
     enet_peer_disconnect_now(h.peer,0); enet_peer_disconnect_now(g.peer,0);
