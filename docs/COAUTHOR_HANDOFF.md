@@ -51,7 +51,7 @@
   Next: canonical checkpoint/attempt and host-issued objective mapping, then
   host event producer/journal and guest game apply. No live mission publishing
   or campaign support is enabled by this accepted read-only observation.
-- Два ПК/Radmin quality и fixed/adaptive comparison остаются pending;
+- Два ПК/Radmin quality и сравнение качества fixed/adaptive остаются pending;
   локальные два процесса не подменяют эти проверки. Raw logs/сейвы/сборки private.
 - Native5bbe5f6 adds scope-local delivery counters at existing500ms cadence.
   Full runtime/provenance build and test-probe PASS. Two actual clients in
@@ -60,6 +60,14 @@
   profile0. Fixed100..100ms/adaptive100..150ms observed; no quality/FPS/latency
   improvement claim (different arrival schedules/run lengths). Default remains
   fixed. Sessions/results/next comparison limits: ADAPTIVE_GAME_ACCEPTANCE.md.
+- SAVE input follow-up: offline signed-byte DJB2 envelope checker validates
+  three approved sav files; private file/payload SHA256, no format/world proof.
+  Passive stream reader proves +0x10 is capacity, observes cursor separately.
+  One-game20261203-104504-867:966 samples, one changed-header refusal; one-shot
+  575920-byte consumed-prefix SHA256 exactly matches sav1 payload, not capacity.
+  Exit1609ms/child0/launcher0/profile0. 7 envelope +11 stream groups/full113 Python
+  and pinned source audit PASS. Next load/repeat/abort/stale-buffer correlation:
+  SAVE_INPUT_EVIDENCE.md. No canonical scope/mission publishing enabled.
 
 Состояние предыдущей передачи 2026-12-02. По прямому поручению пользователя «загрузи все изменения
 в основной репозиторий» интеграционный [PR33](https://github.com/GorkovSer/MafiaII-Coop/pull/33)

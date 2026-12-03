@@ -8,6 +8,7 @@ checking SAVE data dispatch results, so it is not loaded-world confirmation.
 """
 import struct
 from script_progress_audit import inspect_script_progress
+from save_stream_audit import inspect_save_stream
 
 
 def inspect_load_chain(read_u32, read_bytes):
@@ -133,6 +134,7 @@ def inspect_story(game, read_u32, read_bytes, save_ids):
                   game_open=None, map_header_status='unavailable', asset_roots=[])
     result['load_request'] = inspect_load_operation(read_u32, read_bytes)
     result['load_chain'] = inspect_load_chain(read_u32, read_bytes)
+    result['save_stream'] = inspect_save_stream(read_u32, read_bytes)
     result['script_progress'] = inspect_script_progress(read_u32, read_bytes)
     if not game:
         return result

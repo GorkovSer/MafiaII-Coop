@@ -14,6 +14,7 @@ import time
 from audit_game import PE
 from factory_audit import inspect_factory
 from story_audit import inspect_story
+from save_stream_audit import inspect_save_stream
 from entity_audit import inspect_entity
 from story_trace import collect_story_trace, validate_trace_options
 from datastore_audit import inspect_datastore
@@ -27,6 +28,8 @@ def main():
     parser.add_argument('--sample-seconds', type=float, default=0)
     parser.add_argument('--story-sample-seconds', type=float, default=0)
     parser.add_argument('--story-interval-ms', type=int, default=100)
+    parser.add_argument('--save-consumed-prefix', action='store_true',
+                        help='One-shot private consumed-prefix hash, max2MiB; not loaded-checkpoint proof')
     parser.add_argument('--story-variables', action='store_true',
                         help='Include bounded named-variable candidates in the private story report')
     parser.add_argument('--story-quest', action='store_true',
@@ -43,6 +46,8 @@ def main():
             raise ValueError('Sample duration must be between 0 and 60 seconds')
         if args.sample_seconds and args.story_sample_seconds:
             raise ValueError('Choose position sampling or story sampling for one observation window')
+        if args.save_consumed_prefix and (args.sample_seconds or args.story_sample_seconds):
+            raise ValueError('Consumed-prefix hashing requires a one-shot inspection without sampling')
     except ValueError as error:
         parser.error(str(error))
     k = c.WinDLL('kernel32', use_last_error=True)
@@ -135,6 +140,8 @@ def main():
                 result['save_manager_candidate']['ids'].append(u32(record+8) if record else None)
         result['story_context_candidates'] = inspect_story(
             game, u32, read, result['save_manager_candidate']['ids'])
+        if args.save_consumed_prefix:
+            result['story_context_candidates']['save_stream'] = inspect_save_stream(u32, read, True)
         if args.story_variables:
             result['story_context_candidates']['datastore'] = inspect_datastore(u32, read)
         if args.story_quest:
@@ -213,6 +220,9 @@ def main():
         public['story_context_candidates']['load_chain'] = {
             key: story['load_chain'][key]
             for key in ('status', 'loaded_world_verified')}
+        public['story_context_candidates']['save_stream'] = {
+            key: story['save_stream'][key]
+            for key in ('status', 'payload_extent_verified', 'loaded_world_verified')}
         public['story_context_candidates']['script_progress'] = {
             key: story['script_progress'][key]
             for key in ('status', 'identity_verified', 'checkpoint_mapping_verified')}

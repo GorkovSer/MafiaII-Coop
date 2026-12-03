@@ -192,6 +192,37 @@ def audit(path):
     match(0x11ca912, bytes.fromhex('8b55008b82b4000000568bcdffd0'))
     match(0x11ca9a6, bytes.fromhex('8b55008b421c8bcdffd05e5b5f33c05d81c40c040000c20800'))
 
+    # File read/preflight uses the same shared stream as the SAVE service.
+    # Pin the footer read/count checks and signed-byte DJB2 checksum route.
+    match(0x190c6b4 + 0x14, struct.pack('<I', 0x11c3340))
+    match(0x11bf960, bytes.fromhex('a1440cac0183c020894104c3'))
+    match(0x11ca2ee, bytes.fromhex('8b0d440cac0183c120894e04'))
+    match(0x11c3419, bytes.fromhex('83f8040f851901000085d20f8511010000'))
+    match(0x11c3443, bytes.fromhex('e8d8e4ffff84c07424'))
+    match(0x11c3499, bytes.fromhex('6a0083ef04ffd2'))
+    match(0x11c34a5, bytes.fromhex('8b400c8d14fd0000000052ffd084c07439'))
+    match(0x11c34d3, bytes.fromhex('993bc875633bea755f'))
+    match(0x11c356e, bytes.fromhex('e8cd2f6b008bc8e866ea6a005584c07527'))
+    match(0x11c35be, bytes.fromhex('33c05b81c408030000c20400'))
+    match(0x1871fe0, bytes.fromhex('8b54240833c0b90515000085d2761e'))
+    match(0x1871ff6, bytes.fromhex('0fbe3c308bd9c1e30503d903fb408bcf3bc272ec'))
+    match(0x187200d, bytes.fromhex('8b54240c33c085d27409837c24100475028b023bc80f94c0c21400'))
+    match(0x11bfd7d, bytes.fromhex('6a208bceffd289073d475341567407'))
+    match(0x11bfdaf, bytes.fromhex('88443b104383fb2072eb'))
+    match(0x11bfdbe, bytes.fromhex('6a208bceffd2894708'))
+    # +0x10 is rounded allocation capacity in bits, NOT loaded payload extent.
+    match(0x1823506, bytes.fromhex('c700e0dd9201'))
+    match(0x192dde0 + 0x0c, struct.pack('<I', 0x183d5f0))
+    match(0x183d615, bytes.fromhex('c1e903b81f85eb51f7e1c1ea054269d220030000895610'))
+    match(0x183d66c, bytes.fromhex('0146108b4610c1e80383c004'))
+    match(0x192dde0 + 0x34, struct.pack('<I', 0x11bb7e0))
+    match(0x192dde0 + 0x3c, struct.pack('<I', 0x11bb820))
+    match(0x192dde0 + 0x40, struct.pack('<I', 0x11bb830))
+    match(0x11bb7e0, bytes.fromhex('8b4108c1e00503410ca8077405c1f80340c3c1f803c3'))
+    match(0x11bb820, bytes.fromhex('8b4104c3'))
+    match(0x11bb830, bytes.fromhex('8b4110c3'))
+    match(0x11bd1c1, bytes.fromhex('8bcee8286366008d4e20e8206366008935440cac01'))
+
     # Later operation writes the candidate BEFORE dispatching SAVE data work.
     # A matching candidate is not evidence that the requested load succeeded.
     match(0x1973444 + 4, struct.pack('<I', 0xb407f0))
@@ -457,6 +488,12 @@ def audit(path):
                                            '-2': 'setup/open/preflight failure'},
                 save_backend_close_result_verified=False,
                 save_backend_durability_verified=False,
+                save_backend_read_method='011c3340',
+                save_backend_shared_stream_offset=0x20,
+                save_file_checksum='signed-byte DJB2-32 seed5381 multiply33',
+                save_file_checksum_method='01871fe0',
+                save_stream_capacity_is_payload_extent=False,
+                save_file_envelope_is_loaded_checkpoint=False,
                 save_reader_layer_failure_may_return_true=True,
                 loaded_mission_confirmation=False,
                 cgame_restore_callback='005977a0',
