@@ -123,8 +123,19 @@
   profile0/audio errors0. No native changes. SAVE_RESTORE.md has next targets.
   Next: pin/inspect newly present DATA readers4d7e20->4d7df0 and882750->882630,
   their registration/removal lifetime and serialized fields; no world proof yet.
-  User requested ending tests and publishing now: all owned games/relay closed.
-  Do not launch another test as part of this checkpoint; await new task direction.
+  Those owned games/relay are closed. User has since authorized development
+  and tests until the next GitHub update; no new game is needed for static code.
+- DATA follow-up: both read slots/layer5 gates/delegates and embedded owner
+  constructor/bind/registration paths now pass full-EXE exact-byte audit.
+  Reader26 rejects an eight-bit prefix other than1, but its accepted inner
+  path can discard an unresolved entry and still return AL1. Reader23 stores
+  a serialized word at owner+0xb4 and dispatches existing children; empty
+  vector AL1, first child false AL0, no local rollback of earlier writes.
+  Full Python135 PASS; no runtime changes/build/game launch in this stage.
+  SAVE_RESTORE.md records addresses and limits. Next: owning unregister/
+  destruction (first target4d7620), serialized fields and child contracts,
+  then bounded passive lifetime evidence. Still no canonical world/attempt
+  identity and no mission publication/guest apply. Overall campaign ~20%.
 
 Состояние предыдущей передачи 2026-12-02. По прямому поручению пользователя «загрузи все изменения
 в основной репозиторий» интеграционный [PR33](https://github.com/GorkovSer/MafiaII-Coop/pull/33)

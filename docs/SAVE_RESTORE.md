@@ -575,3 +575,45 @@ DISPLAY2/windowed. Native normal quit1563ms, child0/launcher0/profile0;
 worker/audio errors empty. SAVE-call observation/model/network tests disabled.
 Raw menu/loaded JSON stays private. Full Python135 passed before this capture;
 no code changes after that test run. User then requested ending tests/publishing.
+
+### Pinned DATA delegates and constructor registration
+
+Follow-up exact-byte audit now covers both DATA vtable read slots, layer5 gates,
+delegation and result propagation. Full pinned-EXE audit PASS; full Python135
+PASS (17.107s). These are offline checks, with no new native runtime build or
+gameplay acceptance. No game process was launched for this checkpoint.
+
+Reader26 at0x4d7e20 takes the owner from callback+0x0c, calls0x4d7df0 and
+preserves its AL across stream helper calls. The delegate reads an eight-bit
+prefix and rejects values other than1 before calling0x4d7920. This is a checked
+prefix, not yet a proven format-version contract. The inner reader consumes a
+32-bit entry count, allocates entries and restores typed fields. In one branch,
+lookup through the object at0x1abfe20 returns null at0x4d79f9. That branch clears
+a local flag;0x4d7da7 then routes the unresolved entry to cleanup0x4d7c6f instead
+of insertion. The loop continues at0x4d7c8f and the final path0x4d7cd4 returns
+AL1. Therefore accepting the prefix and returning success still does not prove
+every serialized entry survived restoration. Actual unresolved entries have not
+been observed; their type, key semantics and required/optional status are unknown.
+
+Reader23 at0x882750 delegates through callback+0x0c to0x882630. It stores a
+32-bit stream result into owner+0xb4, then iterates the existing pointer vector
+owner+0x44..+0x48 and calls each child's vtable+0x20. An empty vector returns
+AL1; the first false child result returns AL0 immediately. The store and earlier
+child calls precede that failure, with no rollback in this function. The word
+at+0xb4 is NOT identified as a checkpoint/attempt ID; neither its uniqueness nor
+its cross-load lifetime is established. No calls or writes to these owners are
+introduced by the audit.
+
+Constructor0x4e68d0 embeds callback26 at owner+0x24. It supplies priority26 to
+the generic callback constructor, installs0x18f4e84, binds callback+0x0c to the
+owner at0x4e6a2e and registers it in layer5 via0x11ca3a0. Constructor0x8d62c0
+similarly embeds callback23 at owner+0x10, supplies priority23, installs0x195ae48,
+binds the owner at0x8d63d8 and registers layer5 at0x8d63e5. Exact bytes for these
+constructor segments also PASS. These relationships describe those constructor
+paths only; generic callback construction alone does not register membership.
+
+Next: follow unregister/destruction paths (including0x4d7620 for the first
+owning class), then trace serialized fields and child contracts. Only after
+that design bounded passive lifetime evidence across Continue/replay/menu.
+Do not publish host mission events or enable guest apply from either AL,
+constructor presence, vector size or owner+0xb4 alone.

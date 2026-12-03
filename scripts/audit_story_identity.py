@@ -318,6 +318,47 @@ def audit(path):
     match(0x1135536, bytes.fromhex('8b5c2414836c2410010f85dffeffff'))
     match(0x1135545, bytes.fromhex('5f5e5db0015b81c4a8000000c20400'))
 
+    # Two DATA registrations appeared only after loading in the actual catalogue.
+    # Pin their context gates/delegates; callback+0x0c is a borrowed owner,
+    # not a canonical mission instance. No new game call is authorized here.
+    match(0x18f4e84+4, struct.pack('<I', 0x4d7e20))
+    match(0x195ae48+4, struct.pack('<I', 0x882750))
+    match(0x44cdc0, bytes.fromhex('566a1a8bf1e8e6fdd600c706844e8f01c7460c00000000'))
+    match(0x44cde0, bytes.fromhex('8b44240489410cc20400'))
+    # Owning constructors embed, bind and register the callback for layer5.
+    # The generic callback constructor only sets hash/priority, not membership.
+    match(0x4e690b, bytes.fromhex('8d7e246a1a8bcf895e18895e1c895e20e89062cd00'))
+    match(0x4e6922, bytes.fromhex('c707844e8f01895f0c'))
+    match(0x4e6a2c, bytes.fromhex('6a058976308b0d480cac0157e86339ce00'))
+    match(0x83f150, bytes.fromhex('566a178bf1e856da9700c70648ae9501c7460c00000000'))
+    match(0x83f170, bytes.fromhex('8b44240489410cc20400'))
+    match(0x8d62d0, bytes.fromhex('8d6f1033f66a178bcdc7470840ae950189770ce8c8688e00'))
+    match(0x8d62eb, bytes.fromhex('89750cc7450048ae9501'))
+    match(0x8d63cd, bytes.fromhex('6a058987a0000000897f0c897f1c897f248b0d480cac0155e8b63f8f00'))
+    match(0x4d7e20, bytes.fromhex('56578bf98b4c240c837904058b31b001751d'))
+    match(0x4d7e32, bytes.fromhex('538bcee876b334018b4f0c56e8adffffff'))
+    match(0x4d7e43, bytes.fromhex('8bce8ad8e864b334018ac35b5f5ec20400'))
+    # Reader26 rejects a leading eight-bit value other than1. Once accepted,
+    # the inner reader can discard an unresolved entry and still return AL1.
+    match(0x4d7df0, bytes.fromhex('568b7424088b068b5004578bf96a088bceffd283e80174075f32c05ec20400'))
+    match(0x4d7e0f, bytes.fromhex('568bcfe809fbffff5f5ec20400'))
+    match(0x4d7940, bytes.fromhex('6a208bceffd28bf885ff0f8e4f030000'))
+    match(0x4d7982, bytes.fromhex('8b068b50046a208bcec644241701ffd2'))
+    match(0x4d79dd, bytes.fromhex('8b168b42048b2d20feab016a208bceffd08b5500508b421c8bcdffd0890785c0750688442413eb65'))
+    match(0x4d7da7, bytes.fromhex('807c2413000f84bdfeffff'))
+    match(0x4d7c6f, bytes.fromhex('8b6f5c85ed74108bcde8132d3c0055e86d9df2ff83c40457e8649df2ff83c404'))
+    match(0x4d7c8f, bytes.fromhex('836c2420018b5c24140f85e4fcffff5d'))
+    match(0x4d7c9f, bytes.fromhex('8b068b50046a208bceffd289434c'))
+    match(0x4d7ccd, bytes.fromhex('e8de0dfaff5f5eb0015b81c4c8000000c20400'))
+    # Reader23 stores a serialized word, then dispatches each existing child.
+    # Empty vectors succeed; a false child result aborts without rollback here.
+    match(0x882750, bytes.fromhex('8b542404837a0405568b32b00175098b490c56e8c8feffff5ec20400'))
+    match(0x882630, bytes.fromhex('5356578b7c24108b078b50048bd96a208bcfffd28bcf8983b4000000'))
+    match(0x882651, bytes.fromhex('8b73443b73487424'))
+    match(0x882660, bytes.fromhex('8b0e8b018b502057ffd284c07417'))
+    match(0x88266e, bytes.fromhex('8bcfe83b0bfa0083c6043b734875e3'))
+    match(0x88267d, bytes.fromhex('5f5eb0015bc204005f5e32c05bc20400'))
+
 
     match(0x11ca1ae, bytes.fromhex('8b168d78ff8b4424248b580833c9395a087f33'))
     match(0x11ca1c1, bytes.fromhex('8b04be3958087c42'))
@@ -560,6 +601,16 @@ def audit(path):
                 application_postload_event33_inside_callback=True,
                 postload_dispatch_can_continue_after_callback=True,
                 postload_reader31_missing_object_may_return_true=True,
+                data_restore_reader26='004d7e20',
+                data_restore_reader26_prefix_bits=8,
+                data_restore_reader26_prefix_value=1,
+                data_restore_reader26_can_discard_unresolved_entry=True,
+                data_restore_reader23='00882750',
+                data_restore_reader23_child_read_slot=0x20,
+                data_restore_reader23_empty_vector_may_return_true=True,
+                data_restore_reader23_child_false_aborts=True,
+                data_restore_owner_lifetime_verified=False,
+                data_restore_serialized_word_semantics_verified=False,
                 event33_is_all_layers_success_barrier=False,
                 application_progress_read_callback='00507b30',
                 script_variables_global='01abfe24',
