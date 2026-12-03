@@ -42,7 +42,7 @@ def fixture():
     return memory
 
 
-def run(memory, mutate=None, selected=None, data_owners=False, data_state=False):
+def run(memory, mutate=None, selected=None, data_owners=False, data_state=False, data_records=False):
     calls = []
     def read(at, size):
         calls.append((at, size))
@@ -56,7 +56,7 @@ def run(memory, mutate=None, selected=None, data_owners=False, data_state=False)
                                              0x4d7e20, 0x882750, 0x861e60)
     result = (layer.inspect_postload_registrations(read, executable) if selected is None else
               layer.inspect_layer_registrations(read, executable, selected, data_owners=data_owners,
-                                                 data_state=data_state))
+                                                 data_state=data_state, data_records=data_records))
     return result, calls
 
 
@@ -83,10 +83,48 @@ def data_fixture():
     memory[0xf000] = words(0xf100)
     memory[0xf010] = words(0xf100)
     memory[0xf120] = words(0x500010)
+    memory[0xb034] = words(0, 0x11000, 0)
+    memory[0x11000] = words(0x11000, 0x11000, 0x11000, 0, 0)+b'\0\1\0\0'
     return memory
 
 
 class LayerTests(unittest.TestCase):
+    def test_empty_data_record_tree_uses_enclosing_guards(self):
+        result, _ = run(data_fixture(), selected=5, data_owners=True, data_records=True)
+        records = result['callbacks'][1]['data_records']
+        self.assertEqual(records['count'], 0)
+        self.assertEqual(records['records'], [])
+        self.assertFalse(records['objective_identity_verified'])
+        self.assertFalse(records['loaded_world_verified'])
+
+    def test_record_tree_failure_and_closing_mutation_clear_whole_catalogue(self):
+        for target in (0xb034, 0x11000):
+            memory = data_fixture(); memory[target] = memory[target][:-1]
+            result, _ = run(memory, selected=5, data_owners=True, data_records=True)
+            self.assertEqual(result['status'], 'unavailable')
+            self.assertEqual(result['callbacks'], [])
+            def mutate(at, size, calls):
+                if at == target and calls.count((at, size)) == 2:
+                    value = bytearray(data_fixture()[at]);value[0] ^= 1;return bytes(value)
+            result, _ = run(data_fixture(), mutate, selected=5, data_owners=True, data_records=True)
+            self.assertEqual(result['status'], 'changed_during_read')
+            self.assertEqual(result['callbacks'], [])
+
+    def test_records_separate_opt_in_and_selection_guard(self):
+        _, calls = run(data_fixture(), selected=5, data_owners=True, data_state=True)
+        self.assertNotIn((0xb034, 12), calls)
+        def no_read(*args):self.fail('invalid records request touched memory')
+        for owners, records in ((False, True), (True, 1), (True, 'yes')):
+            result = layer.inspect_layer_registrations(no_read, no_read, 5,
+                                                       data_owners=owners, data_records=records)
+            self.assertEqual(result['status'], 'invalid_record_selection')
+        script = Path(__file__).resolve().parents[1]/'scripts/inspect_runtime.py'
+        result = subprocess.run([sys.executable, '-B', str(script), '0', '--output',
+                                 'unused.json', '--save-data-records'], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('require --save-data-owners', result.stderr)
+        self.assertNotIn('OpenProcess', result.stderr)
+
     def test_pinned_child_fields_keep_raw_bits_and_proof_closed(self):
         memory = data_fixture()
         memory[0xf010] = words(0x195c9e0)

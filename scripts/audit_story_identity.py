@@ -427,6 +427,40 @@ def audit(path):
     match(0x861ed0, bytes.fromhex('6a208bceffd0'))
     match(0x861ee4, bytes.fromhex('d900d95f34'))
     match(0x861ef1, bytes.fromhex('6a018bceffd085c00f95c1884f5d5fb0015ec20400'))
+    # The inspected four-word child references alcohol visual-effect assets,
+    # and its update subtracts frame delta from+0x4c and clamps below zero.
+    # These fields are not a justified mission-identity source.
+    match(0x195bbb4, b'/cutscenes/FSefekty/FS_Alcohol_fadein\0')
+    match(0x195bb8c, b'/cutscenes/FSefekty/FS_Alcohol_fadeOut\0')
+    match(0x861a86, bytes.fromhex('6a0068b4bb9501'))
+    match(0x861a9b, bytes.fromhex('6a00688cbb9501'))
+    match(0x8b3580, bytes.fromhex('c706e0c99501c74630d8c99501'))
+    match(0x8b3530, bytes.fromhex('894604'))
+    match(0x861bea, bytes.fromhex('d864241c0f57c9d95c241cd944241cd9564cd9eedff1ddd87605f30f114e4c'))
+    # Matching writer serializes the same four words/normalized flag.
+    match(0x195c9e0+0x1c, struct.pack('<I', 0x861da0))
+    for at, offset in ((0x861dac, 0x4c), (0x861dcf, 0x50),
+                       (0x861df4, 0x54), (0x861e19, 0x34)):
+        match(at, bytes.fromhex('f30f1047')+bytes([offset]))
+    match(0x861e3e, bytes.fromhex('0fb64f5d8b068b10f7d91bc96a01518bceffd2'))
+    # DATA26 stores a typed-record tree: vector traversal uses node+0x10;
+    # value type6 dispatches the quest/objective-name lookup restore arm.
+    match(0x18f4e84, struct.pack('<I', 0x49f540))
+    match(0x49f55a, bytes.fromhex('8b4f0c56e86dfaffff'))
+    match(0x49efed, bytes.fromhex('8b7f388b0733ed'))
+    match(0x49f103, bytes.fromhex('8b7b108b4f44c1e90d'))
+    match(0x4e694f, bytes.fromhex('894638c64015018b46388940048b463889008b4638894008'))
+    match(0x4e6967, bytes.fromhex('6a18895e3c'))
+    match(0x4d7dd4, struct.pack('<6I', 0x4d7d5e, 0x4d7d2b, 0x4d7ce0,
+                              0x4d7d86, 0x4d7c11, 0x4d7d49))
+    match(0x4d7bfb, bytes.fromhex('8b472083c0fe83f8050f879d010000ff2485d47d4d00'))
+    match(0x4d7c58, bytes.fromhex('8d542418528bcde89c635600894708'))
+    match(0x49f106, bytes.fromhex('8b4f44c1e90df6c1017458'))
+    match(0x4d7d30, bytes.fromhex('6a208bceffd289470c8b068b50046a208bceffd2894708'))
+    match(0x4d7d4e, bytes.fromhex('6a018bceffd285c00f95c0884708'))
+    match(0x4d7d63, bytes.fromhex('6a018bceffd085c00f95c1884f09'))
+    match(0x4d7d76, bytes.fromhex('6a018bceffd085c00f95c1884f08'))
+    match(0x4d7d8b, bytes.fromhex('6a018bceffd085c00f95c1884f148b168b42046a208bceffd0894710'))
 
 
     match(0x11ca1ae, bytes.fromhex('8b168d78ff8b4424248b580833c9395a087f33'))
@@ -686,6 +720,10 @@ def audit(path):
                 data_restore_child_raw_word_offsets=[0x4c, 0x50, 0x54, 0x34],
                 data_restore_child_raw_flag_offset=0x5d,
                 data_restore_child_field_semantics_verified=False,
+                data_restore_child_alcohol_effect_asset_association=True,
+                data_restore_typed_record_value_type_offset=0x20,
+                data_restore_typed_record_type6_objective_offset=8,
+                data_restore_typed_record_identity_verified=False,
                 data_restore_child_bit_delegate_may_ignore_argument=True,
                 data_restore_reader23_empty_vector_may_return_true=True,
                 data_restore_reader23_child_false_aborts=True,

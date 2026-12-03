@@ -177,6 +177,19 @@
   Native unchanged, no SAVE hook/models/network. DATA_CHILD_CONTRACTS.md.
   Next: child writers/constructor-parent bindings, then a relevant natural
   field transition; do not repeat idle/movement captures as mission evidence.
+- DATA26 checkpoint: pinned writer/constructor/update ties the four-word DATA23
+  child to alcohol effect assets/countdown-like update; stop chasing it for
+  mission identity. New separate --save-data-records/owners/layer5 reads a
+  bounded64-record graph, parent/cycle/count guards and closing rereads; no
+  pointer dereference or identity promotion. First game refusal exposed false
+  uniqueness assumption for node+c, removed with regression. Corrected actual
+  observer195209354 accepted24 records(types2/3/5/7/9, no6), three quest objects
+  independently observed; no causal quest link established. Quit1610ms,
+  child0/launcher0/profile0/audio+worker errors empty. Later scalar/flags44
+  extraction only synthetic/static-tested, not part of actual acceptance.
+  Full161 Python PASS (17.372s), static PASS, native unchanged. Details/next:
+  DATA_TYPED_RECORDS.md. Next code task: atomic host objective batch updates;
+  mission publication/apply remain closed, all scope requirements unchanged.
 
 Состояние предыдущей передачи 2026-12-02. По прямому поручению пользователя «загрузи все изменения
 в основной репозиторий» интеграционный [PR33](https://github.com/GorkovSer/MafiaII-Coop/pull/33)

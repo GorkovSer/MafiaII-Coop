@@ -1,5 +1,6 @@
 """Bounded read-only SAVE layer registration catalogues, never execution proof."""
 import struct
+from save_record_audit import inspect_data_records
 
 SERVICE_GLOBAL = 0x1ac0c48
 SERVICE_TABLE = 0x190c70c
@@ -23,7 +24,7 @@ def _name_hash(name):
 
 
 def inspect_layer_registrations(read_bytes, executable, layer_id=8, *, data_owners=False,
-                                data_state=False):
+                                data_state=False, data_records=False):
     """Caller pins the complete EXE/base/process. No refs, calls or writes.
 
     Catalogue order belongs to the null-stream vector dispatcher. Non-null
@@ -41,6 +42,9 @@ def inspect_layer_registrations(read_bytes, executable, layer_id=8, *, data_owne
         return result
     if type(data_state) is not bool or (data_state and not data_owners):
         result['status'] = 'invalid_state_selection'
+        return result
+    if type(data_records) is not bool or (data_records and not data_owners):
+        result['status'] = 'invalid_record_selection'
         return result
     result['layer_id'] = layer_id
     snapshots = {}
@@ -163,6 +167,8 @@ def inspect_layer_registrations(read_bytes, executable, layer_id=8, *, data_owne
                     status='observed_constructor_binding', owner_candidate=owner,
                     embedded_offset=offset, lifetime_verified=False,
                     checkpoint_identity_verified=False, loaded_world_verified=False)
+                if data_records and table == 0x18f4e84:
+                    callback['data_records'] = inspect_data_records(take, owner)
                 if data_state and table == 0x195ae48:
                     begin, end, capacity = struct.unpack('<III', take(owner+0x44, 12))
                     if ((begin | end | capacity) & 3 or not begin <= end <= capacity or

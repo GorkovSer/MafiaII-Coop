@@ -37,6 +37,8 @@ def main():
                         help='Add bounded private constructor bindings; requires --save-layer-callbacks 5')
     parser.add_argument('--save-data-state', action='store_true',
                         help='Add private DATA23 word and at most64 child reader candidates; requires --save-data-owners')
+    parser.add_argument('--save-data-records', action='store_true',
+                        help='Add at most64 private DATA26 record candidates; requires --save-data-owners')
     parser.add_argument('--save-consumed-prefix', action='store_true',
                         help='One-shot private consumed-prefix hash, max2MiB; not loaded-checkpoint proof')
     parser.add_argument('--story-variables', action='store_true',
@@ -63,6 +65,8 @@ def main():
             raise ValueError('DATA owners require --save-layer-callbacks 5')
         if args.save_data_state and not args.save_data_owners:
             raise ValueError('DATA state requires --save-data-owners')
+        if args.save_data_records and not args.save_data_owners:
+            raise ValueError('DATA records require --save-data-owners')
         if args.save_layer_callbacks and (args.sample_seconds or args.story_sample_seconds):
             raise ValueError('SAVE layer catalogues require one-shot inspection without sampling')
         if args.save_postload_callbacks and (args.sample_seconds or args.story_sample_seconds):
@@ -166,7 +170,8 @@ def main():
                 str(index): inspect_layer_registrations(read,
                     lambda target: bool((pe.section_at_va(target) or {}).get('executable')), index,
                     data_owners=args.save_data_owners and index == 5,
-                    data_state=args.save_data_state and index == 5)
+                    data_state=args.save_data_state and index == 5,
+                    data_records=args.save_data_records and index == 5)
                 for index in args.save_layer_callbacks}
         if args.save_postload_callbacks:
             result['story_context_candidates']['postload_registrations'] = inspect_postload_registrations(

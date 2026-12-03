@@ -60,3 +60,8 @@ Next: inspect the child write slots and constructor/parent bindings, then select
 a natural gameplay transition that can actually exercise one of these fields.
 Do not repeat idle/movement captures as mission acceptance. Do not introduce a
 host authority producer until canonical attempt/world evidence is established.
+
+Follow-up pinned writer/constructor/update evidence associates the inspected
+four-word child with alcohol visual-effect assets and a countdown-like update.
+Do not pursue those fields as mission identity. Investigation and the accepted
+DATA26 typed-record catalogue continue in [DATA_TYPED_RECORDS.md](DATA_TYPED_RECORDS.md).
