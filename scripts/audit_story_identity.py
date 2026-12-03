@@ -462,6 +462,30 @@ def audit(path):
     match(0x4d7d76, bytes.fromhex('6a018bceffd085c00f95c1884f08'))
     match(0x4d7d8b, bytes.fromhex('6a018bceffd085c00f95c1884f148b168b42046a208bceffd0894710'))
 
+    # DATA26 belongs to the navigation owner, not a checkpoint ledger. The
+    # known CNavigation singleton is installed by this exact constructor path.
+    # Pin its position-marker factory, local ID, type6 objective registration,
+    # tree insertion and symmetric name-token serialization before assigning
+    # this association. No function is called and no live pointer is followed.
+    match(0x4ee974, bytes.fromhex('e8577fffff33d285c00f95c2a34064ab01'))
+    match(0x4e68f5, bytes.fromhex('c706ac828f01'))
+    match(0x478792, bytes.fromhex('ff474c8b4f4c518bc8e870e0fdff'))
+    match(0x45684d, bytes.fromhex('895040'))
+    match(0x4787ae, bytes.fromhex('c7461c00000000d9006a00d91ed940046a0356d95e04'))
+    match(0x4e6a8e, bytes.fromhex('e8ed1cf9ff8bf068a0010000c7462004000000'))
+    match(0x4e6b1e, bytes.fromhex('8b5640c7463811000000895750'))
+    match(0x4e6b73, bytes.fromhex('8b465085c0740f6a0050e8ee0bffffc7465000000000'))
+    match(0x4e6fdf, bytes.fromhex('53e89b17f9ff8bf06a00568bcfc7462006000000c746440b000000896e08e8de08ffff'))
+    match(0x4e7102, bytes.fromhex('8b4640'))
+    match(0x4d78fb, bytes.fromhex('8b5020894424048d0424891424508d54240c5283c134e80ad5feff'))
+    match(0x49f51c, struct.pack('<6I', 0x49f45b, 0x49f448, 0x49f49b,
+                              0x49f47a, 0x49f400, 0x49f46e))
+    match(0x49f400, bytes.fromhex('8b470885c074118b400885c0740a8b48248b50205152eb046a006a00'))
+    match(0x49f41c, bytes.fromhex('8bcee84db4fcff8b7f0885ff74118b471c8b4f1850518bcee837b4fcff'))
+    match(0x4d7c50, bytes.fromhex('85ed741b0bc2740c8d542418528bcde89c63560089470885c00f8538010000'))
+    match(0x4d7c86, bytes.fromhex('57e8649df2ff83c404836c242001'))
+    match(0x4d7caa, bytes.fromhex('89434c'))
+
 
     match(0x11ca1ae, bytes.fromhex('8b168d78ff8b4424248b580833c9395a087f33'))
     match(0x11ca1c1, bytes.fromhex('8b04be3958087c42'))
@@ -723,6 +747,12 @@ def audit(path):
                 data_restore_child_alcohol_effect_asset_association=True,
                 data_restore_typed_record_value_type_offset=0x20,
                 data_restore_typed_record_type6_objective_offset=8,
+                data_restore_typed_record_owner_association='navigation',
+                data_restore_typed_record_owner_singleton='01ab6440',
+                data_restore_typed_record_type6_role='objective_navigation_marker',
+                data_restore_typed_record_local_id_offset=0x40,
+                data_restore_typed_record_local_id_counter_offset=0x4c,
+                data_restore_typed_record_type6_missing_link_discards_record=True,
                 data_restore_typed_record_identity_verified=False,
                 data_restore_child_bit_delegate_may_ignore_argument=True,
                 data_restore_reader23_empty_vector_may_return_true=True,

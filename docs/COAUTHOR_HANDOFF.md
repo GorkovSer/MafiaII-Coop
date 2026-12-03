@@ -6,6 +6,12 @@
 в `codex/integrate-update-20261204`; исходная ветка соавтора сохранена.
 Результаты: [INTEGRATION_20261204.md](INTEGRATION_20261204.md).
 
+PR34 объединён: `development`bf90850. Следующий небольшой этап в
+`codex/data26-objective-links-20261204`: pinned EXE подтвердил связь DATA26 с
+навигацией, type6 — маркер сюжетной цели. Его local ID/counter не checkpoint.
+Добавлены воспроизводимые static checks; native runtime не менялся, игра не
+запускалась. [DATA26_NAVIGATION_EVIDENCE.md](DATA26_NAVIGATION_EVIDENCE.md).
+
 Пользователь возобновил работу и поручил обновлять основную ветку чаще.
 Публиковать небольшие законченные этапы после подходящих проверок, не копить
 независимые изменения в большом PR. Для текущей интеграции merge разрешён.
@@ -107,9 +113,10 @@ LAN47/49 forwarded, bad_wifi48/48 и5 drops, exits0/no forced cleanup.
 Это модель/loopback transport, не игровая приёмка. Игра не запускалась,
 installed preview не заменён. Детали: [MISSION_CONTROL_BURST.md](MISSION_CONTROL_BURST.md).
 
-При новом поручении не повторять эти неизменённые suites без причины. Для
-дальнейшей diagnostics нужны DATA26 kind/type/owner semantics и causal attempt,
-а для текущей сборки — согласованная приёмка двух ПК/Radmin. Это не выполнено.
+Не повторять неизменённые suites без причины. Следующая сюжетная диагностика —
+цепочка выбора/загрузки checkpoint и восстановления quest, causal host attempt;
+DATA26 оказался навигацией, не реестром checkpoint. Для текущей сборки нужна
+согласованная приёмка двух ПК/Radmin. Это не выполнено.
 Не открывать mission gate по pointers/names/slots/missionPart/local series.
 
 ## Границы и маршруты

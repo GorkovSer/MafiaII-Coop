@@ -66,7 +66,10 @@ DISPLAY2/windowed, mute ready before launch/session muted, two intro Escapes.
 Native normal quit1610ms; child0/launcher0/profile changes0, worker/audio errors
 empty. Raw values/logs/saves stay private. No SAVE hook/models/network in this run.
 
-Next diagnostic work: identify DATA26 record kind/type meanings and a relevant
-natural transition before a combined scalar/quest capture. Do not repeat a
-stationary catalogue merely to reproduce the accepted24-record result. Mission
-publication and guest apply remain closed until physical scope is established.
+Follow-up 2026-12-04: the owner is associated with navigation, and type6 is an
+objective navigation marker. The constructor, singleton, registration, local
+ID and symmetric save/restore paths are now pinned; see
+[DATA26_NAVIGATION_EVIDENCE.md](DATA26_NAVIGATION_EVIDENCE.md).
+Do not pursue the catalogue or its local IDs as a checkpoint ledger. Marker
+coverage and other type meanings remain incomplete. Mission publication and
+guest apply remain closed until physical scope is established.
