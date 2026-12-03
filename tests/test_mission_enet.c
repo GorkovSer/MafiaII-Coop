@@ -13,6 +13,8 @@ typedef struct {
     ENetHost *host; ENetPeer *peer,*override_peer;
     uint32_t role,ticket,enabled,physical,visual,format,allow_full,allow_stale,stale_received,retiring;
     size_t largest_received;
+    uint64_t watch_resync_nonce;
+    uint32_t watched_resyncs;
     CoopMissionScope scope;
     CoopMissionState state; CoopMissionPump pump; CoopMissionInbox inbox;
     CoopMissionOutbox outbox; CoopMissionSender sender; CoopMissionEnet adapter;
@@ -52,6 +54,12 @@ static void service(Endpoint *e) {
         else if(event.type==ENET_EVENT_TYPE_RECEIVE) {
             if(event.packet->dataLength>e->largest_received) e->largest_received=event.packet->dataLength;
             CoopMissionInboxResult result=CoopMissionEnetReceive(&e->adapter,&event);
+            if(result==COOP_INBOX_QUEUED && e->role==COOP_MISSION_HOST) {
+                CoopMissionPacket decoded;
+                assert(CoopMissionDecode(event.packet->data,event.packet->dataLength,&decoded));
+                if(decoded.type==COOP_MISSION_RESYNC &&
+                    decoded.payload.control.baseline_id==e->watch_resync_nonce) ++e->watched_resyncs;
+            }
             enet_packet_destroy(event.packet);
             if(result==COOP_INBOX_STALE) ++e->stale_received;
             assert(result==COOP_INBOX_QUEUED || (e->allow_full && result==COOP_INBOX_FULL) ||
@@ -143,6 +151,20 @@ static void retired_batch(Endpoint *h,Endpoint *g,const ENetAddress *address) {
     assert(g->state.state.revision==47 && h->state.acknowledged_revision==47 &&
         g->state.state.objectives[3].progress==1 && g->state.state.objectives[4].progress==1 &&
         g->state.accepted_baseline>baseline);
+    /* Same-scope old logical request in a fresh reliable ENet envelope. It is
+       accepted by transport, but must not generate an obsolete new response. */
+    assert(g->state.accepted_baseline>1 && h->pump.request_floor==g->state.accepted_baseline);
+    h->watch_resync_nonce=g->state.accepted_baseline-1; h->watched_resyncs=0;
+    packet.type=COOP_MISSION_RESYNC; packet.payload.control.scope=next;
+    packet.payload.control.revision=0; packet.payload.control.baseline_id=h->watch_resync_nonce;
+    length=CoopMissionEncode(&packet,bytes,sizeof(bytes)); assert(length);
+    sent=h->adapter.sent;
+    assert(CoopMissionEnetSend(&g->adapter,g->ticket,bytes,length)); enet_host_flush(g->host);
+    deadline=GetTickCount64()+exchange_timeout_ms;
+    while(!h->watched_resyncs && GetTickCount64()<deadline) {service(h);service(g);Sleep(1);}
+    assert(h->watched_resyncs);step(h);
+    assert(h->adapter.sent==sent && !h->pump.pending.present &&
+        CoopMissionReady(&g->state) && g->state.state.revision==47);
 }
 int main(int argc,char **argv) {
     /* Optional local relay path: bind host to argv1 and connect guest to argv2.
@@ -286,7 +308,7 @@ int main(int argc,char **argv) {
     assert(g.state.state.revision==45 && h.state.acknowledged_revision==45 &&
         g.state.state.objectives[1].progress==1 && g.state.state.objectives[2].progress==1);
     retired_batch(&h,&g,&address);
-    printf("PASS actual UDP: max_payload=%zu objectives=%u revision=%llu inbound_full=%llu relay_path=%u exchange_bound_ms=%u reconnected=1 stale_scope_refused=%u journal_preserved=1 atomic_batch=1 batch_rollback=1 offline_batch=1 retired_batch=1 fresh_baseline=1; synthetic scope only\n",
+    printf("PASS actual UDP: max_payload=%zu objectives=%u revision=%llu inbound_full=%llu relay_path=%u exchange_bound_ms=%u reconnected=1 stale_scope_refused=%u journal_preserved=1 atomic_batch=1 batch_rollback=1 offline_batch=1 retired_batch=1 fresh_baseline=1 superseded_resync=1; synthetic scope only\n",
         g.largest_received,g.state.state.count,(unsigned long long)g.state.state.revision,
         (unsigned long long)g.adapter.full,relay_port!=0,exchange_timeout_ms,h.stale_received+g.stale_received);
     enet_peer_disconnect_now(h.peer,0); enet_peer_disconnect_now(g.peer,0);

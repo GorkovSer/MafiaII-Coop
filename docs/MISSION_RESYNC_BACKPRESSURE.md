@@ -59,6 +59,38 @@ No Mafia process was launched or accepted preview replaced in this stage. No new
 campaign, native producer/apply, protocol or two-PC acceptance. Overall campaign
 readiness remains approximately20%.
 
-Next: combine stale logical baseline retries with queued host batches and confirm
-that superseded requests cannot overwrite a newer pending correlated response.
-Keep the native mission gate closed. Current batch API: MISSION_BATCH_HANDOFF.md.
+## Scoped logical request floor
+
+Follow-up reproduced RED exit4 when an older logical request replaced a newer
+pending correlated response, and RED exit5 when the obsolete request generated
+another reply after the newer response had already been queued. Both failures
+were reproduced before the corresponding fix; private outputs are retained.
+
+The host pump now retains a request-nonce floor tagged with the full mission
+scope. Only a successfully validated host snapshot response can advance it;
+the current same-scope pending response is also accounted for. Lower nonces do
+not create or replace responses. Equal-nonce retries still receive a fresh
+snapshot. Transport-only closure retains the floor; changed full scope and
+explicit physical withdrawal reset it. This is correlation metadata, never
+physical-world authority. No nonce increment/wrap is introduced by this filter.
+
+O0/O2 mission suite PASS, including UINT64_MAX, equal-nonce refresh, obsolete
+retries after send, transport closure, fresh-scope nonce1, invalid high-nonce
+requests and physical withdrawal. Full runtime/provenance build+test-probe and
+Clang analysis PASS; current runtime inputs match that completed build.
+CoopMissionPump grew: rebuild all consumers together before packaging. No wire
+format/protocol change; the accepted installed preview was not replaced.
+Full161 Python PASS (17.348s).
+
+Actual UDP-O0/-O2 and pinned LAN/bad_wifi regressions PASS. A superseded logical
+resync in a fresh reliable envelope with the correct scope was explicitly
+observed entering the host queue, then produced no obsolete response; guest
+Ready/revision47 remained valid. This differs from the older wrong-scope packet
+refusal. The exact acceptance line now also requires superseded_resync=1.
+Final LAN44/47 forwarded, no drops; bad_wifi47/47 forwarded/four drops. All
+fixture/relay exits0, no forced cleanup. No new Mafia or two-PC acceptance.
+
+User requested publishing and stopping at this checkpoint. All checks finished;
+do not start more work/tests merely to extend this session. On a new instruction,
+retain the closed native mission gate and use the current handoff. Current batch
+API: MISSION_BATCH_HANDOFF.md; diagnostic next targets: DATA_TYPED_RECORDS.md.

@@ -5,9 +5,10 @@
 `codex/quest-goal-acceptance-20261202` / Draft PR32. Новых веток не создавать.
 Публикация ветки не означает merge в development или выпуск готового мода.
 
-Во время активной работы в этом чате пользователь разрешил разработку и тесты
-до своего распоряжения остановиться; сохранять результат в GitHub примерно
-каждые20 минут и писать «обновила». Это не фоновая задача после окончания чата.
+Последнее поручение пользователя: обновить GitHub и закончить работу пока что.
+Этот checkpoint опубликован после завершённых проверок; новых работ/тестов
+не запускать без следующего поручения. При активной работе сохранять результат
+примерно каждые20 минут и писать «обновила». Фоновой задачи после чата нет.
 Игровые тесты: изолированный профиль, DISPLAY2/windowed, Mafia-only mute watcher
 готов ДО запуска, сразу два native Escape. Не трогать пользовательскую игру.
 Штатный выход и проверка child/launcher exits, исходного профиля и моделей.
@@ -81,9 +82,21 @@ baseline+ACK revision47. Final LAN43/46 forwarded; bad_wifi46/45 и4 drops;
 все fixture/relay exits0/no forced cleanup. Не Mafia/два ПК/campaign acceptance.
 [MISSION_RESYNC_BACKPRESSURE.md](MISSION_RESYNC_BACKPRESSURE.md).
 
-Следующий кодовый шаг: устаревшие logical baseline retries вместе с host batch —
-не позволять superseded request заменить более новый pending correlated response.
-Отдельная diagnostics-задача: DATA26 kind/type/owner semantics и causal attempt.
+Последний follow-up: scoped host request-nonce floor закрывает superseded retries
+и до, и после отправки нового ответа. RED exit4/exit5 воспроизведены; equal-nonce
+retry разрешён, transport-only closure сохраняет floor, новый full scope/physical
+withdrawal сбрасывает. Проверены UINT64_MAX, fresh scope/nonce1 и invalid high
+nonce без отравления floor. O0/O2 mission suite, full runtime/provenance build+
+test-probe/static analysis PASS; текущие runtime input hashes сверены. Pump struct
+вырос: пересобирать все consumers вместе. Installed preview не заменён.
+Actual UDP O0/O2 и LAN/bad_wifi PASS: correct-scope старый logical request принят
+транспортом, но лишний ответ не создан; guest Ready/revision47 сохранены.
+Final LAN44/47; bad_wifi47/47 forwarded/4 drops, все exits0/no forced cleanup.
+Full161 Python PASS(17.348s). Подробности: MISSION_RESYNC_BACKPRESSURE.md.
+
+При новом поручении не повторять эти неизменённые suites без причины. Для
+дальнейшей diagnostics нужны DATA26 kind/type/owner semantics и causal attempt,
+а для текущей сборки — согласованная приёмка двух ПК/Radmin. Это не выполнено.
 Не открывать mission gate по pointers/names/slots/missionPart/local series.
 
 ## Границы и маршруты

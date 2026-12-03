@@ -36,7 +36,7 @@ def evaluate_result(profile, seed, result, relay_exit, forced_cleanup, packets):
     match = re.fullmatch(
         r"PASS actual UDP: max_payload=596 objectives=32 revision=47 inbound_full=([1-9][0-9]*) "
         r"relay_path=1 exchange_bound_ms=15000 reconnected=1 stale_scope_refused=([0-9]+) "
-        r"journal_preserved=1 atomic_batch=1 batch_rollback=1 offline_batch=1 retired_batch=1 fresh_baseline=1; synthetic scope only", reports[0]) if len(reports) == 1 else None
+        r"journal_preserved=1 atomic_batch=1 batch_rollback=1 offline_batch=1 retired_batch=1 fresh_baseline=1 superseded_resync=1; synthetic scope only", reports[0]) if len(reports) == 1 else None
     fixture_pass = result.returncode == 0 and match is not None and int(match.group(2)) >= 3
     malformed = any(not isinstance(row, dict) or ("verdict" in row and
                     (row.get("verdict") not in ("fwd", "drop") or row.get("dir") not in ("c2s", "s2c")))

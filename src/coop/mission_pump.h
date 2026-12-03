@@ -19,6 +19,9 @@ typedef struct {
     CoopMissionState *owner;
     CoopMissionScope scope;
     CoopMissionResponse pending;
+    uint32_t have_request_scope;
+    uint64_t request_floor;
+    CoopMissionScope request_scope;
 } CoopMissionPump;
 typedef struct {
     CoopMissionPumpStatus status;
@@ -34,7 +37,10 @@ typedef struct {
    old ticket values cannot reopen it. Floor survives Withdraw, never wraps.
    Tick never invents a loaded checkpoint or binds state. On blocked outbound
    host sends, remaining receive budget still services authenticated ACK/resync
-   controls and coalesces the newest encountered baseline request. No sink retry
+   controls and retains a host request-nonce floor for the full mission scope.
+   Superseded logical retries cannot replace pending or already queued replies;
+   equal-nonce retries remain valid. Transport-only closure retains that floor,
+   changed full scope/physical withdrawal resets it. No sink retry
    or progress mutation from those controls; guest receive ordering unchanged. */
 void CoopMissionPumpInit(CoopMissionPump *pump);
 CoopMissionPumpReport CoopMissionPumpTick(CoopMissionPump *pump,

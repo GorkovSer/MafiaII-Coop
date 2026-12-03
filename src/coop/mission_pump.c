@@ -10,6 +10,16 @@ static void clear_transport(CoopMissionPump *p) {
     p->authorization_ticket=0; p->have_scope=0;
     memset(&p->scope,0,sizeof(p->scope)); memset(&p->pending,0,sizeof(p->pending));
 }
+static void sync_requests(CoopMissionPump *p,const CoopMissionState *s) {
+    if(s->role!=COOP_MISSION_HOST) return;
+    if(!p->have_request_scope || !CoopMissionScopeEqual(&p->request_scope,&s->state.scope)) {
+        p->request_scope=s->state.scope; p->request_floor=0; p->have_request_scope=1;
+    }
+    if(p->pending.present && p->pending.packet.type==COOP_MISSION_SNAPSHOT &&
+        CoopMissionScopeEqual(&p->pending.packet.payload.snapshot.scope,&s->state.scope) &&
+        p->pending.packet.payload.snapshot.baseline_id>p->request_floor)
+        p->request_floor=p->pending.packet.payload.snapshot.baseline_id;
+}
 static int snapshot(CoopMissionPump *p,const CoopMissionState *s) {
     uint64_t baseline_id=0;
     if(p->pending.present && p->pending.packet.type==COOP_MISSION_SNAPSHOT &&
@@ -34,7 +44,9 @@ int CoopMissionPumpRequest(CoopMissionPump *p,CoopMissionState *s) {
 }
 int CoopMissionPumpWithdraw(CoopMissionPump *p,CoopMissionState *s) {
     if(!p || !s || p->active || !owns(p,s)) return 0;
-    CoopMissionWithdraw(s); clear_transport(p); return 1;
+    CoopMissionWithdraw(s); clear_transport(p);
+    p->request_floor=0; p->have_request_scope=0;
+    memset(&p->request_scope,0,sizeof(p->request_scope)); return 1;
 }
 int CoopMissionPumpRetire(CoopMissionPump *p,CoopMissionState *s,uint32_t ticket) {
     if(!p || !s || !ticket || p->active ||
@@ -103,7 +115,17 @@ static int consume(CoopMissionPump *p,CoopMissionInbox *q,CoopMissionState *s,
     CoopMissionResponse response;
     CoopMissionResult handled=CoopMissionHandle(s,item.sender_role,&item.packet,&response);
     if(handled==COOP_MISSION_INVALID) ++report->rejected;
-    if(response.present) p->pending=response;
+    if(response.present) {
+        /* Only a validated host response can advance the scoped request floor.
+           A nonce is correlation metadata, never physical-world authority. */
+        if(s->role==COOP_MISSION_HOST && response.packet.type==COOP_MISSION_SNAPSHOT) {
+            sync_requests(p,s);
+            uint64_t nonce=response.packet.payload.snapshot.baseline_id;
+            if(nonce && nonce<p->request_floor) return 1;
+            if(nonce>p->request_floor) p->request_floor=nonce;
+        }
+        p->pending=response;
+    }
     return 1;
 }
 static CoopMissionPumpReport tick_owner(CoopMissionPump *p,CoopMissionInbox *q,
@@ -115,6 +137,7 @@ static CoopMissionPumpReport tick_owner(CoopMissionPump *p,CoopMissionInbox *q,
         if(s->role==COOP_MISSION_GUEST && s->bound && !s->needs_snapshot) CoopMissionRequireSnapshot(s);
         report.status=COOP_PUMP_WAIT_SCOPE; return report;
     }
+    sync_requests(p,s);
     if(!ticket) {
         clear_transport(p);
         if(s->role==COOP_MISSION_GUEST && !s->needs_snapshot) CoopMissionRequireSnapshot(s);

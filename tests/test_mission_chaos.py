@@ -11,7 +11,7 @@ spec.loader.exec_module(module)
 
 SUCCESS = ("PASS actual UDP: max_payload=596 objectives=32 revision=47 inbound_full=1 "
            "relay_path=1 exchange_bound_ms=15000 reconnected=1 stale_scope_refused=3 "
-           "journal_preserved=1 atomic_batch=1 batch_rollback=1 offline_batch=1 retired_batch=1 fresh_baseline=1; synthetic scope only\n")
+           "journal_preserved=1 atomic_batch=1 batch_rollback=1 offline_batch=1 retired_batch=1 fresh_baseline=1 superseded_resync=1; synthetic scope only\n")
 TRAFFIC = [{"dir": "c2s", "verdict": "fwd"}, {"dir": "s2c", "verdict": "fwd"}]
 LOSS = TRAFFIC + [{"dir": "c2s", "verdict": "drop"}]
 
@@ -69,7 +69,7 @@ class AcceptanceTests(unittest.TestCase):
                          ("journal_preserved=1", "journal_preserved=0"),
                          ("atomic_batch=1", "atomic_batch=0"), ("batch_rollback=1", "batch_rollback=0"),
                          ("offline_batch=1", "offline_batch=0"), ("retired_batch=1", "retired_batch=0"),
-                         ("fresh_baseline=1", "fresh_baseline=0")):
+                         ("fresh_baseline=1", "fresh_baseline=0"), ("superseded_resync=1", "superseded_resync=0")):
             with self.subTest(marker=old):
                 self.assertFalse(self.evaluate(LOSS, stdout=SUCCESS.replace(old, new))["recovery_pass"])
 

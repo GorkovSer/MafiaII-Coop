@@ -4,18 +4,22 @@
 #include <stdio.h>
 #include <string.h>
 
-typedef struct { uint32_t calls; int allow; CoopMissionPacket packet; } Sink;
+typedef struct { uint32_t calls,expected_ticket; int allow; CoopMissionPacket packet; } Sink;
 static int accept(void *context,uint32_t ticket,const unsigned char *bytes,size_t length) {
-    Sink *s=context; assert(ticket==17); ++s->calls;
+    Sink *s=context; assert(ticket==(s->expected_ticket ? s->expected_ticket : 17)); ++s->calls;
     if(!s->allow) return 0;
     assert(CoopMissionDecode(bytes,length,&s->packet)); return 1;
 }
-static CoopMissionInboxResult push(CoopMissionInbox *q,const CoopMissionScope *scope,uint32_t type,
-    uint64_t revision,uint64_t nonce) {
+static CoopMissionInboxResult push_ticket(CoopMissionInbox *q,const CoopMissionScope *scope,uint32_t type,
+    uint64_t revision,uint64_t nonce,uint32_t ticket) {
     CoopMissionPacket p={0};p.type=type;p.payload.control.scope=*scope;
     p.payload.control.revision=revision;p.payload.control.baseline_id=nonce;
     unsigned char bytes[COOP_MISSION_WIRE_MAX];size_t n=CoopMissionEncode(&p,bytes,sizeof(bytes));
-    assert(n);return CoopMissionInboxPush(q,COOP_MISSION_GUEST,17,bytes,n);
+    assert(n);return CoopMissionInboxPush(q,COOP_MISSION_GUEST,ticket,bytes,n);
+}
+static CoopMissionInboxResult push(CoopMissionInbox *q,const CoopMissionScope *scope,uint32_t type,
+    uint64_t revision,uint64_t nonce) {
+    return push_ticket(q,scope,type,revision,nonce,17);
 }
 static void enqueue(CoopMissionInbox *q,const CoopMissionScope *scope,uint32_t type,
     uint64_t revision,uint64_t nonce) {
@@ -74,6 +78,70 @@ int main(void) {
     r=CoopMissionPumpTick(&pump,&q,&host,17,&w,accept,&sink,1);
     assert(r.responses_queued==1 && sink.packet.payload.snapshot.baseline_id==29 &&
         sink.packet.payload.snapshot.revision==3 && host.acknowledged_revision==1);
-    puts("PASS host resync/ACK progress under backpressure, stale scope, budget and current batch nonce");
+    goals[0].progress=2;
+    assert(CoopMissionPumpSetBatch(&pump,&host,&w,goals,1)==COOP_MISSION_APPLIED);
+    sink.allow=0;
+    enqueue(&q,&w,COOP_MISSION_RESYNC,1,31);
+    enqueue(&q,&w,COOP_MISSION_RESYNC,1,30); /* Late logical retry in a newer envelope. */
+    r=CoopMissionPumpTick(&pump,&q,&host,17,&w,accept,&sink,2);
+    if(r.consumed!=2 || pump.pending.packet.payload.snapshot.baseline_id!=31) {
+        fputs("FAIL superseded resync replaced a newer pending correlated baseline\n",stderr);
+        return 4;
+    }
+    assert(pump.pending.packet.payload.snapshot.revision==4 && host.acknowledged_revision==1);
+    sink.allow=1;
+    r=CoopMissionPumpTick(&pump,&q,&host,17,&w,accept,&sink,1);
+    assert(r.responses_queued==1 && sink.packet.payload.snapshot.baseline_id==31 &&
+        sink.packet.payload.snapshot.revision==4 && host.acknowledged_revision==1);
+    sink.allow=0;
+    enqueue(&q,&w,COOP_MISSION_RESYNC,1,UINT64_MAX);
+    enqueue(&q,&w,COOP_MISSION_RESYNC,1,UINT64_MAX-1);
+    r=CoopMissionPumpTick(&pump,&q,&host,17,&w,accept,&sink,2);
+    assert(r.consumed==2 && pump.pending.packet.payload.snapshot.baseline_id==UINT64_MAX);
+    goals[0].progress=3;
+    assert(CoopMissionPumpSetBatch(&pump,&host,&w,goals,1)==COOP_MISSION_APPLIED);
+    enqueue(&q,&w,COOP_MISSION_RESYNC,1,UINT64_MAX); /* Equal nonce refresh remains legal. */
+    r=CoopMissionPumpTick(&pump,&q,&host,17,&w,accept,&sink,1);
+    assert(r.consumed==1 && pump.pending.packet.payload.snapshot.baseline_id==UINT64_MAX &&
+        pump.pending.packet.payload.snapshot.revision==5);
+    sink.allow=1;
+    r=CoopMissionPumpTick(&pump,&q,&host,17,&w,accept,&sink,1);
+    assert(r.responses_queued==1 && sink.packet.payload.snapshot.baseline_id==UINT64_MAX);
+    CoopMissionState guest;CoopMissionInit(&guest,COOP_MISSION_GUEST);assert(CoopMissionBind(&guest,&w));
+    guest.baseline_serial=UINT64_MAX-1;assert(CoopMissionRequireSnapshot(&guest));
+    assert(CoopMissionReceiveSnapshot(&guest,&sink.packet.payload.snapshot)==COOP_MISSION_APPLIED);
+    assert(CoopMissionReady(&guest));
+    /* The same obsolete retry must not generate another reply after send. */
+    enqueue(&q,&w,COOP_MISSION_RESYNC,1,31);
+    sink.calls=0;
+    r=CoopMissionPumpTick(&pump,&q,&host,17,&w,accept,&sink,2);
+    if(r.responses_queued || sink.calls || pump.pending.present) {
+        fputs("FAIL delivered newer baseline did not fence a superseded logical retry\n",stderr);
+        return 5;
+    }
+    assert(CoopMissionReady(&guest) && guest.state.revision==5 && host.acknowledged_revision==1);
+    assert(pump.request_floor==UINT64_MAX && pump.have_request_scope);
+    r=CoopMissionPumpTick(&pump,&q,&host,0,&w,accept,&sink,1);
+    assert(r.status==COOP_PUMP_WAIT_TRANSPORT && pump.request_floor==UINT64_MAX);
+    CoopMissionScope fresh=w;++fresh.connection_id;assert(CoopMissionHostRebind(&host,&fresh));
+    sink.expected_ticket=18;sink.allow=0;
+    r=CoopMissionPumpTick(&pump,&q,&host,18,&fresh,accept,&sink,1);
+    assert(r.status==COOP_PUMP_BACKPRESSURE && !pump.request_floor &&
+        CoopMissionScopeEqual(&pump.request_scope,&fresh));
+    assert(push_ticket(&q,&fresh,COOP_MISSION_RESYNC,0,1,18)==COOP_INBOX_QUEUED);
+    r=CoopMissionPumpTick(&pump,&q,&host,18,&fresh,accept,&sink,1);
+    assert(r.consumed==1 && pump.request_floor==1 && pump.pending.packet.payload.snapshot.baseline_id==1);
+    sink.allow=1;
+    r=CoopMissionPumpTick(&pump,&q,&host,18,&fresh,accept,&sink,1);
+    assert(r.responses_queued==1 && sink.packet.payload.snapshot.baseline_id==1);
+    CoopMissionInit(&guest,COOP_MISSION_GUEST);assert(CoopMissionBind(&guest,&fresh));
+    assert(CoopMissionReceiveSnapshot(&guest,&sink.packet.payload.snapshot)==COOP_MISSION_APPLIED);
+    assert(CoopMissionReady(&guest) && guest.state.revision==5 && !host.acknowledged_revision);
+    assert(push_ticket(&q,&fresh,COOP_MISSION_RESYNC,6,UINT64_MAX,18)==COOP_INBOX_QUEUED);
+    sink.calls=0;
+    r=CoopMissionPumpTick(&pump,&q,&host,18,&fresh,accept,&sink,1);
+    assert(r.consumed==1 && r.rejected==1 && !sink.calls && pump.request_floor==1);
+    assert(CoopMissionPumpWithdraw(&pump,&host) && !pump.have_request_scope && !pump.request_floor);
+    puts("PASS host resync/ACK backpressure, scoped nonce floor, uint64 boundary, invalid request and reconnect reset");
     return 0;
 }
