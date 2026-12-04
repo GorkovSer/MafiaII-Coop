@@ -65,7 +65,11 @@ class RestoreLogTests(unittest.TestCase):
                  START+call(returned=2**64)+STOP,
                  START+call().replace('world_verified=0', 'world_verified=1')+STOP,
                  START+call().replace('thread=23', 'thread=0')+STOP,
-                 START+call().replace('id=123456', 'id=4294967296')+STOP]
+                 START+call().replace('id=123456', 'id=4294967296')+STOP,
+                 START+call().replace('sequence=1', 'sequence=01')+STOP,
+                 START+call().replace('sequence=1', 'sequence=\u0661')+STOP,
+                 START.replace('limit=8', 'limit=08')+call()+STOP,
+                 START+call()+STOP.replace('captured=1', 'captured=01')]
         for text in cases:
             with self.assertRaises(ValueError):inspect_restore_calls(text)
 

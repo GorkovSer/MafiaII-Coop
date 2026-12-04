@@ -7,7 +7,7 @@ import re
 MAX_BYTES = 1024 * 1024
 CALL = re.compile(r'restore_call sequence=(\d+) entered_ms=(\d+) returned_ms=(\d+) '
                   r'thread=(\d+) id=(\d+) result=(\d+) owner_match=([01]) '
-                  r'world_verified=0 checkpoint_verified=0')
+                  r'world_verified=0 checkpoint_verified=0', re.ASCII)
 
 
 def inspect_restore_calls(text):
@@ -24,17 +24,19 @@ def inspect_restore_calls(text):
     late = foreign = 0
     for line in text.splitlines():
         if line.startswith('restore_hook enabled='):
-            match = re.fullmatch(r'restore_hook enabled=1 limit=(\d+)', line)
+            match = re.fullmatch(r'restore_hook enabled=1 limit=(\d+)', line, re.ASCII)
             if not match or limit is not None:
                 raise ValueError('invalid restore hook start')
             limit = int(match[1])
-            if not 1 <= limit <= 16:
+            if str(limit) != match[1] or not 1 <= limit <= 16:
                 raise ValueError('invalid restore capture limit')
         elif line.startswith('restore_call'):
             match = CALL.fullmatch(line)
             if not match or limit is None:
                 raise ValueError('invalid restore call record')
             sequence, entered, returned, thread, id_, value, owner = map(int, match.groups())
+            if any(str(int(value)) != value for value in match.groups()):
+                raise ValueError('noncanonical restore integer')
             if (sequence != len(rows)+1 or sequence > limit or
                     not 0 <= entered <= returned <= 0xffffffffffffffff or
                     not 0 < thread <= 0xffffffff or not 0 <= id_ <= 0xffffffff or value > 255):
@@ -45,11 +47,11 @@ def inspect_restore_calls(text):
             foreign += not owner
             late += restored
         elif line.startswith('restore_hook restored='):
-            match = re.fullmatch(r'restore_hook restored=1 captured=(\d+)', line)
+            match = re.fullmatch(r'restore_hook restored=1 captured=(\d+)', line, re.ASCII)
             if not match or limit is None or restored:
                 raise ValueError('restore slot restoration not established')
             captured = int(match[1])
-            if captured > limit:
+            if str(captured) != match[1] or captured > limit:
                 raise ValueError('invalid restore stop count')
             restored = True
         elif line.startswith('restore_stop'):

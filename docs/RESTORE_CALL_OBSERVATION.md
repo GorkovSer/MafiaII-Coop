@@ -78,13 +78,15 @@ mute ready before launch, two guarded Escape presses. No peers/models.
 5. Normal native quit1641ms, child_exit_code0, launcher_exit0,
    original_profile_changed_files0. Audio/worker errors empty. No force-close.
 
-restore_call_audit.py validates bounded record grammar, ordinals/AL/timestamps,
+restore_call_audit.py validates bounded ASCII/canonical-decimal record grammar, ordinals/AL/timestamps,
 capture budget and slot restoration, rejecting partial/unknown/missing evidence.
 It allows a previously claimed record to finish after Stop and does not assume
 concurrent/nested completion is entry order. The summary excludes raw IDs,
 threads, timestamps and paths, and never claims process exit, world identity,
 all-layers success or gameplay acceptance. Eight synthetic groups and this actual
 log summary passed; complete Python results are recorded in the current handoff.
+Final stricter numeric grammar passed the same8 groups and actual log summary;
+unrelated unchanged suites were not repeated for this parser-only follow-up.
 Raw logs/backups remain private.
 
 The common preview remains source177d814; this dedicated diagnostic run is not a
