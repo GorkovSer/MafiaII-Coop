@@ -1,16 +1,41 @@
 # Текущее состояние и передача работы
 
-Сверено 2026-12-04. Основной репозиторий GorkovSer/MafiaII-Coop,
-интеграционная ветка — `development`. В обновление включены 25 коммитов
-соавтора после PR33 (5f9077e), до bfc45fc включительно. Интеграция проверена
-в `codex/integrate-update-20261204`; исходная ветка соавтора сохранена.
-Результаты: [INTEGRATION_20261204.md](INTEGRATION_20261204.md).
+Сверено 2026-12-05. Репозиторий GorkovSer/MafiaII-Coop, база development9dfe1ee
+(PR33/34/35 включены). Текущая работа issue36 — одна удалённая ветка
+codex/checkpoint-load-contract-20261205 / Draft PR42. Публикация не означает merge.
 
-PR34 объединён: `development`bf90850. Следующий небольшой этап в
-`codex/data26-objective-links-20261204`: pinned EXE подтвердил связь DATA26 с
-навигацией, type6 — маркер сюжетной цели. Его local ID/counter не checkpoint.
-Добавлены воспроизводимые static checks; native runtime не менялся, игра не
-запускалась. [DATA26_NAVIGATION_EVIDENCE.md](DATA26_NAVIGATION_EVIDENCE.md).
+Проверенные этапы этой ветки:
+- Bounded Continue catalogue: native selector закреплён, IDs/rank остаются private.
+  Actual menu/Continue/restart сохраняют ID1/rank5 при новой загрузке; это не attempt.
+  [CONTINUE_SELECTION_EVIDENCE.md](CONTINUE_SELECTION_EVIDENCE.md).
+- Application cache: оба constructor tables/closing reads; cache также меняет save
+  writer. Actual menu/Continue/menu/Continue: uninitialized/2,1/uninitialized/2,1,
+  script variables совпали. Exits0/profile0/audio errors empty.
+  [APPLICATION_PROGRESS_CACHE.md](APPLICATION_PROGRESS_CACHE.md).
+- GAME_MAIN_FIRST: отдельный INIT callback может менять missionPart; не query.
+  Event32 внутри INIT, event33 внутри POSTLOAD, не all-layers commit. Полные184
+  Python PASS(17.355s),32 layer groups/pinned audit PASS. Native не менялся.
+  [GAME_MAIN_FIRST_CONTRACT.md](GAME_MAIN_FIRST_CONTRACT.md).
+
+Текущий native этап: default-off outer SAVE-service observer. O0/O2 ABI/LastError/
+Stop-race fixtures, full build/provenance/test-probe, Clang analysis, pinned audit
+и launch guards PS7/PS5.1 PASS. Actual isolated021634695: checksum error/backend-3
+без outer/load32; exact restore -> backend0/outer AL1 за1172ms со32/33 внутри.
+Stop восстановил оба слота; replay после Stop принят без новых captures(1/2).
+Оба scenes подтверждены; normal exit1641ms, child/launcher0/profile0, audio errors0.
+Новый bounded log validator не выдаёт AL1 за readiness. Полные192 Python PASS
+(17.399s), включая8 новых групп и проверку actual log summary.
+Далее causal input binding до outer call и post-return quest/world readiness.
+[RESTORE_CALL_OBSERVATION.md](RESTORE_CALL_OBSERVATION.md).
+
+Один полный локальный preview уже подготовлен от опубликованного177d814;
+24 files/hash проверены, host/guest PrepareOnly PASS. Packaged observer smoke:
+scene confirmed, normal exit1656ms, child/launcher0/profile0, audio errors empty.
+Свежая visual frontend acceptance не установлена: CU не перечислял UI окна.
+Текущий native diagnostic НЕ заменяет этот общий пакет до приёмки.
+[PREVIEW_CHECKPOINT_20261205.md](PREVIEW_CHECKPOINT_20261205.md).
+Исходники новых Python diagnostics не добавляют совместные миссии. Issue36 открыта,
+mission publication/guest apply закрыты. Далее нужен causal outer-restore contract.
 
 Пользователь возобновил работу и поручил обновлять основную ветку чаще.
 Публиковать небольшие законченные этапы после подходящих проверок, не копить

@@ -79,6 +79,23 @@ def audit(path):
     match(0xb2d041, bytes.fromhex('508d4ffcc7003c349701c6400400897008e869f9ffff'))
     match(0xb2c9c0, bytes.fromhex('8b442404894114894110c20400'))
 
+    # Native Continue selects a catalogue record before enqueueing its request.
+    # Rank +0x0c is unsigned/strictly increasing; a tie retains vector order.
+    # Do not label the rank a timestamp or treat the selection as loaded state.
+    match(0x11c3690, bytes.fromhex(
+        '83ec08558b690c8b491033d233c089542404894c24083be974545356578b7c241c'
+        '8b75008b5e0885ff74338bcf69c9d00700008d57ff69d2d00700004983ff017503'
+        '8d57633bdf74083bda72113bd9770d8b4e0c3bc173068bc18974241083c5043b6c'
+        '241475ba8b4424105f5e5b5d83c408c20400'))
+    match(0x473cbb, bytes.fromhex(
+        '8b5424108b0d500cac015652e8c4f9d4008bf085f674318b86c80000008b0d580cac01'
+        '5750e82bfbd4008b7e088bcee80192d400506a01578bcbe836cffdff5f5e5b83c408'
+        'c204005e32c05b83c408c20400'))
+    match(0x450c44, bytes.fromhex('8b4424148986c00000008b74240c83fe64'))
+    match(0x450c80, bytes.fromhex(
+        '8b44241083e800741083e801740433ffeb0cbf02000000eb05bf01000000e88dc56d00'
+        '8b10578bc88b423056ffd05fb0015ec20c00'))
+
     # Follow the queued load operation, including failure/replacement paths.
     # The owner ignores its AL result and dispatches replacement operations;
     # neither AL nor operation disappearance is a completed-world signal.
@@ -257,6 +274,9 @@ def audit(path):
     match(0x11cb73e, bytes.fromhex('8bc8e88bf8ffffa3480cac01'))
     match(0x11cafdb, bytes.fromhex('c7060cc79001'))
     match(0x190c70c + 0x0c, struct.pack('<I', 0x11c55f0))
+    match(0x190c70c + 0x10, struct.pack('<I', 0x11c59a0))
+    match(0x11c59a0, bytes.fromhex('81ec840100005356578bbc24940100008bf1'))
+    match(0x11c5c28, bytes.fromhex('5d5f5eb0015b81c484010000c20400'))
     match(0x190c70c + 0x10, struct.pack('<I', 0x11c59a0))
     match(0x11c5a2f, bytes.fromhex('8b44242483f819740583f8187574'))
     match(0x11c5a3d, bytes.fromhex('397c2428756e'))
@@ -520,6 +540,8 @@ def audit(path):
     # Application's save callback and its missionNumber/missionPart accesses.
     # These are script progress candidates, not yet correlated checkpoint IDs.
     match(0x4e23aa, bytes.fromhex('8dbe94000000'))
+    match(0x4e239d, bytes.fromhex('c706507d8f01'))
+    match(0x4e241d, bytes.fromhex('89bebc00000089beb8000000'))
     match(0x4e23c5, bytes.fromhex('c707544f8f01'))
     match(0x18f4f54 + 4, struct.pack('<I', 0x507f60))
     match(0x473830, bytes.fromhex('8db79400000056e8646bd500'))
@@ -527,6 +549,34 @@ def audit(path):
     match(0x507f60, bytes.fromhex('8b0d3828ab01e9c5fbffff'))
     match(0x507c8a, bytes.fromhex('8b0d24feab01d91c246848148f01e833050900'))
     match(0x507ca2, bytes.fromhex('8b0d24feab01d91c2468b0588f01e81b050900'))
+    # Both INIT restore and the save writer update Application's progress cache.
+    # The INIT branch may bypass these stores entirely via CGame slot+0x1c.
+    match(0x507c70, bytes.fromhex('8b0d14feab018b118b421cffd084c00f85ba000000'))
+    match(0x507cd3, bytes.fromhex('898bbc000000'))
+    match(0x507ceb, bytes.fromhex('8993b8000000'))
+    match(0x47399f, bytes.fromhex('8987bc000000'))
+    match(0x4739bf, bytes.fromhex('898fb8000000'))
+    match(0x507cf1, bytes.fromhex('8b0d14feab018b018b50146828968f01ffd284c07438'))
+    match(0x18f9628, b'FirstCity\0')
+    # A separate Application subobject is GAME_MAIN_FIRST, registered in INIT.
+    # Do not confuse its load32 with the later Application POSTLOAD load33.
+    match(0x4e23a8, bytes.fromhex('33db'))
+    match(0x4e23e0, bytes.fromhex('8dbeac000000538bcfe8c2a7cd00c7076c4f8f01'))
+    match(0x473814, bytes.fromhex('8b0d480cac016a018d87ac00000050e8786bd500'))
+    match(0x18f4f6c, struct.pack('<II', 0x48be70, 0x48be80))
+    match(0x48be70, bytes.fromhex('8b0d3828ab01e9957afeff'))
+    match(0x48be80, bytes.fromhex('8b0d3828ab01e9857bfeff'))
+    match(0x11bc990, bytes.fromhex('85c07506b8f4c39001c3'))
+    match(0x190c3f4, b'GAME_MAIN_FIRST\0')
+    match(0x11bcbe3, bytes.fromhex('897704895f08'))
+    match(0x190af18 + 0x1c, struct.pack('<I', 0x5b5b30))
+    match(0x5b5b30, bytes.fromhex('8b4104d1e883e001c3'))
+    match(0x473af6, bytes.fromhex('ffd084c00f848a000000'))
+    match(0x473b28, bytes.fromhex('d9442410d9442420dfe9ddd89ff6c4447a2c'))
+    match(0x473b4a, bytes.fromhex(
+        '9ff6c4447b38d9c0db85bc000000d9c9dfe9ddd89ff6c4447b0eddd85f5e5d32c05b83c40cc20400'))
+    match(0x473b72, bytes.fromhex('518b0d24feab01d91c2468b0588f01e84a461200eb02ddd8'))
+    match(0x473b8a, bytes.fromhex('e88136cf008b106a008bc88b42106a20ffd08b0d5cfeab018979288bce'))
     match(0x47395b, bytes.fromhex('8b0d24feab016848148f01e8d5461200'))
     match(0x47396f, bytes.fromhex('8b0d24feab0168b0588f01e8c1461200'))
     match(0x18f1448, b'missionNumber\0')
@@ -676,6 +726,12 @@ def audit(path):
                 neighboring_clear_main_offset=0x68,
                 load_operation_vtable='0197343c',
                 load_operation_save_id_offset=8,
+                continue_selector='011c3690',
+                continue_category1_ids='1 or100..1999',
+                continue_rank_offset=0x0c,
+                continue_rank_order='unsigned strictly greater; first tie wins; zero never selected',
+                continue_rank_timestamp_verified=False,
+                continue_return_is_world_ready=False,
                 load_operation_update='00b40570',
                 load_operation_result_ignored_by_owner=True,
                 load_reader_zero_followup_vtable='01973464',
@@ -766,6 +822,14 @@ def audit(path):
                 script_variables_global='01abfe24',
                 script_progress_names=['missionNumber', 'missionPart'],
                 script_progress_checkpoint_mapping_verified=False,
+                application_progress_cache_offsets=[0xb8, 0xbc],
+                application_progress_cache_written_by=['INIT reader', 'save writer'],
+                application_progress_cache_is_restore_completion=False,
+                application_main_first_vtable='018f4f6c',
+                application_main_first_reader='00473a10',
+                application_main_first_layer=1,
+                application_main_first_load32_inside_init=True,
+                application_main_first_is_all_layers_success_barrier=False,
                 datastore_save_callback_vtable='0190aa10',
                 datastore_save_registered_layer=5,
                 datastore_save_read_callback='0058ba30',

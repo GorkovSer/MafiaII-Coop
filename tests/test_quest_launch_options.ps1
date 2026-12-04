@@ -2,6 +2,11 @@ $ErrorActionPreference='Stop'
 $entry=Join-Path (Split-Path $PSScriptRoot -Parent) 'scripts/start-probe.ps1'
 $base=@{GameDirectory='?:/not-a-game'}
 $cases=@(
+    @{args=@{RestoreObservation=$true};message='Restore observation requires isolated observer'},
+    @{args=@{RestoreObservation=$true;Observer=$true};message='Restore observation requires isolated observer'},
+    @{args=@{RestoreObservation=$true;TestProfileFrom='20000101-000000-000'};message='Restore observation requires isolated observer'},
+    @{args=@{RestoreObservation=$true;Observer=$true;TestProfileFrom='20000101-000000-000';NetworkRole='host'};message='Restore observation requires isolated observer'},
+    @{args=@{RestoreObservation=$true;Observer=$true;TestProfileFrom='20000101-000000-000';ContinueMainStory=$true};message='Restore observation requires isolated observer'},
     @{args=@{SaveLoadObservation=$true};message='Save-load observation requires an isolated observer profile'},
     @{args=@{SaveLoadObservation=$true;Observer=$true};message='Save-load observation requires an isolated observer profile'},
     @{args=@{SaveLoadObservation=$true;TestProfileFrom='20000101-000000-000'};message='Save-load observation requires an isolated observer profile'},
