@@ -32,6 +32,15 @@ Cache также меняется save writer, поэтому не доказы�
 Далее CGame INIT predicate и quest restore boundary. Native прежний.
 [APPLICATION_PROGRESS_CACHE.md](APPLICATION_PROGRESS_CACHE.md).
 
+Продолжение: отдельный GAME_MAIN_FIRST(Application+0xac/priority0) закреплён
+как INIT1 reader473a10, с распознаванием в bounded layer catalogue. Его progress
+compatibility path может вызвать missionPart setter; не использовать как query.
+Event32 находится внутри этого INIT callback, event33 — внутри Application24
+POSTLOAD; оба не являются all-layers commit barrier. Полные184 Python PASS
+(17.355s),32 layer groups/pinned EXE audit PASS. Новый игровой прогон не нужен
+для классификации; далее outer SAVE-service transaction/failure contract.
+[GAME_MAIN_FIRST_CONTRACT.md](GAME_MAIN_FIRST_CONTRACT.md).
+
 Пользователь просит понятную общую сборку вместо набора разрозненных файлов.
 Один полный preview ZIP должен включать согласованные launcher/runtime/scripts/
 control save с source commit/provenance/manifest, одинаковый для обоих ПК.

@@ -555,6 +555,25 @@ def audit(path):
     match(0x4739bf, bytes.fromhex('898fb8000000'))
     match(0x507cf1, bytes.fromhex('8b0d14feab018b018b50146828968f01ffd284c07438'))
     match(0x18f9628, b'FirstCity\0')
+    # A separate Application subobject is GAME_MAIN_FIRST, registered in INIT.
+    # Do not confuse its load32 with the later Application POSTLOAD load33.
+    match(0x4e23a8, bytes.fromhex('33db'))
+    match(0x4e23e0, bytes.fromhex('8dbeac000000538bcfe8c2a7cd00c7076c4f8f01'))
+    match(0x473814, bytes.fromhex('8b0d480cac016a018d87ac00000050e8786bd500'))
+    match(0x18f4f6c, struct.pack('<II', 0x48be70, 0x48be80))
+    match(0x48be70, bytes.fromhex('8b0d3828ab01e9957afeff'))
+    match(0x48be80, bytes.fromhex('8b0d3828ab01e9857bfeff'))
+    match(0x11bc990, bytes.fromhex('85c07506b8f4c39001c3'))
+    match(0x190c3f4, b'GAME_MAIN_FIRST\0')
+    match(0x11bcbe3, bytes.fromhex('897704895f08'))
+    match(0x190af18 + 0x1c, struct.pack('<I', 0x5b5b30))
+    match(0x5b5b30, bytes.fromhex('8b4104d1e883e001c3'))
+    match(0x473af6, bytes.fromhex('ffd084c00f848a000000'))
+    match(0x473b28, bytes.fromhex('d9442410d9442420dfe9ddd89ff6c4447a2c'))
+    match(0x473b4a, bytes.fromhex(
+        '9ff6c4447b38d9c0db85bc000000d9c9dfe9ddd89ff6c4447b0eddd85f5e5d32c05b83c40cc20400'))
+    match(0x473b72, bytes.fromhex('518b0d24feab01d91c2468b0588f01e84a461200eb02ddd8'))
+    match(0x473b8a, bytes.fromhex('e88136cf008b106a008bc88b42106a20ffd08b0d5cfeab018979288bce'))
     match(0x47395b, bytes.fromhex('8b0d24feab016848148f01e8d5461200'))
     match(0x47396f, bytes.fromhex('8b0d24feab0168b0588f01e8c1461200'))
     match(0x18f1448, b'missionNumber\0')
@@ -803,6 +822,11 @@ def audit(path):
                 application_progress_cache_offsets=[0xb8, 0xbc],
                 application_progress_cache_written_by=['INIT reader', 'save writer'],
                 application_progress_cache_is_restore_completion=False,
+                application_main_first_vtable='018f4f6c',
+                application_main_first_reader='00473a10',
+                application_main_first_layer=1,
+                application_main_first_load32_inside_init=True,
+                application_main_first_is_all_layers_success_barrier=False,
                 datastore_save_callback_vtable='0190aa10',
                 datastore_save_registered_layer=5,
                 datastore_save_read_callback='0058ba30',

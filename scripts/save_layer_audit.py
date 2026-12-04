@@ -6,6 +6,8 @@ SERVICE_GLOBAL = 0x1ac0c48
 SERVICE_TABLE = 0x190c70c
 APPLICATION_TABLE = 0x18f4f54
 APPLICATION_READER = 0x507f60
+MAIN_FIRST_TABLE = 0x18f4f6c
+MAIN_FIRST_READER = 0x48be80
 LAYER_NAMES = ('LAYER_PREINIT', 'LAYER_INIT', 'LAYER_CLEANUP', 'LAYER_DATA_DEPENDENT',
                'LAYER_PREREQUISITIES', 'LAYER_DATA', 'LAYER_DEPENDENCIES', 'LAYER_DONE',
                'LAYER_POSTLOAD', 'LAYER_LOAD_FAILED', 'LAYER_CHECK_SAVE_ENABLED')
@@ -31,7 +33,7 @@ def inspect_layer_registrations(read_bytes, executable, layer_id=8, *, data_owne
     SAVE sections choose callbacks by serialized keys, not this vector index.
     Bracketed rereads detect visible mutation; they cannot exclude ABA.
     """
-    result = dict(status='unavailable', callbacks=[], application_slots=[],
+    result = dict(status='unavailable', callbacks=[], application_slots=[], main_first_slots=[],
                   registration_order_observed=False, execution_order_verified=False,
                   all_layers_success_verified=False, loaded_world_verified=False)
     if type(layer_id) is not int or not 0 <= layer_id < len(LAYER_NAMES):
@@ -122,7 +124,7 @@ def inspect_layer_registrations(read_bytes, executable, layer_id=8, *, data_owne
         if amount > MAX_CALLBACKS or (capacity-begin)//4 > MAX_CAPACITY:
             raise ValueError('callback_budget')
         vector = take(begin, amount*4) if amount else b''
-        objects, identifiers, callbacks, application = set(), set(), [], []
+        objects, identifiers, callbacks, application, main_first = set(), set(), [], [], []
         last_priority = None
         for slot, pointer in enumerate(struct.unpack('<'+'I'*amount, vector)):
             if pointer in objects:
@@ -141,9 +143,14 @@ def inspect_layer_registrations(read_bytes, executable, layer_id=8, *, data_owne
             known = table == APPLICATION_TABLE and reader == APPLICATION_READER
             if table == APPLICATION_TABLE and not known:
                 raise ValueError('changed_application_reader')
+            first = table == MAIN_FIRST_TABLE
+            if first and (reader != MAIN_FIRST_READER or priority != 0 or
+                          identifier != _name_hash('GAME_MAIN_FIRST') or layer_id != 1):
+                raise ValueError('changed_main_first_registration')
             callback = dict(slot=slot, identifier_candidate=identifier,
                                   priority_candidate=priority, vtable_candidate=table,
-                                  read_method_candidate=reader, application_reader=known)
+                                  read_method_candidate=reader, application_reader=known,
+                                  main_first_reader=first)
             # Explicitly requested, private, read-only constructor relationships.
             # The owner prefix ends before the embedded callback: no overlapping
             # layouts, whole-owner dump or traversal of child/entry pointers.
@@ -213,12 +220,15 @@ def inspect_layer_registrations(read_bytes, executable, layer_id=8, *, data_owne
             callbacks.append(callback)
             if known:
                 application.append(slot)
+            if first:
+                main_first.append(slot)
         # Inner bodies close before the service/global, which are reread last.
         for at, value in reversed(tuple(snapshots.items())):
             if raw(at, len(value)) != value:
                 raise ValueError('changed_during_read')
         result.update(status='observed_registrations', callbacks=callbacks,
-                      application_slots=application, registration_order_observed=True)
+                      application_slots=application, main_first_slots=main_first,
+                      registration_order_observed=True)
     except (ValueError, struct.error) as error:
         result['status'] = str(error)
     return result
