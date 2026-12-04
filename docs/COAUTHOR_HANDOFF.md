@@ -19,8 +19,18 @@ development9dfe1ee. Закреплён native Continue selector; bounded passive
 observer013920325: menu/Continue/restart сохраняют ID1/rank5 при load_starts1->2.
 Новая попытка этим не доказана. Штатный выход1672ms, child/launcher0/profile0,
 audio/worker errors empty. Native4876562 прежний; model/network не проверялись.
-Issue36 не закрыта. Далее — восстановленные Application INIT/quest contracts;
-mission gate остаётся закрыт. [CONTINUE_SELECTION_EVIDENCE.md](CONTINUE_SELECTION_EVIDENCE.md).
+Issue36 не закрыта; mission gate остаётся закрыт.
+[CONTINUE_SELECTION_EVIDENCE.md](CONTINUE_SELECTION_EVIDENCE.md).
+
+Следующий этап: pinned INIT/save-writer stores в Application+0xb8/+0xbc;
+bounded reader проверяет обе constructor tables и повторно читает40bytes/8calls.
+Полные179 Python PASS(17.418s), pinned EXE audit и standalone story fixture PASS.
+Actual observer014546001: menu/Continue/menu/Continue дают uninitialized/2,1/
+uninitialized/2,1, совпадая с script variables. Оба loaded scenes подтверждены.
+Штатный выход1546ms, child/launcher0/profile0, audio/worker errors empty.
+Cache также меняется save writer, поэтому не доказывает restore/attempt.
+Далее CGame INIT predicate и quest restore boundary. Native прежний.
+[APPLICATION_PROGRESS_CACHE.md](APPLICATION_PROGRESS_CACHE.md).
 
 Пользователь возобновил работу и поручил обновлять основную ветку чаще.
 Публиковать небольшие законченные этапы после подходящих проверок, не копить

@@ -537,6 +537,8 @@ def audit(path):
     # Application's save callback and its missionNumber/missionPart accesses.
     # These are script progress candidates, not yet correlated checkpoint IDs.
     match(0x4e23aa, bytes.fromhex('8dbe94000000'))
+    match(0x4e239d, bytes.fromhex('c706507d8f01'))
+    match(0x4e241d, bytes.fromhex('89bebc00000089beb8000000'))
     match(0x4e23c5, bytes.fromhex('c707544f8f01'))
     match(0x18f4f54 + 4, struct.pack('<I', 0x507f60))
     match(0x473830, bytes.fromhex('8db79400000056e8646bd500'))
@@ -544,6 +546,15 @@ def audit(path):
     match(0x507f60, bytes.fromhex('8b0d3828ab01e9c5fbffff'))
     match(0x507c8a, bytes.fromhex('8b0d24feab01d91c246848148f01e833050900'))
     match(0x507ca2, bytes.fromhex('8b0d24feab01d91c2468b0588f01e81b050900'))
+    # Both INIT restore and the save writer update Application's progress cache.
+    # The INIT branch may bypass these stores entirely via CGame slot+0x1c.
+    match(0x507c70, bytes.fromhex('8b0d14feab018b118b421cffd084c00f85ba000000'))
+    match(0x507cd3, bytes.fromhex('898bbc000000'))
+    match(0x507ceb, bytes.fromhex('8993b8000000'))
+    match(0x47399f, bytes.fromhex('8987bc000000'))
+    match(0x4739bf, bytes.fromhex('898fb8000000'))
+    match(0x507cf1, bytes.fromhex('8b0d14feab018b018b50146828968f01ffd284c07438'))
+    match(0x18f9628, b'FirstCity\0')
     match(0x47395b, bytes.fromhex('8b0d24feab016848148f01e8d5461200'))
     match(0x47396f, bytes.fromhex('8b0d24feab0168b0588f01e8c1461200'))
     match(0x18f1448, b'missionNumber\0')
@@ -789,6 +800,9 @@ def audit(path):
                 script_variables_global='01abfe24',
                 script_progress_names=['missionNumber', 'missionPart'],
                 script_progress_checkpoint_mapping_verified=False,
+                application_progress_cache_offsets=[0xb8, 0xbc],
+                application_progress_cache_written_by=['INIT reader', 'save writer'],
+                application_progress_cache_is_restore_completion=False,
                 datastore_save_callback_vtable='0190aa10',
                 datastore_save_registered_layer=5,
                 datastore_save_read_callback='0058ba30',

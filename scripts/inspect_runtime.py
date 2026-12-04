@@ -249,6 +249,10 @@ def main():
         public['story_context_candidates']['load_request'] = {
             key: story['load_request'][key]
             for key in ('status', 'loaded_world_verified')}
+        cache = story['application_progress_cache']
+        public['story_context_candidates']['application_progress_cache'] = {
+            key: cache[key] for key in ('status', 'loaded_world_verified',
+                'checkpoint_verified', 'attempt_verified', 'restore_execution_verified')}
         public['story_context_candidates']['load_chain'] = {
             key: story['load_chain'][key]
             for key in ('status', 'loaded_world_verified')}
