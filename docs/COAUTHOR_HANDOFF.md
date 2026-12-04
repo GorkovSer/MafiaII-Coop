@@ -39,6 +39,11 @@ control save с source commit/provenance/manifest, одинаковый для �
 и указание автоматически брать старый Releases ZIP. Название архива теперь
 visual-preview; manifest schema/protocol/guards прежние. Само обновление текста
 не объявляет новый архив принятым в игре/на двух ПК и не включает общие миссии.
+Полный локальный ZIP от опубликованного177d814 подготовлен;24 files/hash проверены,
+host/guest PrepareOnly PASS. Actual packaged-runtime observer015522999 загрузил
+сцену: normal exit1656ms, child/launcher0/profile0, audio/worker errors empty.
+GUI window fresh visual acceptance не установлена: CU не перечислял окна UI.
+Парная сеть/модели здесь не проверялись. [PREVIEW_CHECKPOINT_20261205.md](PREVIEW_CHECKPOINT_20261205.md).
 
 Пользователь возобновил работу и поручил обновлять основную ветку чаще.
 Публиковать небольшие законченные этапы после подходящих проверок, не копить
