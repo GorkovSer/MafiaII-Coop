@@ -20,6 +20,7 @@ from entity_audit import inspect_entity
 from story_trace import collect_story_trace, validate_trace_options
 from datastore_audit import inspect_datastore
 from quest_audit import inspect_selected_quest, inspect_quest_tree
+from save_selection_audit import inspect_continue_selection
 
 
 def main():
@@ -154,15 +155,7 @@ def main():
         physics_vtable = u32(physics) if physics else None
         result['local_player_candidate']['physics_position_target'] = (
             u32(physics_vtable + 0x54) if physics_vtable else None)
-        save_manager=u32(0x1ac0c50)
-        begin=u32(save_manager+0x0c) if save_manager else None
-        end=u32(save_manager+0x10) if save_manager else None
-        count=(end-begin)//4 if begin is not None and end is not None and end>=begin and (end-begin)%4==0 else None
-        result['save_manager_candidate']=dict(entries=count,ids=[])
-        if count is not None and count<=256:
-            for index in range(count):
-                record=u32(begin+index*4)
-                result['save_manager_candidate']['ids'].append(u32(record+8) if record else None)
+        result['save_manager_candidate'] = inspect_continue_selection(read)
         result['story_context_candidates'] = inspect_story(
             game, u32, read, result['save_manager_candidate']['ids'])
         if args.save_layer_callbacks:
@@ -233,7 +226,10 @@ def main():
         args.output.write_text(json.dumps(result, indent=2) + '\n', encoding='utf-8')
         public = {k: v for k, v in result.items() if k not in (
             'local_player_candidate', 'position_samples', 'entity_factory_candidate',
-            'story_context_candidates', 'story_trace', 'release_context_candidate', 'entity_manager_candidate', 'entity_lookups')}
+            'story_context_candidates', 'story_trace', 'release_context_candidate', 'entity_manager_candidate', 'entity_lookups', 'save_manager_candidate')}
+        selection = result['save_manager_candidate']
+        public['save_manager_candidate'] = {key: selection[key] for key in (
+            'status', 'entries', 'loaded_world_verified', 'checkpoint_verified', 'attempt_verified')}
         if 'story_trace' in result:
             trace = result['story_trace']
             public['story_trace'] = {key: trace[key] for key in (

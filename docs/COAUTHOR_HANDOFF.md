@@ -1,6 +1,6 @@
 # Текущее состояние и передача работы
 
-Сверено 2026-12-04. Основной репозиторий GorkovSer/MafiaII-Coop,
+Сверено 2026-12-05. Основной репозиторий GorkovSer/MafiaII-Coop,
 интеграционная ветка — `development`. В обновление включены 25 коммитов
 соавтора после PR33 (5f9077e), до bfc45fc включительно. Интеграция проверена
 в `codex/integrate-update-20261204`; исходная ветка соавтора сохранена.
@@ -11,6 +11,16 @@ PR34 объединён: `development`bf90850. Следующий небольш
 навигацией, type6 — маркер сюжетной цели. Его local ID/counter не checkpoint.
 Добавлены воспроизводимые static checks; native runtime не менялся, игра не
 запускалась. [DATA26_NAVIGATION_EVIDENCE.md](DATA26_NAVIGATION_EVIDENCE.md).
+
+Текущая работа по issue36 — `codex/checkpoint-load-contract-20261205` от
+development9dfe1ee. Закреплён native Continue selector; bounded passive reader
+заменяет старый ID-only цикл каталога и скрывает IDs/rank из public stdout.
+10 новых групп и полные171 Python PASS; pinned EXE audit PASS. Actual isolated
+observer013920325: menu/Continue/restart сохраняют ID1/rank5 при load_starts1->2.
+Новая попытка этим не доказана. Штатный выход1672ms, child/launcher0/profile0,
+audio/worker errors empty. Native4876562 прежний; model/network не проверялись.
+Issue36 не закрыта. Далее — восстановленные Application INIT/quest contracts;
+mission gate остаётся закрыт. [CONTINUE_SELECTION_EVIDENCE.md](CONTINUE_SELECTION_EVIDENCE.md).
 
 Пользователь возобновил работу и поручил обновлять основную ветку чаще.
 Публиковать небольшие законченные этапы после подходящих проверок, не копить

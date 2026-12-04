@@ -79,6 +79,23 @@ def audit(path):
     match(0xb2d041, bytes.fromhex('508d4ffcc7003c349701c6400400897008e869f9ffff'))
     match(0xb2c9c0, bytes.fromhex('8b442404894114894110c20400'))
 
+    # Native Continue selects a catalogue record before enqueueing its request.
+    # Rank +0x0c is unsigned/strictly increasing; a tie retains vector order.
+    # Do not label the rank a timestamp or treat the selection as loaded state.
+    match(0x11c3690, bytes.fromhex(
+        '83ec08558b690c8b491033d233c089542404894c24083be974545356578b7c241c'
+        '8b75008b5e0885ff74338bcf69c9d00700008d57ff69d2d00700004983ff017503'
+        '8d57633bdf74083bda72113bd9770d8b4e0c3bc173068bc18974241083c5043b6c'
+        '241475ba8b4424105f5e5b5d83c408c20400'))
+    match(0x473cbb, bytes.fromhex(
+        '8b5424108b0d500cac015652e8c4f9d4008bf085f674318b86c80000008b0d580cac01'
+        '5750e82bfbd4008b7e088bcee80192d400506a01578bcbe836cffdff5f5e5b83c408'
+        'c204005e32c05b83c408c20400'))
+    match(0x450c44, bytes.fromhex('8b4424148986c00000008b74240c83fe64'))
+    match(0x450c80, bytes.fromhex(
+        '8b44241083e800741083e801740433ffeb0cbf02000000eb05bf01000000e88dc56d00'
+        '8b10578bc88b423056ffd05fb0015ec20c00'))
+
     # Follow the queued load operation, including failure/replacement paths.
     # The owner ignores its AL result and dispatches replacement operations;
     # neither AL nor operation disappearance is a completed-world signal.
@@ -676,6 +693,12 @@ def audit(path):
                 neighboring_clear_main_offset=0x68,
                 load_operation_vtable='0197343c',
                 load_operation_save_id_offset=8,
+                continue_selector='011c3690',
+                continue_category1_ids='1 or100..1999',
+                continue_rank_offset=0x0c,
+                continue_rank_order='unsigned strictly greater; first tie wins; zero never selected',
+                continue_rank_timestamp_verified=False,
+                continue_return_is_world_ready=False,
                 load_operation_update='00b40570',
                 load_operation_result_ignored_by_owner=True,
                 load_reader_zero_followup_vtable='01973464',
