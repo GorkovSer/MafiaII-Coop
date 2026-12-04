@@ -1,0 +1,83 @@
+"""Synthetic log validation; original AL and hook restoration are not gameplay."""
+from pathlib import Path
+import sys
+import unittest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+from restore_call_audit import inspect_restore_calls, MAX_BYTES
+
+START = 'restore_hook enabled=1 limit=8\n'
+STOP = 'restore_hook restored=1 captured=1\n'
+
+
+def call(sequence=1, entered=10, returned=20, owner=1, result=1):
+    return (f'restore_call sequence={sequence} entered_ms={entered} returned_ms={returned} '
+            f'thread=23 id=123456 result={result} owner_match={owner} '
+            'world_verified=0 checkpoint_verified=0\n')
+
+
+class RestoreLogTests(unittest.TestCase):
+    def test_observation_does_not_claim_world_or_process_acceptance(self):
+        r = inspect_restore_calls(START+call()+STOP)
+        self.assertEqual(r['capture_count'], 1)
+        self.assertEqual(r['durations_ms'], [10])
+        self.assertEqual(r['result_counts'], {'1': 1})
+        for field in ('world_identity_verified', 'all_layers_success_verified',
+                      'gameplay_accepted', 'process_exit_verified'):
+            self.assertFalse(r[field])
+        self.assertNotIn('id', r)
+        self.assertNotIn('thread', r)
+        self.assertNotIn('123456', str(r))
+
+    def test_nonboolean_al_and_foreign_thread_are_observed_not_success(self):
+        r = inspect_restore_calls(START+call(owner=0, result=255)+STOP)
+        self.assertEqual(r['result_counts'], {'255': 1})
+        self.assertEqual(r['foreign_thread_records'], 1)
+        self.assertFalse(r['gameplay_accepted'])
+
+    def test_original_al_zero_and_zero_duration_are_valid_observations(self):
+        r = inspect_restore_calls(START+call(returned=10, result=0)+STOP)
+        self.assertEqual(r['durations_ms'], [0])
+        self.assertFalse(r['all_layers_success_verified'])
+
+    def test_claimed_completion_after_stop_is_not_misreported_as_rearm(self):
+        r = inspect_restore_calls(START+'restore_hook restored=1 captured=0\n'+call())
+        self.assertEqual(r['records_after_stop'], 1)
+        self.assertEqual(r['stop_count'], 0)
+        self.assertFalse(r['process_exit_verified'])
+
+    def test_nested_or_concurrent_completion_does_not_require_entry_order(self):
+        r = inspect_restore_calls(START+call(entered=20, returned=30)+
+                                 call(sequence=2, entered=10, returned=40)+
+                                 'restore_hook restored=1 captured=2\n')
+        self.assertEqual(r['durations_ms'], [10, 30])
+
+    def test_missing_start_stop_records_or_foreign_slot_failure_refuses(self):
+        for text in ('', START, call()+STOP, START+call(), START+STOP,
+                     START+call()+'restore_hook restored=0 foreign_or_protection_failure=1\n',
+                     START+START+call()+STOP, START+call()+STOP+STOP):
+            with self.assertRaises(ValueError):inspect_restore_calls(text)
+
+    def test_invalid_limits_sequences_clock_result_and_proof_flags_refuse(self):
+        cases = [START.replace('limit=8', 'limit=17')+call()+STOP,
+                 START+call(sequence=2)+STOP, START+call()+call()+STOP,
+                 START+call(returned=9)+STOP, START+call(result=256)+STOP,
+                 START+call(returned=2**64)+STOP,
+                 START+call().replace('world_verified=0', 'world_verified=1')+STOP,
+                 START+call().replace('thread=23', 'thread=0')+STOP,
+                 START+call().replace('id=123456', 'id=4294967296')+STOP]
+        for text in cases:
+            with self.assertRaises(ValueError):inspect_restore_calls(text)
+
+    def test_budget_and_partial_record_refuse_but_zero_calls_can_restore(self):
+        with self.assertRaises(ValueError):inspect_restore_calls('x'*(MAX_BYTES+1))
+        with self.assertRaises(ValueError):inspect_restore_calls(START+call()[:-10]+STOP)
+        for truncated in ('restore_call', 'restore_hook', 'restore_stop', 'restore_unknown'):
+            with self.assertRaises(ValueError):inspect_restore_calls(START+truncated+'\n'+STOP)
+        r = inspect_restore_calls(START+'restore_hook restored=1 captured=0\n')
+        self.assertEqual(r['capture_count'], 0)
+        self.assertFalse(r['gameplay_accepted'])
+
+
+if __name__ == '__main__':
+    unittest.main()

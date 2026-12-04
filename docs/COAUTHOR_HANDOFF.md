@@ -19,8 +19,13 @@ codex/checkpoint-load-contract-20261205 / Draft PR42. Публикация не 
 
 Текущий native этап: default-off outer SAVE-service observer. O0/O2 ABI/LastError/
 Stop-race fixtures, full build/provenance/test-probe, Clang analysis, pinned audit
-и launch guards PS7/PS5.1 PASS. Игровая проверка нового observer ещё не проводилась.
-Далее isolated failure/recovery/Stop/reload batch, без сетевых полномочий.
+и launch guards PS7/PS5.1 PASS. Actual isolated021634695: checksum error/backend-3
+без outer/load32; exact restore -> backend0/outer AL1 за1172ms со32/33 внутри.
+Stop восстановил оба слота; replay после Stop принят без новых captures(1/2).
+Оба scenes подтверждены; normal exit1641ms, child/launcher0/profile0, audio errors0.
+Новый bounded log validator не выдаёт AL1 за readiness. Полные192 Python PASS
+(17.399s), включая8 новых групп и проверку actual log summary.
+Далее causal input binding до outer call и post-return quest/world readiness.
 [RESTORE_CALL_OBSERVATION.md](RESTORE_CALL_OBSERVATION.md).
 
 Один полный локальный preview уже подготовлен от опубликованного177d814;

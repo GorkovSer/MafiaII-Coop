@@ -1,7 +1,7 @@
 # Outer SAVE-service observation
 
-2026-12-05; diagnostic code for issue36. Game acceptance is pending at this
-checkpoint. This does not enable mission publication or guest apply.
+2026-12-05; diagnostic code for issue36. One isolated game observation batch
+completed below. This does not enable mission publication or guest apply.
 
 ## Why and exact scope
 
@@ -55,10 +55,40 @@ loaded until all wrappers have returned, even after restoring the slot.
 - Diagnostic option prerequisites refused before game/file access in PS7 and
   native Windows PowerShell5.1. Existing SAVE-backend observer remains passing.
 
-No Mafia launched with the new observer yet. The common preview remains the
-accepted-source177d814 package; do not replace it with this diagnostic runtime
-or claim a new paired acceptance. Next isolated batch: checksum failure before
-load, exact disposable-save restoration, normal Continue, explicit Stop, then
-normal reload/exit. Compare backend calls, outer intervals and owner events;
-record refusals and preserve original profile. Never use the observer's result
-as readiness/authority without a separately verified contract.
+## Actual failure/recovery/Stop/reload batch
+
+Source e343efc (same tree as private package source673166b), session
+20261205-021634-695. Windowed DISPLAY2, isolated approved control save, scoped
+mute ready before launch, two guarded Escape presses. No peers/models.
+
+1. Menu INIT catalogue recognized GAME_MAIN_FIRST at slot0. The catalogue still
+   does not prove execution. Changed only the checksum word of this session's
+   disposable sav1 after catalogue enumeration, preserving an exact backup.
+2. Normal Continue displayed the native load-error dialog. Backend observation
+   reported-3, no outer restore record or load32 appeared. Application cache was
+   uninitialized and script progress missing. Cancelled with Escape. This shows
+   that the outer observer alone does not cover failed input before restoration.
+3. Restored the exact disposable file/hash, then normal Continue loaded the
+   scene. Backend reported0; one outer call on the owner thread returned AL1
+   over1172ms, containing the observed load32/load33 events. Scene confirmed.
+   This is one successful observed path, not proof for all failure branches.
+4. Empty stop markers restored both original slots, captured outer1/backend2.
+   Normal task replay after Stop completed load_starts2/load_phase2; both scenes
+   were confirmed and capture counts stayed1/2. No rearm or extra record.
+5. Normal native quit1641ms, child_exit_code0, launcher_exit0,
+   original_profile_changed_files0. Audio/worker errors empty. No force-close.
+
+restore_call_audit.py validates bounded record grammar, ordinals/AL/timestamps,
+capture budget and slot restoration, rejecting partial/unknown/missing evidence.
+It allows a previously claimed record to finish after Stop and does not assume
+concurrent/nested completion is entry order. The summary excludes raw IDs,
+threads, timestamps and paths, and never claims process exit, world identity,
+all-layers success or gameplay acceptance. Eight synthetic groups and this actual
+log summary passed; complete Python results are recorded in the current handoff.
+Raw logs/backups remain private.
+
+The common preview remains source177d814; this dedicated diagnostic run is not a
+new two-PC acceptance or release. Next bind an intended attempt to input before
+the outer call, preserving failure-before-restore as a distinct outcome, then
+verify post-return quest/world readiness. Never promote AL1, an event counter
+or an observation ordinal into authority by itself. Issue36 remains open.
