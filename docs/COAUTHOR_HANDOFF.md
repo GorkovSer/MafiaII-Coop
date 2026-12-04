@@ -1,58 +1,36 @@
 # Текущее состояние и передача работы
 
-Сверено 2026-12-05. Основной репозиторий GorkovSer/MafiaII-Coop,
-интеграционная ветка — `development`. В обновление включены 25 коммитов
-соавтора после PR33 (5f9077e), до bfc45fc включительно. Интеграция проверена
-в `codex/integrate-update-20261204`; исходная ветка соавтора сохранена.
-Результаты: [INTEGRATION_20261204.md](INTEGRATION_20261204.md).
+Сверено 2026-12-05. Репозиторий GorkovSer/MafiaII-Coop, база development9dfe1ee
+(PR33/34/35 включены). Текущая работа issue36 — одна удалённая ветка
+codex/checkpoint-load-contract-20261205 / Draft PR42. Публикация не означает merge.
 
-PR34 объединён: `development`bf90850. Следующий небольшой этап в
-`codex/data26-objective-links-20261204`: pinned EXE подтвердил связь DATA26 с
-навигацией, type6 — маркер сюжетной цели. Его local ID/counter не checkpoint.
-Добавлены воспроизводимые static checks; native runtime не менялся, игра не
-запускалась. [DATA26_NAVIGATION_EVIDENCE.md](DATA26_NAVIGATION_EVIDENCE.md).
+Проверенные этапы этой ветки:
+- Bounded Continue catalogue: native selector закреплён, IDs/rank остаются private.
+  Actual menu/Continue/restart сохраняют ID1/rank5 при новой загрузке; это не attempt.
+  [CONTINUE_SELECTION_EVIDENCE.md](CONTINUE_SELECTION_EVIDENCE.md).
+- Application cache: оба constructor tables/closing reads; cache также меняет save
+  writer. Actual menu/Continue/menu/Continue: uninitialized/2,1/uninitialized/2,1,
+  script variables совпали. Exits0/profile0/audio errors empty.
+  [APPLICATION_PROGRESS_CACHE.md](APPLICATION_PROGRESS_CACHE.md).
+- GAME_MAIN_FIRST: отдельный INIT callback может менять missionPart; не query.
+  Event32 внутри INIT, event33 внутри POSTLOAD, не all-layers commit. Полные184
+  Python PASS(17.355s),32 layer groups/pinned audit PASS. Native не менялся.
+  [GAME_MAIN_FIRST_CONTRACT.md](GAME_MAIN_FIRST_CONTRACT.md).
 
-Текущая работа по issue36 — `codex/checkpoint-load-contract-20261205` от
-development9dfe1ee. Закреплён native Continue selector; bounded passive reader
-заменяет старый ID-only цикл каталога и скрывает IDs/rank из public stdout.
-10 новых групп и полные171 Python PASS; pinned EXE audit PASS. Actual isolated
-observer013920325: menu/Continue/restart сохраняют ID1/rank5 при load_starts1->2.
-Новая попытка этим не доказана. Штатный выход1672ms, child/launcher0/profile0,
-audio/worker errors empty. Native4876562 прежний; model/network не проверялись.
-Issue36 не закрыта; mission gate остаётся закрыт.
-[CONTINUE_SELECTION_EVIDENCE.md](CONTINUE_SELECTION_EVIDENCE.md).
+Текущий native этап: default-off outer SAVE-service observer. O0/O2 ABI/LastError/
+Stop-race fixtures, full build/provenance/test-probe, Clang analysis, pinned audit
+и launch guards PS7/PS5.1 PASS. Игровая проверка нового observer ещё не проводилась.
+Далее isolated failure/recovery/Stop/reload batch, без сетевых полномочий.
+[RESTORE_CALL_OBSERVATION.md](RESTORE_CALL_OBSERVATION.md).
 
-Следующий этап: pinned INIT/save-writer stores в Application+0xb8/+0xbc;
-bounded reader проверяет обе constructor tables и повторно читает40bytes/8calls.
-Полные179 Python PASS(17.418s), pinned EXE audit и standalone story fixture PASS.
-Actual observer014546001: menu/Continue/menu/Continue дают uninitialized/2,1/
-uninitialized/2,1, совпадая с script variables. Оба loaded scenes подтверждены.
-Штатный выход1546ms, child/launcher0/profile0, audio/worker errors empty.
-Cache также меняется save writer, поэтому не доказывает restore/attempt.
-Далее CGame INIT predicate и quest restore boundary. Native прежний.
-[APPLICATION_PROGRESS_CACHE.md](APPLICATION_PROGRESS_CACHE.md).
-
-Продолжение: отдельный GAME_MAIN_FIRST(Application+0xac/priority0) закреплён
-как INIT1 reader473a10, с распознаванием в bounded layer catalogue. Его progress
-compatibility path может вызвать missionPart setter; не использовать как query.
-Event32 находится внутри этого INIT callback, event33 — внутри Application24
-POSTLOAD; оба не являются all-layers commit barrier. Полные184 Python PASS
-(17.355s),32 layer groups/pinned EXE audit PASS. Новый игровой прогон не нужен
-для классификации; далее outer SAVE-service transaction/failure contract.
-[GAME_MAIN_FIRST_CONTRACT.md](GAME_MAIN_FIRST_CONTRACT.md).
-
-Пользователь просит понятную общую сборку вместо набора разрозненных файлов.
-Один полный preview ZIP должен включать согласованные launcher/runtime/scripts/
-control save с source commit/provenance/manifest, одинаковый для обоих ПК.
-Исправлены устаревшие утверждения упаковщика/LAUNCHER об отсутствии всех тестов
-и указание автоматически брать старый Releases ZIP. Название архива теперь
-visual-preview; manifest schema/protocol/guards прежние. Само обновление текста
-не объявляет новый архив принятым в игре/на двух ПК и не включает общие миссии.
-Полный локальный ZIP от опубликованного177d814 подготовлен;24 files/hash проверены,
-host/guest PrepareOnly PASS. Actual packaged-runtime observer015522999 загрузил
-сцену: normal exit1656ms, child/launcher0/profile0, audio/worker errors empty.
-GUI window fresh visual acceptance не установлена: CU не перечислял окна UI.
-Парная сеть/модели здесь не проверялись. [PREVIEW_CHECKPOINT_20261205.md](PREVIEW_CHECKPOINT_20261205.md).
+Один полный локальный preview уже подготовлен от опубликованного177d814;
+24 files/hash проверены, host/guest PrepareOnly PASS. Packaged observer smoke:
+scene confirmed, normal exit1656ms, child/launcher0/profile0, audio errors empty.
+Свежая visual frontend acceptance не установлена: CU не перечислял UI окна.
+Текущий native diagnostic НЕ заменяет этот общий пакет до приёмки.
+[PREVIEW_CHECKPOINT_20261205.md](PREVIEW_CHECKPOINT_20261205.md).
+Исходники новых Python diagnostics не добавляют совместные миссии. Issue36 открыта,
+mission publication/guest apply закрыты. Далее нужен causal outer-restore contract.
 
 Пользователь возобновил работу и поручил обновлять основную ветку чаще.
 Публиковать небольшие законченные этапы после подходящих проверок, не копить
