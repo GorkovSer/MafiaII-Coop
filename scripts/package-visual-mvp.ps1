@@ -59,9 +59,10 @@ $files+=@('runtime-build-provenance.json','frontend-build-provenance.json')
 $readme=@'
 # Mafia II Coop: visual preview 0.0.6
 
-LAUNCHER DRAFT: visible startup and connection behavior are NOT accepted yet.
-The latest changes were reviewed statically; functional tests await user approval.
-Do not treat this archive as a newly verified release.
+One complete package: launcher, matching runtime, scripts and control save.
+Exact source commit and file hashes: visual-preview-manifest.json.
+Native build inputs/artifacts are checked during packaging. This does not prove
+gameplay or two-PC acceptance of this exact archive; it is not a campaign release.
 Russian step-by-step instructions: docs/TWO_PC_TEST.md.
 
 Experimental fixed-scene preview: visible network model, movement and facing.
@@ -128,7 +129,7 @@ $manifest=[pscustomobject]@{schema=1;mode='visual-only-preview';module_version=6
 $manifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $stage 'visual-preview-manifest.json')
 $out=Join-Path $root $OutputDirectory
 New-Item -ItemType Directory -Path $out -Force | Out-Null
-$zip=Join-Path $out "MafiaII-Coop-launcher-draft-0.0.6-$stamp.zip"
+$zip=Join-Path $out "MafiaII-Coop-visual-preview-0.0.6-$stamp.zip"
 if(Test-Path -LiteralPath $zip) {throw 'Package already exists; no overwrite performed'}
 Compress-Archive -LiteralPath $stage -DestinationPath $zip
 [pscustomobject]@{archive=$zip;sha256=(Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant();
