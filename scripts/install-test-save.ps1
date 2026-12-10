@@ -1,9 +1,10 @@
 param([string]$BundlePath, [string]$OutputRoot)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
+. (Join-Path $PSScriptRoot 'launcher-game.ps1')
 if(!$BundlePath){$BundlePath=Join-Path $root 'testdata/story-save.zip'}
 if(!$OutputRoot){$OutputRoot=Join-Path $root 'work/probe-sessions'}
-if(Get-Process mafia2 -ErrorAction SilentlyContinue){throw 'Exit Mafia II normally before installing a test profile'}
+if(@(Get-CoopGameProcesses).Count){throw 'Exit Mafia II normally before installing a test profile'}
 $manifest=Get-Content -LiteralPath (Join-Path $root 'testdata/story-save.json') -Raw | ConvertFrom-Json
 if((Get-FileHash -LiteralPath $BundlePath -Algorithm SHA256).Hash.ToLowerInvariant() -ne $manifest.sha256){throw 'Save archive hash mismatch'}
 $stamp=Get-Date -Format 'yyyyMMdd-HHmmss-fff'

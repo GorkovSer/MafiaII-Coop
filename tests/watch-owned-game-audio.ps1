@@ -2,6 +2,7 @@ param([Parameter(Mandatory=$true)][string]$PreviewRoot,
       [Parameter(Mandatory=$true)][string]$RunDirectory,
       [switch]$PreflightOnly)
 $ErrorActionPreference='Stop'
+. (Join-Path $PreviewRoot 'scripts/launcher-game.ps1')
 # A Windows PowerShell child can inherit PS7's incompatible PSModulePath.
 # Load the matching inbox modules before advertising readiness for game launch.
 foreach($module in @('Microsoft.PowerShell.Utility','Microsoft.PowerShell.Management')) {
@@ -31,8 +32,8 @@ while($watch.Elapsed.TotalSeconds -lt 60) {
     Start-Sleep -Milliseconds 20
 }
 if(!$game){throw 'No owned game appeared; no audio changed'}
-if((Get-FileHash -LiteralPath $game.Path).Hash.ToLowerInvariant() -ne '16c79a3be483e582719e43d7b451e887e89414be81ca7ecfc0536dd8185e6c2f' -or
-    $game.StartTime.ToUniversalTime() -lt [DateTime]::UtcNow.AddMinutes(-2)){throw 'Not a fresh pinned game'}
+$gameBuild=Get-CoopGameBuildByHash ((Get-FileHash -LiteralPath $game.Path).Hash.ToLowerInvariant())
+if(!$gameBuild -or $game.StartTime.ToUniversalTime() -lt [DateTime]::UtcNow.AddMinutes(-2)){throw 'Not a fresh supported Mafia II Classic game'}
 $muted=0
 while(!$game.HasExited -and $watch.Elapsed.TotalMinutes -lt 30) {
     $muted=[CoopAudioMute]::Apply([uint32]$game.Id)

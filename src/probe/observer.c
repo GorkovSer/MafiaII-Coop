@@ -7,6 +7,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "../game/game_images_generated.h"
 #include "../game/telemetry.h"
 #include "../game/model_test.h"
 #include "../game/human_test.h"
@@ -18,11 +19,8 @@ static const unsigned char original[5] = {0x8b, 0x42, 0x1c, 0x6a, 0x0a};
 static volatile LONG registration_started;
 __attribute__((used)) static uintptr_t observer_resume = 0x4f2f0a;
 
-static void record(const char *event, unsigned long a, unsigned long b) {
-    char text[256];
-    int n = snprintf(text, sizeof(text), "observer=%s value=%lu thread=%lu detail=%lu\r\n",
-        event, a, (unsigned long)GetCurrentThreadId(), b);
-    if (n <= 0 || (size_t)n >= sizeof(text)) return;
+static void append_log(const char *text, int n) {
+    if (n <= 0) return;
     HANDLE file = CreateFileW(log_path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE,
         NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
     if (file == INVALID_HANDLE_VALUE) return;
@@ -31,10 +29,36 @@ static void record(const char *event, unsigned long a, unsigned long b) {
     CloseHandle(file);
 }
 
+static void record(const char *event, unsigned long a, unsigned long b) {
+    char text[256];
+    int n = snprintf(text, sizeof(text), "observer=%s value=%lu thread=%lu detail=%lu\r\n",
+        event, a, (unsigned long)GetCurrentThreadId(), b);
+    if (n <= 0 || (size_t)n >= sizeof(text)) return;
+    append_log(text, n);
+}
+
+/* Diagnostic only: on a fatal exception, record the fault address and owning
+   module before Windows terminates the process. Control flow is unchanged. */
+static LONG CALLBACK crash_handler(EXCEPTION_POINTERS *info) {
+    DWORD code = info->ExceptionRecord->ExceptionCode;
+    if (code != EXCEPTION_ACCESS_VIOLATION && code != EXCEPTION_ILLEGAL_INSTRUCTION &&
+        code != EXCEPTION_INT_DIVIDE_BY_ZERO && code != EXCEPTION_STACK_OVERFLOW &&
+        code != 0xC0000374u) return EXCEPTION_CONTINUE_SEARCH;
+    void *at = info->ExceptionRecord->ExceptionAddress;
+    HMODULE module = NULL;
+    wchar_t name[MAX_PATH] = L"unknown";
+    if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
+            GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)at, &module) && module)
+        GetModuleFileNameW(module, name, MAX_PATH);
+    const wchar_t *base = wcsrchr(name, L'\\');
+    char text[320];
+    int n = snprintf(text, sizeof(text), "observer=crash code=%08lx address=%08lx module=%ls\r\n",
+        (unsigned long)code, (unsigned long)(uintptr_t)at, base ? base + 1 : name);
+    if (n > 0 && (size_t)n < sizeof(text)) append_log(text, n);
+    return EXCEPTION_CONTINUE_SEARCH;
+}
+
 static int audited_image(void) {
-    static const unsigned char expected[32] = {
-        0x16,0xc7,0x9a,0x3b,0xe4,0x83,0xe5,0x82,0x71,0x9e,0x43,0xd7,0xb4,0x51,0xe8,0x87,
-        0xe8,0x94,0x14,0xbe,0x81,0xca,0x7e,0xcf,0xc0,0x53,0x6d,0xd8,0x18,0x5e,0x6c,0x2f};
     wchar_t path[MAX_PATH];
     DWORD n = GetModuleFileNameW(NULL, path, MAX_PATH);
     if (!n || n >= MAX_PATH) return 0;
@@ -51,8 +75,15 @@ static int audited_image(void) {
         if (!count) break;
         ok = CryptHashData(hash, bytes, count, 0);
     }
-    if (ok) ok = CryptGetHashParam(hash, HP_HASHVAL, digest, &digest_size, 0) &&
-        digest_size == sizeof(expected) && !memcmp(digest, expected, sizeof(expected));
+    if (ok) {
+        ok = CryptGetHashParam(hash, HP_HASHVAL, digest, &digest_size, 0) &&
+            digest_size == sizeof(digest);
+        if (ok) {
+            ok = 0;
+            for (unsigned int i = 0; i < COOP_GAME_IMAGE_COUNT; ++i)
+                if (!memcmp(digest, CoopGameImageHashes[i], sizeof(digest))) { ok = 1; break; }
+        }
+    }
     if (hash) CryptDestroyHash(hash);
     if (provider) CryptReleaseContext(provider, 0);
     CloseHandle(file);
@@ -139,6 +170,7 @@ __attribute__((naked)) static void startup_bridge(void) {
 DWORD CoopObserverInstall(const wchar_t *path) {
     if (!path || wcslen(path) >= MAX_PATH) return 10;
     wcscpy(log_path, path);
+    AddVectoredExceptionHandler(1, crash_handler);
     if ((uintptr_t)GetModuleHandleW(NULL) != 0x400000 || !audited_image()) {
         record("refused_unknown_image", 0, 0); return 11;
     }

@@ -20,6 +20,7 @@ from entity_audit import inspect_entity
 from story_trace import collect_story_trace, validate_trace_options
 from datastore_audit import inspect_datastore
 from quest_audit import inspect_selected_quest, inspect_quest_tree
+from game_images_generated import GAME_IMAGES
 
 
 def main():
@@ -91,8 +92,9 @@ def main():
         if not k.QueryFullProcessImageNameW(handle, 0, path, c.byref(size)):
             raise c.WinError(c.get_last_error())
         data = Path(path.value).read_bytes()
-        expected = '16c79a3be483e582719e43d7b451e887e89414be81ca7ecfc0536dd8185e6c2f'
-        if hashlib.sha256(data).hexdigest() != expected:
+        expected = {image['sha256'] for image in GAME_IMAGES}
+        image_sha256 = hashlib.sha256(data).hexdigest()
+        if image_sha256 not in expected:
             raise ValueError('Refusing inspection of unknown EXE')
         pe = PE(data)
 
@@ -110,7 +112,7 @@ def main():
         # Current audit assumes the preferred base; refuse if image isn't there.
         if read(pe.base, 2) != b'MZ':
             raise ValueError('Preferred image base unavailable; resolve relocation before inspecting')
-        result = dict(schema=1, sha256=expected, pid=args.pid, memory_writes=0,
+        result = dict(schema=1, sha256=image_sha256, pid=args.pid, memory_writes=0,
                       game_api_calls=0, interpretation='Candidate observations, not SDK validation',
                       candidates={})
         # The pinned on-disk CreateEntity dispatch reads this linked registry.

@@ -10,9 +10,12 @@ static BOOL CALLBACK find_monitor(HMONITOR monitor, HDC dc, LPRECT bounds, LPARA
     MONITORINFOEXW info;
     ZeroMemory(&info, sizeof(info));
     info.cbSize = sizeof(info);
-    if (GetMonitorInfoW(monitor, (MONITORINFO *)&info) && !_wcsicmp(info.szDevice, L"\\\\.\\DISPLAY2")) {
+    /* The secondary monitor's device name depends on drivers and cable order,
+       so select by the non-primary flag instead of a hard-coded DISPLAYn. */
+    if (GetMonitorInfoW(monitor, (MONITORINFO *)&info) && !(info.dwFlags & MONITORINFOF_PRIMARY)) {
         second = monitor;
         work = info.rcWork;
+        return FALSE;
     }
     return TRUE;
 }
@@ -77,7 +80,7 @@ int CoopPlaceOnSecondMonitor(DWORD pid, HANDLE process) {
     while (GetTickCount64() < deadline) {
         int width=rect.right-rect.left, height=rect.bottom-rect.top;
         if (width > work.right-work.left || height > work.bottom-work.top) {
-            fprintf(stderr, "Window exceeds DISPLAY2: check isolated windowed video config\n");
+            fprintf(stderr, "Window exceeds the secondary display: check isolated windowed video config\n");
             return 0;
         }
         x=work.left+(work.right-work.left-width)/2;
@@ -95,7 +98,7 @@ int CoopPlaceOnSecondMonitor(DWORD pid, HANDLE process) {
             if (placed.left < work.left || placed.top < work.top ||
                 placed.right > work.right || placed.bottom > work.bottom ||
                 MonitorFromWindow(target.window, MONITOR_DEFAULTTONEAREST) != second) {
-                fprintf(stderr, "Game window moved outside DISPLAY2 during placement\n");
+                fprintf(stderr, "Game window moved outside the secondary display during placement\n");
                 return 0;
             }
         } while (GetTickCount64() < deadline && GetTickCount64()-stable_since < 1000);
@@ -105,7 +108,7 @@ int CoopPlaceOnSecondMonitor(DWORD pid, HANDLE process) {
     if (!settled) return 0;
     RECT client;
     GetClientRect(target.window, &client);
-    printf("window_display=DISPLAY2 x=%d y=%d client=%ldx%ld\n", x, y, client.right, client.bottom);
+    printf("window_display=secondary x=%d y=%d client=%ldx%ld\n", x, y, client.right, client.bottom);
     printf("window_contained=1 work=%ld,%ld,%ld,%ld outer=%ld,%ld,%ld,%ld\n",
         work.left, work.top, work.right, work.bottom,
         placed.left, placed.top, placed.right, placed.bottom);

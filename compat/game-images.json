@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "images": [
+    {
+      "id": "classic-gog",
+      "distribution": "GOG",
+      "accepted_sha256": [
+        "16c79a3be483e582719e43d7b451e887e89414be81ca7ecfc0536dd8185e6c2f"
+      ],
+      "status": "runtime-verified"
+    },
+    {
+      "id": "classic-steam",
+      "distribution": "Steam",
+      "accepted_sha256": [
+        "a5616f472b8cfb48bee5aff959f195a89e8a15880583ccdd455467f4852f2ba2"
+      ],
+      "status": "static-audited"
+    }
+  ]
+}

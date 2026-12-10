@@ -11,6 +11,7 @@ param(
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'launcher-files.ps1')
+. (Join-Path $PSScriptRoot 'launcher-game.ps1')
 $Role=$Role.ToLowerInvariant()
 $profilePrefix=Join-Path $root 'work/probe-sessions/20000101-000000-000/profile-localappdata'
 if($profilePrefix.Length+80 -ge 260) {
@@ -30,11 +31,12 @@ if($Role -eq 'host') {
         ForEach-Object {$_.Address.IPAddressToString})
     if($localAddresses -notcontains $Address) {throw (New-CoopSessionFailure 'host_address_unavailable' 'Host address is not assigned to this PC. Use the host Radmin IP.')}
 }
-$game=Join-Path $GameDirectory 'pc/mafia2.exe'
-$gameHash='16c79a3be483e582719e43d7b451e887e89414be81ca7ecfc0536dd8185e6c2f'
-if(!(Test-Path -LiteralPath $game) -or (Get-FileHash -LiteralPath $game).Hash.ToLowerInvariant() -ne $gameHash) {
-    throw (New-CoopSessionFailure 'unsupported_game' 'This preview requires the pinned Mafia II Classic executable; no game started')
+$image=Get-CoopGameImage $GameDirectory
+if(!$image) {
+    throw (New-CoopSessionFailure 'unsupported_game' 'This preview requires a verified Mafia II Classic executable; no game started')
 }
+$GameDirectory=$image.directory
+$game=$image.path
 $manifestPath=Join-Path $root 'visual-preview-manifest.json'
 if(Test-Path -LiteralPath $manifestPath) {
     $manifest=Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json

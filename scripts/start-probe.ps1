@@ -36,12 +36,12 @@ if($SaveLoadObservation -and (!$Observer -or !$TestProfileFrom)) {
 $root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'launch-result.ps1')
 . (Join-Path $PSScriptRoot 'launcher-files.ps1')
-$exe = Join-Path $GameDirectory 'pc/mafia2.exe'
-$expected = '16c79a3be483e582719e43d7b451e887e89414be81ca7ecfc0536dd8185e6c2f'
-if ((Get-FileHash -LiteralPath $exe).Hash.ToLowerInvariant() -ne $expected) {
-    throw 'Unknown game executable. Audit the new build before probing; no game started.'
-}
-$games=@(Get-Process mafia2 -ErrorAction SilentlyContinue)
+. (Join-Path $PSScriptRoot 'launcher-game.ps1')
+$image=Get-CoopGameImage $GameDirectory
+if(!$image) {throw 'Unsupported Mafia II Classic executable. No game started.'}
+$GameDirectory=$image.directory
+$exe=$image.path
+$games=@(Get-CoopGameProcesses)
 if($ConcurrentHostSession) {
     if(!$Observer -or !$VisualNetwork -or !$TestProfileFrom -or $NetworkRole -ne 'guest' -or
        $games.Count -ne 1 -or $games[0].Path -ne $exe){throw 'Second-client diagnostic requires one owned isolated visual host'}
