@@ -2,7 +2,7 @@ $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 $guardScript=Join-Path $PSScriptRoot 'launcher-guard.ps1'
 . $guardScript
-if(Get-Process mafia2 -ErrorAction SilentlyContinue){throw 'Close Mafia normally before this isolated guard fixture'}
+if(@(Get-CoopGameProcesses).Count){throw 'Close Mafia normally before this isolated guard fixture'}
 $directory=Join-Path $root ('work/launcher-guard-tests/'+[Guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($directory)
 $child=Join-Path $directory 'child.ps1'

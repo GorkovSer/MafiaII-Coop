@@ -42,7 +42,7 @@ function Get-SessionProblemText([string]$Code) {
         'invalid_request' {'Не удалось прочитать параметры запуска. Укажи роль, IP и папку игры заново.'}
         'path_too_long' {'Путь к preview слишком длинный. Распакуй полный архив в короткую папку, например C:\MafiaCoop.'}
         'host_address_unavailable' {'IP хоста больше не назначен этому ПК. Проверь Radmin и выбери свой текущий адрес.'}
-        'unsupported_game' {'EXE игры не совпал с поддерживаемой Mafia II Classic. Файлы игры не заменялись.'}
+        'unsupported_game' {'EXE не совпал с проверенными сборками Mafia II Classic. Файлы игры не заменялись.'}
         'package_changed' {'Файлы preview отсутствуют или изменены. Распакуй полный архив заново в отдельную папку.'}
         'profile_preparation_failed' {'Не удалось подготовить отдельное контрольное сохранение. Подробности в журнале запуска.'}
         'original_profile_changed' {'Обнаружены изменения исходного профиля. Сохрани журналы и резервные копии перед следующим запуском; автоматического восстановления не было.'}
@@ -223,11 +223,11 @@ $role.add_SelectedIndexChanged({
 $role.SelectedIndex=if($saved -and $saved.role -eq 'guest'){1}else{0}
 $browse.add_Click({
     $picker=New-Object Windows.Forms.FolderBrowserDialog
-    $picker.Description='Выбери папку Mafia II Classic, внутри которой находится pc\mafia2.exe'
+    $picker.Description='Выбери папку Mafia II Classic с pc\mafia2.exe или pc\mafia2_ori.exe'
     $picker.ShowNewFolderButton=$false
     try {if($picker.ShowDialog($form) -eq 'OK'){
         $resolved=Resolve-CoopGameDirectory $picker.SelectedPath
-        if($resolved){$gamePath.Text=$resolved}else{Show-Problem 'Здесь нет Mafia II Classic. Выбери её папку или папку pc.'}
+        if($resolved){$gamePath.Text=$resolved}else{Show-Problem 'Здесь нет Mafia II Classic. Выбери её папку, папку pc или EXE игры.'}
     }} finally {$picker.Dispose()}
 })
 $findGame.add_Click({
@@ -235,14 +235,14 @@ $findGame.add_Click({
         $findGame.Enabled=$false
         $found=@(Find-CoopGameDirectories)
         if(!$found.Count){Show-Problem 'В стандартных папках и библиотеках Steam игра не найдена. Укажи путь вручную через «…».';return}
-        # Prefer the audited executable when several installations exist.
-        $compatible=@($found | Where-Object {
-            (Get-FileHash -LiteralPath (Join-Path $_ 'pc/mafia2.exe')).Hash.ToLowerInvariant() -eq
-            '16c79a3be483e582719e43d7b451e887e89414be81ca7ecfc0536dd8185e6c2f'
-        })
-        if(!$compatible.Count){Show-Problem 'Найдена Mafia II, но EXE не совпал с поддерживаемой версией Classic. Файлы игры не менялись.';return}
-        $gamePath.Text=$compatible[0];$status.ForeColor=$muted
-        $status.Text='Совместимая Mafia II Classic найдена. Выбери роль и IP хоста.'
+        $compatible=@()
+        foreach($directory in $found) {
+            $image=Get-CoopGameImage $directory
+            if($image){$compatible+=,$image}
+        }
+        if(!$compatible.Count){Show-Problem 'Найдена Mafia II, но EXE не совпал с поддерживаемыми версиями Classic. Файлы игры не менялись.';return}
+        $image=$compatible[0];$gamePath.Text=$image.directory;$status.ForeColor=$muted
+        $status.Text="$($image.distribution) Mafia II Classic найдена. Выбери роль и IP хоста."
     } catch {Show-Problem ('Не удалось найти игру: '+$_.Exception.Message)}
     finally {$findGame.Enabled=$true}
 })
@@ -272,14 +272,9 @@ $start.add_Click({
             ([Net.IPAddress]::IsLoopback($ip) -or @(Get-HostAddresses) -contains $ipText)) {
             throw 'Ты указал IP своего ПК. Для гостя нужен IP друга-хоста из Radmin.'
         }
-        $directory=Resolve-CoopGameDirectory $gamePath.Text
-        if(!$directory) {
-            throw 'Не найдена pc\mafia2.exe. Укажи корень Mafia II Classic, папку pc или путь к mafia2.exe.'
-        }
-        if((Get-FileHash -LiteralPath (Join-Path $directory 'pc/mafia2.exe')).Hash.ToLowerInvariant() -ne
-            '16c79a3be483e582719e43d7b451e887e89414be81ca7ecfc0536dd8185e6c2f') {
-            throw 'EXE этой игры не совпал с поддерживаемой версией Mafia II Classic. Игра не запущена.'
-        }
+        $image=Get-CoopGameImage $gamePath.Text
+        if(!$image) {throw 'Нужна проверенная версия Mafia II Classic. Игра не запущена.'}
+        $directory=$image.directory
         $gamePath.Text=$directory
         $build=Get-BuildDirectory
         foreach($file in @('probe_launcher.exe','coop_observer.dll')) {
@@ -287,7 +282,7 @@ $start.add_Click({
                 throw 'В этой папке нет собранного мода. Нужен полный архив preview, а не только исходники GitHub.'
             }
         }
-        if(Get-Process mafia2 -ErrorAction SilentlyContinue){throw 'Сначала выйди из уже открытой Mafia II обычным способом.'}
+        if(@(Get-CoopGameProcesses).Count){throw 'Сначала выйди из уже открытой Mafia II обычным способом.'}
         $roleName=if($role.SelectedIndex -eq 0){'host'}else{'guest'}
         $stamp=(Get-Date -Format 'yyyyMMdd-HHmmss-fff')+'-'+[Guid]::NewGuid().ToString('N').Substring(0,8)
         $script:runDirectory=Join-Path $root "work/launcher-runs/$stamp"
@@ -368,7 +363,7 @@ $timer.add_Tick({
     try {
         $resultPath=Join-Path $script:runDirectory 'result.json'
         if(!(Test-Path -LiteralPath $resultPath)){
-            if(Get-Process mafia2 -ErrorAction SilentlyContinue) {
+            if(@(Get-CoopGameProcesses).Count) {
                 throw 'Процесс запуска завершился без отчёта, но Mafia II ещё открыта. Выйди из игры обычным способом перед новой сессией.'
             }
             throw 'Процесс запуска завершился без отчёта. Открой папку журнала.'

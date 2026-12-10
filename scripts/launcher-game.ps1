@@ -1,16 +1,53 @@
 # Inspect known installation locations only; never recursively crawl a drive.
+. (Join-Path $PSScriptRoot 'game_images_generated.ps1')
+$script:CoopGameExecutables=@('mafia2.exe','mafia2_ori.exe')
+
+function Get-CoopGameBuildByHash([string]$Sha256) {
+    if(!$Sha256){return $null}
+    $normalized=$Sha256.ToLowerInvariant()
+    foreach($image in $script:CoopGameImages) {
+        if($image.sha256 -eq $normalized){return $image}
+    }
+    return $null
+}
+function Get-CoopGameProcesses {
+    return @(Get-Process -Name @('mafia2','mafia2_ori') -ErrorAction SilentlyContinue |
+        Sort-Object -Property Id -Unique)
+}
 function Resolve-CoopGameDirectory([string]$Path) {
     if([string]::IsNullOrWhiteSpace($Path)){return $null}
     try {$candidate=[IO.Path]::GetFullPath($Path.Trim().Trim('"')).TrimEnd('\','/')} catch {return $null}
     if(Test-Path -LiteralPath $candidate -PathType Leaf) {
-        if([IO.Path]::GetFileName($candidate) -ine 'mafia2.exe'){return $null}
+        if([IO.Path]::GetFileName($candidate) -notin $script:CoopGameExecutables){return $null}
         $candidate=Split-Path $candidate -Parent
     }
-    if([IO.Path]::GetFileName($candidate.TrimEnd('\','/')) -ieq 'pc' -and
-        (Test-Path -LiteralPath (Join-Path $candidate 'mafia2.exe') -PathType Leaf)) {
+    $pc=if([IO.Path]::GetFileName($candidate.TrimEnd('\','/')) -ieq 'pc'){$candidate}
+        else {Join-Path $candidate 'pc'}
+    $hasExecutable=$false
+    foreach($name in $script:CoopGameExecutables) {
+        if(Test-Path -LiteralPath (Join-Path $pc $name) -PathType Leaf){$hasExecutable=$true;break}
+    }
+    if([IO.Path]::GetFileName($candidate.TrimEnd('\','/')) -ieq 'pc' -and $hasExecutable) {
         $candidate=Split-Path $candidate -Parent
     }
-    if(Test-Path -LiteralPath (Join-Path $candidate 'pc/mafia2.exe') -PathType Leaf){return $candidate}
+    foreach($name in $script:CoopGameExecutables) {
+        if(Test-Path -LiteralPath (Join-Path $candidate "pc/$name") -PathType Leaf){return $candidate}
+    }
+    return $null
+}
+function Get-CoopGameImage([string]$Path) {
+    $directory=Resolve-CoopGameDirectory $Path
+    if(!$directory){return $null}
+    foreach($name in $script:CoopGameExecutables) {
+        $exe=Join-Path $directory "pc/$name"
+        if(!(Test-Path -LiteralPath $exe -PathType Leaf)){continue}
+        $hash=(Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash.ToLowerInvariant()
+        $build=Get-CoopGameBuildByHash $hash
+        if($build) {
+            return [pscustomobject]@{directory=$directory;path=$exe;sha256=$hash;
+                build_id=$build.id;distribution=$build.distribution}
+        }
+    }
     return $null
 }
 function Get-CoopSteamLibraryRoots([string]$SteamRoot) {

@@ -86,7 +86,7 @@ int wmain(int argc, wchar_t **argv) {
         fprintf(stderr, "Cannot establish physical display coordinates; no process launched\n"); return 14;
     }
     if (second_screen && !CoopSecondMonitorAvailable()) {
-        fprintf(stderr, "DISPLAY2 unavailable; no process launched\n"); return 14;
+        fprintf(stderr, "No secondary display available; no process launched\n"); return 14;
     }
     wchar_t exe[MAX_PATH], dll[MAX_PATH], log[MAX_PATH], cwd[MAX_PATH], cmd[MAX_PATH + 4];
     wchar_t *paths[] = {exe, dll, log};

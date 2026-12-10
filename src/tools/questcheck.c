@@ -7,10 +7,10 @@
 #include <stdlib.h>
 #include <wchar.h>
 #include <string.h>
+#include "../game/game_images_generated.h"
 #include "../game/quest_observation.h"
 #include "../game/quest_name.h"
 static int pinned_image(HANDLE process) {
-    static const char wanted[]="16c79a3be483e582719e43d7b451e887e89414be81ca7ecfc0536dd8185e6c2f";
     wchar_t path[32768];DWORD length=32768;
     if (!QueryFullProcessImageNameW(process,0,path,&length)) return 0;
     HANDLE file=CreateFileW(path,GENERIC_READ,FILE_SHARE_READ,NULL,OPEN_EXISTING,0,NULL);
@@ -24,10 +24,10 @@ static int pinned_image(HANDLE process) {
         ok=CryptHashData(hash,data,count,0);
     }
     if (ok) ok=CryptGetHashParam(hash,HP_HASHVAL,digest,&size,0) && size==32;
-    char hex[65];
     if (ok) {
-        for (unsigned int i=0;i<32;++i) snprintf(hex+i*2,3,"%02x",digest[i]);
-        ok=!strcmp(hex,wanted);
+        ok=0;
+        for(unsigned int i=0;i<COOP_GAME_IMAGE_COUNT;++i)
+            if(!memcmp(digest,CoopGameImageHashes[i],sizeof(digest))){ok=1;break;}
     }
     if (hash) CryptDestroyHash(hash);
     if (provider) CryptReleaseContext(provider,0);

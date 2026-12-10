@@ -9,11 +9,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <wchar.h>
+#include "../game/game_images_generated.h"
 
 static int image_ok(HANDLE process) {
-    static const unsigned char expected[32] = {
-        0x16,0xc7,0x9a,0x3b,0xe4,0x83,0xe5,0x82,0x71,0x9e,0x43,0xd7,0xb4,0x51,0xe8,0x87,
-        0xe8,0x94,0x14,0xbe,0x81,0xca,0x7e,0xcf,0xc0,0x53,0x6d,0xd8,0x18,0x5e,0x6c,0x2f};
     wchar_t path[32768]; DWORD size = 32768;
     if (!QueryFullProcessImageNameW(process, 0, path, &size)) return 0;
     HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
@@ -27,8 +25,14 @@ static int image_ok(HANDLE process) {
         if (!count) break;
         ok = CryptHashData(hash, block, count, 0);
     }
-    if (ok) ok = CryptGetHashParam(hash, HP_HASHVAL, digest, &length, 0) &&
-        length == sizeof(expected) && !memcmp(digest, expected, sizeof(expected));
+    if (ok) {
+        ok = CryptGetHashParam(hash, HP_HASHVAL, digest, &length, 0) && length == sizeof(digest);
+        if(ok) {
+            ok = 0;
+            for(unsigned int i=0;i<COOP_GAME_IMAGE_COUNT;++i)
+                if(!memcmp(digest,CoopGameImageHashes[i],sizeof(digest))){ok=1;break;}
+        }
+    }
     if (hash) CryptDestroyHash(hash);
     if (provider) CryptReleaseContext(provider, 0);
     CloseHandle(file); return ok;
