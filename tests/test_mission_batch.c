@@ -120,7 +120,41 @@ static void pump_atomic(void) {
     assert(CoopMissionHandle(&host,COOP_MISSION_GUEST,&reply.packet,&request)==COOP_MISSION_APPLIED);
     assert(host.acknowledged_revision==2);
 }
+static void resolve_and_rejoin(void) {
+    CoopMissionState h,g;
+    CoopMissionPump p={0};
+    CoopMissionScope w=scope(),old=w;
+    CoopMissionObjective a={11,COOP_OBJECTIVE_ACTIVE,3,5},b={12,COOP_OBJECTIVE_ACTIVE,0,2};
+    host_init(&h);
+    assert(CoopMissionPumpSet(&p,&h,&w,&a)==COOP_MISSION_APPLIED);
+    CoopMissionState saved=h;
+    CoopMissionPump previous=p;
+    assert(CoopMissionPumpResolve(&p,&h,&w,0,11,COOP_OBJECTIVE_DONE,&b)==COOP_MISSION_STALE);
+    assert(CoopMissionPumpResolve(&p,&h,&w,1,99,COOP_OBJECTIVE_DONE,&b)==COOP_MISSION_CONFLICT);
+    assert(CoopMissionPumpResolve(&p,&h,&w,1,11,COOP_OBJECTIVE_FAILED,&b)==COOP_MISSION_INVALID);
+    assert(!memcmp(&h,&saved,sizeof(h)) && !memcmp(&p,&previous,sizeof(p)));
+    assert(CoopMissionPumpResolve(&p,&h,&w,1,11,COOP_OBJECTIVE_DONE,&b)==COOP_MISSION_APPLIED);
+    assert(p.pending.packet.type==COOP_MISSION_SNAPSHOT && h.state.revision==3);
+    assert(CoopMissionPumpResolve(&p,&h,&w,3,11,COOP_OBJECTIVE_DONE,NULL)==COOP_MISSION_CONFLICT);
+    ++w.connection_id;
+    assert(CoopMissionHostRebind(&h,&w));
+    assert(CoopMissionPumpResolve(&p,&h,&old,3,12,COOP_OBJECTIVE_FAILED,NULL)==COOP_MISSION_INVALID);
+    CoopMissionInit(&g,COOP_MISSION_GUEST); assert(CoopMissionBind(&g,&w));
+    CoopMissionResponse req,reply,ack;
+    assert(CoopMissionRequestSnapshot(&g,&req));
+    assert(CoopMissionHandle(&h,COOP_MISSION_GUEST,&req.packet,&reply)==COOP_MISSION_APPLIED);
+    assert(CoopMissionHandle(&g,COOP_MISSION_HOST,&reply.packet,&ack)==COOP_MISSION_APPLIED);
+    assert(CoopMissionReady(&g) && g.state.count==2 && g.state.revision==3);
+    assert(g.state.objectives[0].status==COOP_OBJECTIVE_DONE && g.state.objectives[0].progress==5);
+    assert(g.state.objectives[1].id==12 && g.state.objectives[1].status==COOP_OBJECTIVE_ACTIVE);
+    b.progress=1;
+    assert(CoopMissionPumpSet(&p,&h,&w,&b)==COOP_MISSION_APPLIED);
+    assert(CoopMissionPumpResolve(&p,&h,&w,4,12,COOP_OBJECTIVE_FAILED,NULL)==COOP_MISSION_APPLIED);
+    assert(CoopMissionHandle(&g,COOP_MISSION_HOST,&p.pending.packet,&ack)==COOP_MISSION_APPLIED);
+    assert(g.state.objectives[1].status==COOP_OBJECTIVE_FAILED && g.state.objectives[1].progress==1);
+}
 int main(void) {
+    resolve_and_rejoin();
     state_atomic(); pump_atomic();
     puts("PASS atomic mission batches, rollback at32 conflict positions, full snapshots, nonce and backpressure");
     return 0;

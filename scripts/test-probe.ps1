@@ -11,6 +11,8 @@ foreach($invalid in @('', "child_exit=0`nchild_exit=7", 'child_exit=unknown',
 $out = Join-Path $root $BuildDirectory
 & (Join-Path $out 'test_save_load_evidence.exe')
 if($LASTEXITCODE -ne 0){throw 'Save-load evidence fixture failed'}
+& (Join-Path $out 'test_restore_evidence.exe')
+if($LASTEXITCODE -ne 0){throw 'Restore evidence fixture failed'}
 foreach($name in @('test_mission_state','test_mission_batch','test_mission_host_backpressure','test_mission_wire','test_mission_replica','test_mission_inbox','test_mission_inbox_threads','test_mission_pump','test_mission_outbox','test_mission_baseline','test_mission_send_policy','test_mission_fence','test_mission_wire_fuzz')) {
     & (Join-Path $out ($name+'.exe'))
     if($LASTEXITCODE -ne 0){throw "$name fixture failed"}

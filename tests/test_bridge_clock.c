@@ -55,6 +55,16 @@ int main(void) {
     reset();remote.mailbox_published_ms=1001;CHECK(refused());
     reset();clock_ms+=COOP_STATE_MAX_AGE_MS;CHECK(refused());
     reset();clock_ms+=COOP_STATE_MAX_AGE_MS-1;CHECK(CoopNetworkReadRemoteVisual(&out));
+    /* Reader fails for one frame, then recovers before the next worker poll.
+       Reusing the previous authorization would briefly resurrect the model. */
+    float position[3]={1,2,3};
+    reset();CoopNetworkPublish(7,position);CHECK(CoopNetworkReadRemoteVisual(&out));
+    CHECK(!latest.discontinuity);
+    CoopNetworkPublish(7,NULL);CHECK(refused());
+    CoopNetworkPublish(7,NULL);CHECK(latest.discontinuity==1 && !loaded_world.revision);
+    CoopNetworkPublish(7,position);CHECK(refused());
+    remote.world_authorized=1;CHECK(CoopNetworkReadRemoteVisual(&out));
+    reset();CoopNetworkPublish(8,position);CoopNetworkPublish(7,position);CHECK(refused());
     reset();latest.active=0;CHECK(refused());
     reset();latest.epoch=8;CHECK(refused());
     reset();remote.world_authorized=0;CHECK(refused());

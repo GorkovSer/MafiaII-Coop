@@ -59,6 +59,13 @@ CoopMissionResult CoopMissionPumpSet(CoopMissionPump *pump,CoopMissionState *sta
    byte-for-byte unchanged, including an unassigned owner. No sink is called. */
 CoopMissionResult CoopMissionPumpSetBatch(CoopMissionPump *pump,CoopMissionState *state,
     const CoopMissionScope *current_scope,const CoopMissionObjective *objectives,uint32_t count);
+/* Resolve an independently verified host objective once. Completion may
+   activate a new objective in the same snapshot. Failure retains progress
+   and cannot advance. expected_revision is captured with the host event,
+   never inferred from a guest request or a local quest name. */
+CoopMissionResult CoopMissionPumpResolve(CoopMissionPump *pump,CoopMissionState *state,
+    const CoopMissionScope *scope,uint64_t expected_revision,uint32_t id,
+    uint32_t outcome,const CoopMissionObjective *next);
 int CoopMissionPumpRequest(CoopMissionPump *pump,CoopMissionState *guest);
 /* Game-thread transport fault: retire all local tickets <= retired_ticket.
    Keeps host objectives, closes guest Ready, clears pending sends. Repeated

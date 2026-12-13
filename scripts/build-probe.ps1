@@ -33,6 +33,9 @@ $questDiagnosticsSource=Join-Path $root 'src/game/quest_diagnostics.c'
 $saveLoadSource=Join-Path $root 'src/game/save_load_evidence.c'
 & $cc @common -DCOOP_SAVE_LOAD_EVIDENCE_TEST (Join-Path $root 'tests/test_save_load_evidence.c') $saveLoadSource -o (Join-Path $out 'test_save_load_evidence.exe')
 if($LASTEXITCODE -ne 0){throw 'Save-load evidence fixture build failed'}
+$restoreSource=Join-Path $root 'src/game/restore_evidence.c'
+& $cc @common -DCOOP_RESTORE_EVIDENCE_TEST (Join-Path $root 'tests/test_restore_evidence.c') $restoreSource -o (Join-Path $out 'test_restore_evidence.exe')
+if($LASTEXITCODE -ne 0){throw 'Restore evidence fixture build failed'}
 $loadCycleSource=Join-Path $root 'src/game/load_cycle.c'
 $remoteSource=Join-Path $root 'src/net/remote_snapshot.c'
 $actorSource=Join-Path $root 'src/game/remote_actor.c'
@@ -47,7 +50,7 @@ $netLink=@('-I',(Join-Path $root 'third_party/enet/include'),(Join-Path $out 'en
 if($LASTEXITCODE -ne 0){throw 'Mission ENet adapter fixture build failed'}
 & $cc @common -shared (Join-Path $root 'src/probe/probe.c') '-Wl,--kill-at' -o (Join-Path $out 'coop_probe.dll')
 if ($LASTEXITCODE -ne 0) { throw 'Probe DLL build failed' }
-& $cc @common -DCOOP_OBSERVER -shared (Join-Path $root 'src/probe/probe.c') (Join-Path $root 'src/probe/observer.c') $saveLoadSource (Join-Path $root 'src/probe/instance_test.c') (Join-Path $root 'src/probe/background_test.c') (Join-Path $root 'src/probe/profile.c') (Join-Path $root 'src/game/telemetry.c') (Join-Path $root 'src/game/story_test.c') (Join-Path $root 'src/game/model_test.c') (Join-Path $root 'src/game/human_test.c') (Join-Path $root 'src/game/visual_test.c') $registrySource $entityMapSource $commandSource $progressSource $loadCycleSource $questSource $questNameSource $questTransitionSource $questDiagnosticsSource $actorSource $timelineSource $moveSource $aiSource $playerControlSource $scriptMoveSource $scriptStateSource (Join-Path $root 'src/net/game_bridge.c') $remoteSource @netSources '-Wl,--kill-at' -o (Join-Path $out 'coop_observer.dll') -ladvapi32 @netLink
+& $cc @common -DCOOP_OBSERVER -shared (Join-Path $root 'src/probe/probe.c') (Join-Path $root 'src/probe/observer.c') $saveLoadSource $restoreSource (Join-Path $root 'src/probe/instance_test.c') (Join-Path $root 'src/probe/background_test.c') (Join-Path $root 'src/probe/profile.c') (Join-Path $root 'src/game/telemetry.c') (Join-Path $root 'src/game/story_test.c') (Join-Path $root 'src/game/model_test.c') (Join-Path $root 'src/game/human_test.c') (Join-Path $root 'src/game/visual_test.c') $registrySource $entityMapSource $commandSource $progressSource $loadCycleSource $questSource $questNameSource $questTransitionSource $questDiagnosticsSource $actorSource $timelineSource $moveSource $aiSource $playerControlSource $scriptMoveSource $scriptStateSource (Join-Path $root 'src/net/game_bridge.c') $remoteSource @netSources '-Wl,--kill-at' -o (Join-Path $out 'coop_observer.dll') -ladvapi32 @netLink
 if ($LASTEXITCODE -ne 0) { throw 'Event observer DLL build failed' }
 & $cc @common (Join-Path $root 'tests/test_instance_test.c') -o (Join-Path $out 'test_instance_test.exe')
 if($LASTEXITCODE -ne 0){throw 'Instance import fixture build failed'}
@@ -117,7 +120,7 @@ if ($LASTEXITCODE -ne 0) {throw 'Visual scope fixture build failed'}
 if ($LASTEXITCODE -ne 0) {throw 'Bridge clock fixture build failed'}
 & $cc @common (Join-Path $root 'tests/visual_peer.c') @netSources -o (Join-Path $out 'visual_peer.exe') @netLink
 if ($LASTEXITCODE -ne 0) {throw 'Visual synthetic peer build failed'}
-& $cc @common -municode (Join-Path $root 'tests/visual_events_host.c') (Join-Path $root 'src/game/visual_test.c') $registrySource $timelineSource $remoteSource (Join-Path $root 'src/net/wire.c') $worldSource -o (Join-Path $out 'visual_events_host.exe')
+& $cc @common -municode -DCOOP_VISUAL_EVENT_TEST (Join-Path $root 'tests/visual_events_host.c') (Join-Path $root 'src/game/visual_test.c') $registrySource $timelineSource $remoteSource (Join-Path $root 'src/net/wire.c') $worldSource -o (Join-Path $out 'visual_events_host.exe')
 if ($LASTEXITCODE -ne 0) {throw 'Visual event fixture build failed'}
 Complete-CoopBuildProvenance -Root $root -OutputDirectory $out -Record $buildRecord -Artifacts @('coop_observer.dll','probe_launcher.exe')
 Get-FileHash -LiteralPath (Join-Path $out 'coop_probe.dll'),(Join-Path $out 'probe_launcher.exe'),(Join-Path $out 'probe_host.exe') | Format-Table

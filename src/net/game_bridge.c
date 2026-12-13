@@ -11,7 +11,7 @@ static wchar_t evidence[MAX_PATH];
 static HANDLE worker, stop_event;
 static SRWLOCK mailbox_lock = SRWLOCK_INIT;
 static struct {uint32_t epoch; int active; float xyz[3], heading;
-    uint32_t heading_valid; ULONGLONG published;} latest;
+    uint32_t heading_valid; ULONGLONG published, discontinuity;} latest;
 static struct {uint32_t epoch; unsigned char key[32]; ULONGLONG published, revision;} loaded_world;
 static CoopRemoteSnapshot remote;
 static int visual_mode;
@@ -42,6 +42,7 @@ static DWORD WINAPI network_worker(void *context) {
     while (WaitForSingleObject(stop_event, 5) == WAIT_TIMEOUT) {
         AcquireSRWLockExclusive(&mailbox_lock);
         uint32_t epoch = latest.epoch;
+        uint64_t pose_discontinuity = latest.discontinuity;
         int active = latest.active && GetTickCount64()-latest.published < COOP_STATE_MAX_AGE_MS;
         float xyz[3]; memcpy(xyz, latest.xyz, sizeof(xyz));
         float heading = latest.heading;
@@ -86,6 +87,7 @@ static DWORD WINAPI network_worker(void *context) {
         remote.state_received_ms = received_ms;
         remote.mailbox_published_ms = published;
         remote.world_authorized = (uint32_t)(world_revision == loaded_world.revision &&
+            pose_discontinuity == latest.discontinuity &&
             active && epoch == world_epoch && world_fresh &&
             CoopWorldAccepts(&session.world, session.remote.world.generation, session.remote.epoch));
         remote.world_generation = session.remote.world.generation;
@@ -172,6 +174,13 @@ void CoopNetworkPublish(uint32_t epoch, const float *position) {
 void CoopNetworkPublishPose(uint32_t epoch, const float *position, const float *heading) {
     if (!worker) return;
     AcquireSRWLockExclusive(&mailbox_lock);
+    /* A pose can disappear and return between worker polls. Invalidate both
+       the cached authorization and any worker copy taken before the gap.
+       A transient reader failure does not change the loaded checkpoint. */
+    if(latest.active && (!position || epoch!=latest.epoch)) {
+        ++latest.discontinuity;
+        remote.world_authorized=0;
+    }
     latest.epoch=epoch; latest.active=position != NULL; latest.published=GetTickCount64();
     if(position) memcpy(latest.xyz,position,sizeof(latest.xyz)); else memset(latest.xyz,0,sizeof(latest.xyz));
     latest.heading_valid = position && heading && CoopHeadingValid(*heading, 1);

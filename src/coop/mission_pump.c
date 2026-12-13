@@ -85,6 +85,30 @@ CoopMissionResult CoopMissionPumpSetBatch(CoopMissionPump *p,CoopMissionState *s
     *s=staged_state; *p=staged_pump;
     return COOP_MISSION_APPLIED;
 }
+CoopMissionResult CoopMissionPumpResolve(CoopMissionPump *p,CoopMissionState *s,
+    const CoopMissionScope *scope,uint64_t expected_revision,uint32_t id,
+    uint32_t outcome,const CoopMissionObjective *next) {
+    if(!p || !s || p->active || (p->owner && p->owner!=s) ||
+       !s->bound || s->role!=COOP_MISSION_HOST || !CoopMissionScopeValid(scope) ||
+       !CoopMissionScopeEqual(scope,&s->state.scope) || !id ||
+       (outcome!=COOP_OBJECTIVE_DONE && outcome!=COOP_OBJECTIVE_FAILED) ||
+       (next && (outcome!=COOP_OBJECTIVE_DONE || !CoopMissionObjectiveValid(next) ||
+                 next->status!=COOP_OBJECTIVE_ACTIVE || next->progress || next->id==id)))
+        return COOP_MISSION_INVALID;
+    if(expected_revision!=s->state.revision) return COOP_MISSION_STALE;
+    CoopMissionObjective changes[2]={0};
+    for(uint32_t i=0;i<s->state.count;++i) {
+        const CoopMissionObjective *item=&s->state.objectives[i];
+        if(next && item->id==next->id) return COOP_MISSION_CONFLICT;
+        if(item->id==id) changes[0]=*item;
+    }
+    if(!changes[0].id || changes[0].status!=COOP_OBJECTIVE_ACTIVE)
+        return COOP_MISSION_CONFLICT;
+    changes[0].status=outcome;
+    if(outcome==COOP_OBJECTIVE_DONE) changes[0].progress=changes[0].goal;
+    if(next) changes[1]=*next;
+    return CoopMissionPumpSetBatch(p,s,scope,changes,next ? 2 : 1);
+}
 static int refresh(CoopMissionPump *p,const CoopMissionState *s) {
     if(!p->pending.present) return 1;
     if(s->role==COOP_MISSION_HOST) {
@@ -195,10 +219,12 @@ static CoopMissionPumpReport tick_owner(CoopMissionPump *p,CoopMissionInbox *q,
                         if(received<0){report.status=COOP_PUMP_INVALID; return report;}
                         if(!received) break;
                     }
-                    if(CoopMissionInboxTakeOverflow(q)) {
-                        ++report.overflows;
-                        if(!recover(p,s)){report.status=COOP_PUMP_INVALID; return report;}
-                    }
+                }
+                /* A guest can lose inbound progress during the failed ACK
+                   callback too. Retire the ACK and invalidate Ready now. */
+                if(CoopMissionInboxTakeOverflow(q)) {
+                    ++report.overflows;
+                    if(!recover(p,s)){report.status=COOP_PUMP_INVALID; return report;}
                 }
                 report.status=COOP_PUMP_BACKPRESSURE; return report;
             }

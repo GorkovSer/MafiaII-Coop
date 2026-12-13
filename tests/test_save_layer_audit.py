@@ -52,7 +52,7 @@ def run(memory, mutate=None, selected=None, data_owners=False, data_state=False,
                 return replacement
         data = memory.get(at)
         return data if data is None or len(data) <= size else data[:size]
-    executable = lambda address: address in (0x500000, 0x500010, layer.APPLICATION_READER,
+    executable = lambda address: address in (0x500000, 0x500010, layer.APPLICATION_READER, layer.MAIN_FIRST_READER,
                                              0x4d7e20, 0x882750, 0x861e60)
     result = (layer.inspect_postload_registrations(read, executable) if selected is None else
               layer.inspect_layer_registrations(read, executable, selected, data_owners=data_owners,
@@ -446,6 +446,64 @@ class LayerTests(unittest.TestCase):
             self.assertEqual(r.returncode, 2)
             self.assertIn('POSTLOAD catalogue requires a one-shot', r.stderr)
             self.assertNotIn('OpenProcess', r.stderr)
+
+
+def main_first_fixture():
+    memory = fixture()
+    entry = bytearray(memory[0x2100 + 32])
+    struct.pack_into('<I', entry, 16, 0x3100)
+    memory[0x2100 + 32] = bytes(entry)
+    shape = bytearray(memory[0x3100])
+    struct.pack_into('<II', shape, 0x1c, 1, layer._name_hash('LAYER_INIT'))
+    memory[0x3100] = bytes(shape)
+    memory[0x7000] = words(layer.MAIN_FIRST_TABLE, layer._name_hash('GAME_MAIN_FIRST'), 0)
+    memory[layer.MAIN_FIRST_TABLE] = words(0x48be70, layer.MAIN_FIRST_READER)
+    return memory
+
+
+class MainFirstTests(unittest.TestCase):
+    def test_exact_init_registration_is_classified_without_execution_proof(self):
+        result, _ = run(main_first_fixture(), selected=1)
+        self.assertEqual(result['status'], 'observed_registrations')
+        self.assertEqual(result['main_first_slots'], [0])
+        self.assertTrue(result['callbacks'][0]['main_first_reader'])
+        self.assertFalse(result['callbacks'][0]['application_reader'])
+        self.assertFalse(result['execution_order_verified'])
+        self.assertFalse(result['loaded_world_verified'])
+
+    def test_changed_identifier_priority_or_reader_refuses_whole_catalogue(self):
+        for address, raw in ((0x7000, words(layer.MAIN_FIRST_TABLE, 1234, 0)),
+                             (0x7000, words(layer.MAIN_FIRST_TABLE,
+                                            layer._name_hash('GAME_MAIN_FIRST'), 0xffffffff)),
+                             (layer.MAIN_FIRST_TABLE, words(0x48be70, 0x500000))):
+            memory = main_first_fixture(); memory[address] = raw
+            result, _ = run(memory, selected=1)
+            self.assertEqual(result['status'], 'changed_main_first_registration')
+            self.assertEqual(result['callbacks'], [])
+            self.assertEqual(result['main_first_slots'], [])
+
+    def test_same_known_reader_in_unrelated_layer_is_not_accepted_as_init(self):
+        memory = fixture()
+        memory[0x7000] = words(layer.MAIN_FIRST_TABLE, layer._name_hash('GAME_MAIN_FIRST'), 0)
+        memory[layer.MAIN_FIRST_TABLE] = words(0x48be70, layer.MAIN_FIRST_READER)
+        result, _ = run(memory)
+        self.assertEqual(result['status'], 'changed_main_first_registration')
+        self.assertEqual(result['main_first_slots'], [])
+
+    def test_closing_change_clears_recognized_slot(self):
+        memory = main_first_fixture()
+        def mutate(at, size, calls):
+            if at == 0x7000 and calls.count((at, size)) == 2:
+                return words(layer.MAIN_FIRST_TABLE, 1234, 0)
+        result, _ = run(memory, mutate, selected=1)
+        self.assertEqual(result['status'], 'changed_during_read')
+        self.assertEqual(result['callbacks'], [])
+        self.assertEqual(result['main_first_slots'], [])
+
+    def test_absent_registration_does_not_synthesize_a_slot(self):
+        result, _ = run(fixture())
+        self.assertEqual(result['status'], 'observed_registrations')
+        self.assertEqual(result['main_first_slots'], [])
 
 
 if __name__ == '__main__':
