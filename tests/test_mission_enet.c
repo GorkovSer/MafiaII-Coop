@@ -327,7 +327,20 @@ int main(int argc,char **argv) {
     assert(g.state.state.revision==45 && h.state.acknowledged_revision==45 &&
         g.state.state.objectives[1].progress==1 && g.state.state.objectives[2].progress==1);
     retired_batch(&h,&g,&address);
-    printf("PASS actual UDP: max_payload=%zu objectives=%u revision=%llu inbound_full=%llu relay_path=%u exchange_bound_ms=%u reconnected=1 stale_scope_refused=%u journal_preserved=1 atomic_batch=1 batch_rollback=1 offline_batch=1 retired_batch=1 fresh_baseline=1 superseded_resync=1 coalesced_burst=1; synthetic scope only\n",
+    /* Resolve two existing goals after real reconnect. A full journal cannot
+       accept a successor, so a rejected advance must leave goal 1 active. */
+    CoopMissionScope current=h.state.state.scope;
+    CoopMissionObjective extra={33,COOP_OBJECTIVE_ACTIVE,0,1};
+    assert(CoopMissionPumpResolve(&h.pump,&h.state,&current,47,1,COOP_OBJECTIVE_DONE,&extra)==COOP_MISSION_FULL);
+    assert(h.state.state.revision==47 && h.state.state.objectives[0].status==COOP_OBJECTIVE_ACTIVE);
+    assert(CoopMissionPumpResolve(&h.pump,&h.state,&current,47,1,COOP_OBJECTIVE_DONE,NULL)==COOP_MISSION_APPLIED);
+    assert(CoopMissionPumpResolve(&h.pump,&h.state,&current,47,2,COOP_OBJECTIVE_FAILED,NULL)==COOP_MISSION_STALE);
+    assert(CoopMissionPumpResolve(&h.pump,&h.state,&current,48,2,COOP_OBJECTIVE_FAILED,NULL)==COOP_MISSION_APPLIED);
+    settle(&h,&g);
+    assert(g.state.state.revision==49 && h.state.acknowledged_revision==49);
+    assert(g.state.state.objectives[0].status==COOP_OBJECTIVE_DONE && g.state.state.objectives[0].progress==100);
+    assert(g.state.state.objectives[1].status==COOP_OBJECTIVE_FAILED && g.state.state.objectives[1].progress==1);
+    printf("PASS actual UDP: max_payload=%zu objectives=%u revision=%llu inbound_full=%llu relay_path=%u exchange_bound_ms=%u reconnected=1 stale_scope_refused=%u journal_preserved=1 atomic_batch=1 batch_rollback=1 offline_batch=1 retired_batch=1 fresh_baseline=1 superseded_resync=1 coalesced_burst=1 resolved_after_rejoin=1; synthetic scope only\n",
         g.largest_received,g.state.state.count,(unsigned long long)g.state.state.revision,
         (unsigned long long)g.adapter.full,relay_port!=0,exchange_timeout_ms,h.stale_received+g.stale_received);
     enet_peer_disconnect_now(h.peer,0); enet_peer_disconnect_now(g.peer,0);

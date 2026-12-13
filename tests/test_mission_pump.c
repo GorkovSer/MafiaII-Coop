@@ -28,6 +28,17 @@ static void push(CoopMissionInbox *q,uint32_t ticket,const CoopMissionPacket *p)
     size_t length=CoopMissionEncode(p,bytes,sizeof(bytes));
     assert(length && CoopMissionInboxPush(q,COOP_MISSION_HOST,ticket,bytes,length)==COOP_INBOX_QUEUED);
 }
+/* Producer fills the inbound ring while the guest tries to queue its ACK. */
+static int overflow_on_ack(void *context,uint32_t ticket,const unsigned char *bytes,size_t length) {
+    Sink *sink=context;
+    CoopMissionPacket ack;
+    assert(CoopMissionDecode(bytes,length,&ack) && ack.type==COOP_MISSION_ACK);
+    for(unsigned i=0;i<COOP_MISSION_INBOX_CAPACITY;++i) push(sink->inbox,ticket,&sink->last);
+    unsigned char wire[COOP_MISSION_WIRE_MAX];
+    size_t n=CoopMissionEncode(&sink->last,wire,sizeof(wire));
+    assert(CoopMissionInboxPush(sink->inbox,COOP_MISSION_HOST,ticket,wire,n)==COOP_INBOX_FULL);
+    return 0;
+}
 int main(void) {
     CoopMissionScope scope={0}; scope.session_id=1; scope.connection_id=2;
     scope.world_generation=3; scope.host_epoch=4; scope.checkpoint_key[0]=5;
@@ -110,6 +121,32 @@ int main(void) {
     assert(report.status==COOP_PUMP_WAIT_TRANSPORT && !CoopMissionReady(&guest));
     report=CoopMissionPumpTick(&gp,&gq,&guest,19,&replacement,accept,&gs,2);
     assert(report.responses_queued==1 && gs.ticket==19);
+    /* Rejoin, then lose an update during the first blocked guest ACK. */
+    gs.reenter=0;
+    gs.last.type=COOP_MISSION_SNAPSHOT;
+    uint64_t nonce=guest.expected_baseline;
+    assert(CoopMissionExport(&host,&gs.last.payload.snapshot));
+    gs.last.payload.snapshot.baseline_id=nonce;
+    push(&gq,19,&gs.last);
+    report=CoopMissionPumpTick(&gp,&gq,&guest,19,&replacement,overflow_on_ack,&gs,2);
+    if(report.overflows!=1 || CoopMissionReady(&guest)) {
+        fputs("FAIL guest stayed ready after overflow during blocked ACK\n",stderr);
+        return 1;
+    }
+    assert(report.status==COOP_PUMP_BACKPRESSURE && !report.responses_queued);
+    assert(gp.pending.packet.type==COOP_MISSION_RESYNC && guest.expected_baseline>nonce);
+    push(&gq,19,&gs.last); /* Delayed pre-loss snapshot must not reopen readiness. */
+    report=CoopMissionPumpTick(&gp,&gq,&guest,19,&replacement,accept,&gs,2);
+    assert(!CoopMissionReady(&guest) && gs.last.type==COOP_MISSION_RESYNC);
+    packet.type=COOP_MISSION_SNAPSHOT;
+    goal.progress=4;
+    assert(CoopMissionPumpSet(&hp,&host,&replacement,&goal)==COOP_MISSION_APPLIED);
+    assert(CoopMissionExport(&host,&packet.payload.snapshot));
+    packet.payload.snapshot.baseline_id=gs.last.payload.control.baseline_id;
+    push(&gq,19,&packet);
+    report=CoopMissionPumpTick(&gp,&gq,&guest,19,&replacement,accept,&gs,2);
+    assert(CoopMissionReady(&guest) && guest.state.objectives[0].progress==4);
+    assert(gs.last.type==COOP_MISSION_ACK && gs.last.payload.control.revision==host.state.revision);
     CoopMissionState foreign;
     CoopMissionInit(&foreign,COOP_MISSION_HOST); assert(CoopMissionBind(&foreign,&replacement));
     goal.progress=0;

@@ -17,6 +17,21 @@ def call(sequence=1, entered=10, returned=20, owner=1, result=1):
 
 
 class RestoreLogTests(unittest.TestCase):
+    def test_request_is_not_backend_or_host_authority(self):
+        start = START.rstrip() + ' point=request\n'
+        row = call().replace('restore_call', 'restore_request').replace(
+            'result=1', 'mode=4294967295 operation_present=0')
+        r = inspect_restore_calls(start+row+STOP)
+        self.assertEqual(r['operation_presence_counts'], {'0': 1})
+        self.assertNotIn('result_counts', r)
+        self.assertFalse(r['backend_read_verified'] or r['host_attempt_verified'])
+        self.assertNotIn('123456', str(r))
+        self.assertNotIn('4294967295', str(r))
+        for bad in (START+row, start+call(), start+row.replace('7295', '7296'),
+                    start+row.replace('present=0', 'present=2'), start+row.replace('mode=4', 'mode=04')):
+            with self.assertRaises(ValueError):
+                inspect_restore_calls(bad+STOP)
+
     def test_observation_does_not_claim_world_or_process_acceptance(self):
         r = inspect_restore_calls(START+call()+STOP)
         self.assertEqual(r['capture_count'], 1)

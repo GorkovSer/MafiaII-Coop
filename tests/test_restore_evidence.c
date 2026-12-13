@@ -41,6 +41,12 @@ unsigned char __attribute__((thiscall)) CoopRestoreTestOriginal(void *self,uint3
     last_self=self;last_id=id;InterlockedIncrement(&original_calls);SetLastError(0x12000000u+id);
     return id==11 ? 0xff : id==22 ? 1 : 0;
 }
+static uint32_t last_mode;
+uint32_t __attribute__((thiscall)) CoopRestoreTestQueue(void *self,uint32_t id,uint32_t mode) {
+    last_mode=mode;
+    CoopRestoreTestOriginal(self,id);
+    return id ? 0xfedcba98u : 0;
+}
 static int __attribute__((thiscall)) foreign(void *self,uint32_t id) {(void)self;(void)id;return 77;}
 static void set_slot(LONG value) {
     DWORD old,ignored;assert(VirtualProtect((void *)slot,4,PAGE_READWRITE,&old));
@@ -161,6 +167,38 @@ int main(void) {
     assert(*slot==(LONG)(uintptr_t)CoopRestoreTestOriginal);
     read_log(log,text,sizeof(text));
     assert(matches(text,"restore_call sequence=")==before_native_stop);
+    assert(WritePrivateProfileStringW(L"restore_observation",L"point",L"unknown",ini));
+    assert(CoopRestoreEvidenceStart(log));
+    assert(WritePrivateProfileStringW(L"restore_observation",L"point",L"request",ini));
+    assert(CoopRestoreEvidenceStart(log)); /* Wrong target */
+    set_slot((LONG)(uintptr_t)CoopRestoreTestQueue);
+    assert(WritePrivateProfileStringW(L"restore_observation",L"capture_limit",L"2",ini));
+    assert(!CoopRestoreEvidenceStart(log));
+    CoopRestoreEvidenceEvent(3);
+    typedef uint32_t (__attribute__((thiscall)) *Request)(void *,uint32_t,uint32_t);
+    Request request=(Request)(uintptr_t)(uint32_t)*slot;
+    assert(request!=CoopRestoreTestQueue);
+    LONG before=original_calls;
+    assert(request(NULL,1,1)==0xfedcba98u);
+    for(uint32_t id=0;id<1000;++id) {
+        SetLastError(123);
+        uint32_t result=request(&owned,id,UINT32_MAX-id);
+        assert(GetLastError()==0x12000000u+id && original_incoming_error==123);
+        assert(result==(id ? 0xfedcba98u : 0));
+        assert(last_self==&owned && last_id==id && last_mode==UINT32_MAX-id);
+    }
+    assert(original_calls==before+1001);
+    assert(CoopRestoreEvidenceStop());
+    assert(*slot==(LONG)(uintptr_t)CoopRestoreTestQueue);
+    assert(!CoopRestoreEvidenceStart(log));
+    stop_in_original=1;
+    assert(((Request)(uintptr_t)(uint32_t)*slot)(&owned,3,7)==0xfedcba98u);
+    assert(*slot==(LONG)(uintptr_t)CoopRestoreTestQueue);
+    read_log(log,text,sizeof(text));
+    assert(matches(text,"restore_request sequence=")==2);
+    assert(strstr(text," id=0 mode=4294967295 operation_present=0 owner_match=1"));
+    assert(strstr(text," id=1 mode=4294967294 operation_present=1 owner_match=1"));
+    assert(!strstr(text,"4275878552"));
     assert(WritePrivateProfileStringW(L"restore_observation",L"enabled",L"0",ini));
     assert(!CoopRestoreEvidenceStart(log));
     MEMORY_BASIC_INFORMATION region;assert(VirtualQuery((void *)slot,&region,sizeof(region))==sizeof(region));

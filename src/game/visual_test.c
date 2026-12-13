@@ -25,6 +25,12 @@ static uint32_t local_epoch;
 static CoopRemoteSnapshot owner_scope;
 static CoopRemoteTimeline timeline;
 static ULONGLONG retry_at;
+#ifdef COOP_VISUAL_EVENT_TEST
+extern ULONGLONG CoopVisualEventTime(void);
+#define EventTime CoopVisualEventTime
+#else
+#define EventTime GetTickCount64
+#endif
 static ULONGLONG next_timeline_sample;
 typedef void *(__attribute__((stdcall)) *ModelFactory)(void *);
 typedef void *(__attribute__((cdecl)) *EntityFactory)(unsigned int);
@@ -146,15 +152,22 @@ static void create(const float *remote_position) {
     if(!valid() || invalidate || !loaded || !initialized || paused) {retire(); return;}
     ((EntityCall)(uintptr_t)0x1192170)(created); /* Dispatches FrameWrapper activation. */
     uint32_t flags;
-    if(!valid() || !word(entity,0x20,&flags) || !(flags&1)) {
+    if(invalidate || !loaded || !initialized || paused || !valid() ||
+       !word(entity,0x20,&flags) || !(flags&1)) {
         record("activation_incomplete",0); retire(); return;
     }
     record("active",guid); born_at=GetTickCount64(); next_pose=next_sample=0;
 }
+static int apply_direction(const float *direction) {
+    if(!direction) return 1;
+    ((SetVector)(uintptr_t)0x1175120)((void *)(uintptr_t)entity,direction);
+    if(invalidate || !valid()) {retire(); return 0;}
+    return 1;
+}
 static void apply_pose(const float p[3], const float *direction, int phase, ULONGLONG now) {
     ((SetVector)(uintptr_t)0x1164d40)((void *)(uintptr_t)entity,p);
     if(invalidate || !valid()) {retire(); return;}
-    if(direction) ((SetVector)(uintptr_t)0x1175120)((void *)(uintptr_t)entity,direction);
+    if(!apply_direction(direction)) return;
     if(now>=next_sample && valid()) {
         next_sample=now+500;
         float xyz[3],x,y;
@@ -214,19 +227,25 @@ static void network_tick(void) {
     if(dx*dx+dy*dy>400 || fabsf(s.position[2]-local[2])>3 ||
         render_dx*render_dx+render_dy*render_dy>400 ||
         fabsf(frame.position[2]-local[2])>3) {retire(); return;}
+    float direction[3]={cosf(frame.heading),sinf(frame.heading),0};
+    const float *facing=frame.heading_valid ? direction : NULL;
     if(!entity) {
         if(pending || now<retry_at) return;
         retry_at=now+500;
         create(frame.position);
-        if(entity) {owner_scope=s; record("network_bound",s.received_sequence);}
+        if(!entity) return;
+        owner_scope=s;
+        record("network_bound",s.received_sequence);
+        /* Activation already set the position. Apply the matching heading
+           before returning to the renderer, even on the first frame. */
+        apply_direction(facing);
         return;
     }
     if(!valid()) {retire(); return;}
     /* Present on each owner callback, independently of 20Hz packet delivery.
        Offline diagnostics retain their separate next_pose timer. Raw s above
        still owns scope/distance checks; no new game API or authority is used. */
-    float direction[3]={cosf(frame.heading),sinf(frame.heading),0};
-    apply_pose(frame.position,frame.heading_valid ? direction : NULL,4,now);
+    apply_pose(frame.position,facing,4,now);
     if(entity && now>=next_timeline_sample) {
         next_timeline_sample=now>UINT64_MAX-500 ? UINT64_MAX : now+500;
         CoopTimelineDiagnostics d;
@@ -306,7 +325,17 @@ void CoopVisualTestEvent(unsigned int id) {
     if(id==32) {loaded=0; ready_at=0;}
     if(id==33) loaded=1;
     if(id==34) {paused=1; pause_known=1;}
-    if(id==35) {paused=0; pause_known=1;}
+    if(id==35) {
+        /* Quit confirmation can unpause briefly before mission teardown.
+           Keep the network handshake live but defer local model allocation.
+           Never shorten the initial three-second scene warmup. */
+        if(network_mode && paused && initialized && loaded && !scene_ended && ready_at) {
+            ULONGLONG now=EventTime();
+            ULONGLONG resume=now>UINT64_MAX-350 ? UINT64_MAX : now+350;
+            if(resume>ready_at) ready_at=resume;
+        }
+        paused=0; pause_known=1;
+    }
     if(id==4 && !pause_known) paused=1;
     if(close || (network_mode && paused)) invalidate=1;
     if(network_mode) {
@@ -323,8 +352,9 @@ void CoopVisualTestEvent(unsigned int id) {
     }
     else if(id==3 && initialized && loaded && !paused) {
         if(network_mode) {
-            if(!ready_at) ready_at=GetTickCount64()+3000;
-            if(GetTickCount64()>=ready_at) network_tick();
+            ULONGLONG now=EventTime();
+            if(!ready_at) ready_at=now>UINT64_MAX-3000 ? UINT64_MAX : now+3000;
+            if(now>=ready_at) network_tick();
         } else if(entity) tick();
         else if(!attempted && !pending) {
             if(!ready_at) ready_at=GetTickCount64()+3000;

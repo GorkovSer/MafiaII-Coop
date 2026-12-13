@@ -9,6 +9,7 @@ param([Parameter(Mandatory=$true)][string]$GameDirectory, [switch]$WaitForExit,
       [switch]$QuestObservationDeferred,
       [switch]$SaveLoadObservation,
       [switch]$RestoreObservation,
+      [switch]$RestoreRequestObservation,
       [ValidateSet('fixed','adaptive')][string]$AvatarInterpolation='fixed',
       [switch]$ContinueMainStory, [switch]$TestModelClone, [switch]$TestHuman,
       [switch]$TestScriptMove, [switch]$TestVisualAvatar, [switch]$VisualNetwork,
@@ -34,6 +35,8 @@ if($PSBoundParameters.ContainsKey('QuestObservationKey') -and (!$Observer -or !$
 if($SaveLoadObservation -and (!$Observer -or !$TestProfileFrom)) {
     throw 'Save-load observation requires an isolated observer profile; no game started'
 }
+if($RestoreRequestObservation -and $RestoreObservation) { throw 'Select one restore observation point' }
+if($RestoreRequestObservation) { $RestoreObservation=$true }
 if($RestoreObservation -and (!$Observer -or !$TestProfileFrom -or $NetworkRole -ne 'off' -or
     $BackgroundVisualTest -or $ContinueMainStory -or $TestModelClone -or $TestHuman -or
     $TestScriptMove -or $TestVisualAvatar -or $VisualNetwork -or $ConcurrentHostSession)) {
@@ -75,7 +78,8 @@ if($TestVisualAvatar -and (!$Observer -or !$TestProfileFrom -or $NetworkRole -ne
 if($BackgroundVisualTest -and (!$Observer -or !$VisualNetwork -or !$TestProfileFrom)){throw 'Background diagnostic requires isolated visual networking'}
 New-Item -ItemType Directory -Path $local -Force | Out-Null
 if($RestoreObservation) {
-    "[restore_observation]`r`nenabled=1`r`ncapture_limit=8`r`n" |
+    $restorePoint=if($RestoreRequestObservation) { 'request' } else { 'outer' }
+    "[restore_observation]`r`npoint=$restorePoint`r`nenabled=1`r`ncapture_limit=8`r`n" |
         Set-Content -LiteralPath (Join-Path $local 'restore-observe.ini') -Encoding ascii
 }
 if($SaveLoadObservation) {

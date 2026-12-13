@@ -75,6 +75,8 @@ def audit(path):
     match(0x1974668 + 0x30, struct.pack('<I', 0xb2d020))
     match(0x450ca3, bytes.fromhex('8b10578bc88b423056ffd0'))
     match(0xb2d020, bytes.fromhex('8b442408568b7424085750568bf9e80df7ffff'))
+    match(0xb2d033, bytes.fromhex('6a0ce8f6478dff83c40485c0741b'))
+    match(0xb2d057, bytes.fromhex('5f5ec2080033c0508d4ffce859f9ffff5f5ec20800'))
     match(0xb2c740, bytes.fromhex('8b442408894164c7411808000000c6412100c20800'))
     match(0xb2d041, bytes.fromhex('508d4ffcc7003c349701c6400400897008e869f9ffff'))
     match(0xb2c9c0, bytes.fromhex('8b442404894114894110c20400'))

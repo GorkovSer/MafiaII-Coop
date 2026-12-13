@@ -10,6 +10,11 @@ CALL = re.compile(r'restore_call sequence=(\d+) entered_ms=(\d+) returned_ms=(\d
                   r'world_verified=0 checkpoint_verified=0', re.ASCII)
 
 
+REQUEST = re.compile(r'restore_request sequence=(\d+) entered_ms=(\d+) returned_ms=(\d+) '
+                     r'thread=(\d+) id=(\d+) mode=(\d+) operation_present=([01]) owner_match=([01]) '
+                     r'world_verified=0 checkpoint_verified=0', re.ASCII)
+
+
 def inspect_restore_calls(text):
     """No raw IDs, thread IDs, timestamps or paths escape this summary.
 
@@ -22,19 +27,24 @@ def inspect_restore_calls(text):
     limit, restored, captured = None, False, None
     rows, durations, results = [], [], {}
     late = foreign = 0
+    request = False
     for line in text.splitlines():
         if line.startswith('restore_hook enabled='):
-            match = re.fullmatch(r'restore_hook enabled=1 limit=(\d+)', line, re.ASCII)
+            match = re.fullmatch(r'restore_hook enabled=1 limit=(\d+)( point=request)?', line, re.ASCII)
             if not match or limit is not None:
                 raise ValueError('invalid restore hook start')
+            request = bool(match[2])
             limit = int(match[1])
             if str(limit) != match[1] or not 1 <= limit <= 16:
                 raise ValueError('invalid restore capture limit')
-        elif line.startswith('restore_call'):
-            match = CALL.fullmatch(line)
+        elif line.startswith(('restore_call', 'restore_request')):
+            match = (REQUEST if request else CALL).fullmatch(line)
             if not match or limit is None:
                 raise ValueError('invalid restore call record')
-            sequence, entered, returned, thread, id_, value, owner = map(int, match.groups())
+            fields = list(map(int, match.groups()))
+            if request and fields.pop(5) > 0xffffffff:
+                raise ValueError('invalid request mode')
+            sequence, entered, returned, thread, id_, value, owner = fields
             if any(str(int(value)) != value for value in match.groups()):
                 raise ValueError('noncanonical restore integer')
             if (sequence != len(rows)+1 or sequence > limit or
@@ -61,12 +71,17 @@ def inspect_restore_calls(text):
             raise ValueError('unknown restore observation record')
     if limit is None or not restored or captured > len(rows):
         raise ValueError('incomplete restore observation')
-    return dict(schema=1, status='observed_call_bounds', capture_count=len(rows),
+    summary = dict(schema=1, status='observed_call_bounds', capture_count=len(rows),
                 hook_restored=True, stop_count=captured, records_after_stop=late,
                 foreign_thread_records=foreign, result_counts=results,
                 durations_ms=durations, process_exit_verified=False,
                 world_identity_verified=False, all_layers_success_verified=False,
                 gameplay_accepted=False)
+    if request:
+        summary.update(schema=2, status='observed_request_bounds',
+                       operation_presence_counts=summary.pop('result_counts'),
+                       backend_read_verified=False, host_attempt_verified=False)
+    return summary
 
 
 if __name__ == '__main__':
