@@ -42,6 +42,23 @@ are synthetic. x86 native build, test-probe, test-network and 196 Python tests
 passed. No profiles or raw rows included. The later load trace and historical
 goal were NOT from one run; do not report a verified physical checkpoint.
 
+### Same-window check for the next isolated run
+
+Use `python scripts/joe_attempt_audit.py <private-probe.log>` on one closed
+log recorded with chain, SAVE and named Joe observation together. The tool
+checks bounded full input, separate record grammars, bracket order, owner,
+mode, selected SAVE, timings and both stop counts. It requires an intact
+six-child history (including FNV-1 name words), an active predecessor and
+the reducer finish near that same transition without a pause or load.
+`--frames` emits only the three rebased snapshots for local fixture replay
+and refuses when no such interval exists. This is not authentication or
+proof of physical identity. Do not concatenate sources.
+
+The earlier Dec 17 single-client log correctly reported modes 2/1 active,
+neither done. The older Dec 3 recording has the transition but no causal
+load rows and was refused by the combined check. The separate historical
+replay command above still works. No combined game pass is claimed.
+
 ## Accepted named owner observation, 2026-12-03
 
 Nativebd046a9, isolated session20261203-014353-058. Quiet/windowed DISPLAY2,

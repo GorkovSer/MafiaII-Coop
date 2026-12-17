@@ -11,8 +11,18 @@ from quest_event_audit import audit_stream
 
 
 def extract(source):
-    report = audit_stream(source)
-    samples = report["samples"]
+    return extract_samples(audit_stream(source)["samples"])
+
+
+def name_words(text_id):
+    # Pinned ten-digit names have a leading zero and take the FNV-1 path.
+    value = 0xcbf29ce484222325
+    for byte in f"{text_id:010d}".encode("ascii"):
+        value = ((value * 0x100000001b3) & 0xffffffffffffffff) ^ byte
+    return value & 0xffffffff, value >> 32
+
+
+def extract_samples(samples):
     terminals = [i for i, row in enumerate(samples)
                  if row.get("transition", {}).get("kind", 0) >= 3]
     if len(terminals) != 1 or terminals[0] < 2:
@@ -29,6 +39,7 @@ def extract(source):
                 not named["matched"] or named["slot"] != 5 or
                 row["transition"]["kind"] not in ((1, 2), (2,), (3,))[i] or
                 [c["text_id"] for c in children] != ids or
+                any((c["name0"], c["name1"]) != name_words(c["text_id"]) for c in children) or
                 [c["state"] for c in children] != [1] * 5 + [int(i == 2)]):
             raise ValueError("not the stable Joe control scene and selected transition")
         words = [100 + row["ms"] - frames[0]["ms"], row["key"], row["kind"],
