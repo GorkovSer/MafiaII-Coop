@@ -34,6 +34,42 @@ static int wait_state(CoopSession *host,CoopSession *guest,int state,unsigned in
     } while(GetTickCount64()<until);
     return 0;
 }
+/* Joined but inactive (menu/load/pause) uses a 500-ms heartbeat. The first
+   valid local pose must resume the normal active cadence instead of inheriting
+   that idle deadline. Observe an actual fresh packet in each direction. */
+static int resume_pose(CoopSession *sender,CoopSession *observer) {
+    ULONGLONG until=GetTickCount64()+2000;
+    while((observer->remote_active || !observer->have_sequence) && GetTickCount64()<until) {
+        CoopSessionPublish(sender,1,NULL);CoopSessionTick(sender);step(observer);Sleep(2);
+    }
+    if(observer->remote_active || !observer->have_sequence)return 0;
+    /* Start just after an idle heartbeat. This checks the sender deadline
+       without imposing a delivery-latency threshold on the OS/network. */
+    uint32_t old_sent=sender->sent_states;
+    until=GetTickCount64()+2000;
+    do {CoopSessionPublish(sender,1,NULL);CoopSessionTick(sender);step(observer);
+        if(sender->sent_states!=old_sent) break;
+        Sleep(2);
+    } while(GetTickCount64()<until);
+    if(sender->sent_states==old_sent)return 0;
+    uint32_t idle_deadline=sender->next_send,active_start=enet_time_get();
+    if((int32_t)(idle_deadline-active_start)<=50)return 0;
+    float pose[3]={sender->role==COOP_HOST ? 31.f : -31.f,24.f,8.f};
+    old_sent=sender->sent_states;
+    CoopSessionPublish(sender,1,pose);CoopSessionTick(sender);
+    if(sender->sent_states==old_sent && (int32_t)(sender->next_send-(enet_time_get()+50u))>0) {
+        fprintf(stderr,"active pose still scheduled on idle cadence: %d ms\n",(int32_t)(sender->next_send-enet_time_get()));return 0;
+    }
+    until=GetTickCount64()+2000;
+    do {CoopSessionPublish(sender,1,pose);CoopSessionTick(sender);step(observer);
+        if(observer->ready && observer->remote_active && observer->remote.position[0]==pose[0] &&
+           CoopWorldAccepts(&observer->world,observer->remote.world.generation,observer->remote.epoch)) {
+            printf("resume role=%d local_loopback_ms=%u\n",sender->role,(unsigned)(enet_time_get()-active_start));return 1;
+        }
+        Sleep(2);
+    } while(GetTickCount64()<until);
+    return 0;
+}
 #define CHECK(test,label) do {if(!(test)) {fprintf(stderr,"FAIL retry: %s\n",label); goto done;}} while(0)
 int main(int argc,char **argv) {
     if(argc!=2) return 2;
@@ -57,6 +93,9 @@ int main(int argc,char **argv) {
     CHECK(!CoopSessionStart(&host,&hc,NULL,NULL),"late host starts");
     CHECK(wait_state(&host,&guest,1,5000),"late host connects with fresh world");
     CHECK(guest.connections==1 && guest.remote.heading_valid && guest.remote.position[0]==10.f,"first pose accepted");
+    CHECK(resume_pose(&host,&guest),"host first active pose does not wait for idle heartbeat");
+    CHECK(resume_pose(&guest,&host),"guest first active pose does not wait for idle heartbeat");
+    CHECK(host.connections==1 && guest.connections==1,"resuming poses did not reconnect");
     uint64_t old_session=guest.session;
     CoopSessionStop(&host);
     CHECK(wait_state(NULL,&guest,2,3000),"disconnect observed");

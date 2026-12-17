@@ -163,6 +163,31 @@ $localLoadEvidence=[pscustomobject]@{
     player_sample_rows=$localSamples
     proves_paired_scene=$false
 }
+# Historical native observations in THIS log. These are heartbeats, not
+# completions. Keep retries separated; clocks and load numbers on two PCs
+# are unrelated. Never infer a current HUD state, shared attempt or game apply.
+$joeLoads=New-Object 'System.Collections.Generic.List[object]'
+$joeCurrent=$null;$joeLastTick=[uint64]0;$joeInvalid=0;$joeDropped=0;$joePartial=$false
+$joePattern='^joe_local_observation status=(active|done|failed|withdrawn) load_starts=([1-9][0-9]{0,9}) observer_only=1 shared_attempt_verified=0 guest_applied=0 ms=(0|[1-9][0-9]{0,19})\z'
+foreach($row in [regex]::Matches($text,'(?m)^joe_local_observation[^\n]*(?:\n|\z)')) {
+    if(!$row.Value.EndsWith("`n")) {$joePartial=$true;continue}
+    $line=$row.Value.Substring(0,$row.Value.Length-1)
+    if($line.EndsWith("`r")) {$line=$line.Substring(0,$line.Length-1)}
+    if($line -cnotmatch $joePattern) {$joeInvalid++;continue}
+    $status=$Matches[1];$load=[uint32]0;$tick=[uint64]0
+    if(![uint32]::TryParse($Matches[2],[ref]$load) -or ![uint64]::TryParse($Matches[3],[ref]$tick) -or
+       (!$tick -and $status -ne 'withdrawn') -or ($joeCurrent -and ($load -lt $joeCurrent.local_load_starts -or
+       $tick -lt $joeLastTick -or ($tick -eq $joeLastTick -and $status -ne 'withdrawn')))) {$joeInvalid++;continue}
+    if(!$joeCurrent -or $load -ne $joeCurrent.local_load_starts) {
+        if($joeLoads.Count -eq 16) {$joeLoads.RemoveAt(0);$joeDropped++}
+        $joeCurrent=[pscustomobject]@{local_load_starts=$load;active_rows=0;done_rows=0;failed_rows=0;withdrawn_rows=0}
+        $joeLoads.Add($joeCurrent)
+    }
+    $field=$status+'_rows';$joeCurrent.$field++;$joeLastTick=$tick
+}
+$joeHistory=[pscustomobject]@{historical_heartbeats_only=$true;loads=$joeLoads.ToArray();
+    omitted_load_groups=$joeDropped;invalid_rows=$joeInvalid;ignored_partial_tail=$joePartial;
+    shared_attempt_verified=$false;guest_applied=$false}
 [pscustomobject]@{
     schema=1
     evidence_only=$true
@@ -179,6 +204,7 @@ $localLoadEvidence=[pscustomobject]@{
     network_clock_note='tick_ms is local monotonic time; utc_ms requires synchronized PC clocks; null means unavailable'
     load_cycle_diagnostics=$cycleSummary
     local_load_evidence=$localLoadEvidence
+    joe_local_observation=$joeHistory
     launch_result=$exitResult
     exit_evidence_wait_timed_out=($WaitForExitSeconds -gt 0 -and
         ($null -eq $exitResult -or $exitResult.waited_for_exit -ne $true))

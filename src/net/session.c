@@ -5,6 +5,8 @@
 #include <stdio.h>
 #include <string.h>
 
+enum { ACTIVE_SEND_MS=50, IDLE_SEND_MS=500 };
+
 static void record(CoopSession *s, const char *event) { if (s->log) s->log(s->log_context, event); }
 static int ipv4(const char *text, enet_uint32 *result) {
     unsigned char bytes[4];
@@ -225,11 +227,16 @@ void CoopSessionTick(CoopSession *s) {
             enet_host_flush(s->host);
         }
     }
+    /* A menu/load/pause heartbeat may already be scheduled 500 ms away.
+       Once a real pose returns, restore the ordinary active cadence without
+       emitting a burst. Steady idle cadence and receive validity are unchanged. */
+    if(s->ready && s->local.active && (int32_t)(s->next_send-now)>ACTIVE_SEND_MS)
+        s->next_send=now+ACTIVE_SEND_MS;
     if (s->ready && (int32_t)(now - s->next_send) >= 0) {
         CoopMessage state = s->local; state.type = COOP_STATE; state.player_id = s->player_id;
         state.world.generation = s->world.ready ? s->world.offer.generation : 0;
         if (send_message(s, &state, 1, 0)) ++s->sent_states;
-        s->next_send = now + (state.active ? 50 : 500);
+        s->next_send = now + (state.active ? ACTIVE_SEND_MS : IDLE_SEND_MS);
         enet_host_flush(s->host);
     }
 }
