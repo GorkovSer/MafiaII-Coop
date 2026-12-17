@@ -48,7 +48,9 @@ function Read-CoopLiveState([string]$Root,[string]$RunDirectory,[hashtable]$Stat
             if($event -in @('connecting','ready_guest')) {$State.role='guest'}
             if($event -in @('ready_host','ready_guest')) {
                 $State.disconnect_reason='';$State.ever_connected=$true
-                $State.remote_withdrawn=$false;$State.avatar=$false
+                # HELLO establishes a peer, not a fresh, visible world sample.
+                # Wait for the new transport to report its first active pose.
+                $State.remote_withdrawn=$true;$State.avatar=$false
             }
             if($event -eq 'host_closed' -and $State.role -eq 'guest') {
                 $State.disconnect_reason='host_closed';$State.avatar=$false
@@ -70,7 +72,11 @@ function Read-CoopLiveState([string]$Root,[string]$RunDirectory,[hashtable]$Stat
                 ($event -like 'reject_*' -and $event -ne 'reject_busy')) {$State.avatar=$false}
         }
         if($line -match '^observer=load_started ') {$State.loading=$true;$State.loaded=$false;$State.avatar=$false}
-        if($line -match '^observer=load_finished ' -or $line -like 'player_sample *') {$State.loading=$false;$State.loaded=$true}
+        # A sample can identify an already loaded scene, not finish a pending
+        # load: old player objects may still be visible between callbacks.
+        if($line -match '^observer=load_finished ' -or (!$State.loading -and $line -like 'player_sample *')) {
+            $State.loading=$false;$State.loaded=$true
+        }
         if($line -match '^observer=game_paused ') {$State.paused=$true;$State.avatar=$false}
         if($line -match '^observer=game_unpaused ') {$State.paused=$false}
         if($line -match '^visual_test=scene_approval_ended ') {$State.scene_ended=$true;$State.avatar=$false}
