@@ -20,7 +20,7 @@ static ULONGLONG ready_at, born_at, next_pose, next_sample;
 static float origin[3];
 static int last_phase=-1;
 static int network_mode;
-static int scene_seen, scene_ended;
+static int scene_seen, scene_ended, stop_due, stop_requested;
 static uint32_t local_epoch;
 static CoopRemoteSnapshot owner_scope;
 static CoopRemoteTimeline timeline;
@@ -320,6 +320,12 @@ void CoopVisualTestEvent(unsigned int id) {
     if(network_mode && close && scene_seen && !scene_ended) {
         scene_ended=1; record("scene_approval_ended",id);
     }
+    /* The fixed-scene preview is permanently over after teardown. Normal
+       game exit has been observed without event 39, so do not wait for that
+       callback alone to notify the peer. Never stop for a pause, initial
+       menu teardown, load-start alone or a future non-visual story mode. */
+    if(network_mode && scene_seen && !stop_requested && (id==14 || id==11 || id==12))
+        stop_due=1;
     if(id==10 || id==11 || id==12 || id==14 || id==39) initialized=loaded=0;
     if(id==13) initialized=1;
     if(id==32) {loaded=0; ready_at=0;}
@@ -339,7 +345,7 @@ void CoopVisualTestEvent(unsigned int id) {
     if(id==4 && !pause_known) paused=1;
     if(close || (network_mode && paused)) invalidate=1;
     if(network_mode) {
-        int approved=initialized && loaded && !paused && !scene_ended;
+        int approved=local_epoch && initialized && loaded && !paused && !scene_ended;
         if(approved) scene_seen=1;
         CoopNetworkPublishVisualScene(approved ? local_epoch : 0);
     }
@@ -364,6 +370,13 @@ void CoopVisualTestEvent(unsigned int id) {
     if(invalidate) {
         if(network_mode) CoopRemoteTimelineWithdraw(&timeline);
         retire(); if(!entity) invalidate=0;
+    }
+    if(stop_due && !entity) {
+        /* Nested teardown requests are drained by the outer owner after
+           withdrawal. If another thread still owns a live avatar, defer
+           the stop until its owner has retired it or lost its identity. */
+        stop_due=0;stop_requested=1;
+        CoopNetworkStop();
     }
     busy=0;
 }

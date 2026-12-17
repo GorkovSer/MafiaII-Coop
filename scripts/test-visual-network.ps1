@@ -17,6 +17,9 @@ function New-VisualCase([string]$name,[string]$role,[string]$sceneKey,[int]$flag
 $eventsLog=New-VisualCase 'event-policy' 'host' $key
 & (Join-Path (Join-Path $root $BuildDirectory) 'visual_events_host.exe') $eventsLog
 if($LASTEXITCODE -ne 0) {throw 'Visual event policy fixture failed'}
+$exitLog=New-VisualCase 'normal-exit' 'host' $key
+& (Join-Path (Join-Path $root $BuildDirectory) 'visual_events_host.exe') $exitLog exit
+if($LASTEXITCODE -ne 0) {throw 'Visual teardown without shutdown fixture failed'}
 foreach($bad in @('',('0'*63),('g'*64),('0'*64))) {
     $badLog=New-VisualCase ('bad-'+[Guid]::NewGuid().ToString('N')) 'host' $bad
     & $exe $badLog 0 2
@@ -32,7 +35,9 @@ foreach($match in @($true,$false)) {
     $expected=if($match){1}else{0}
     $processes=@()
     for($i=0;$i -lt 2;$i++) {
-        $processes+=Start-Process -FilePath $exe -ArgumentList @(('"'+$logs[$i]+'"'),'5000',"$expected") `
+        # Allow the guest to service a real host departure before its own exit.
+        $duration=if($match -and $i -eq 1){6200}else{5000}
+        $processes+=Start-Process -FilePath $exe -ArgumentList @(('"'+$logs[$i]+'"'),"$duration","$expected") `
             -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $caseRoot "$prefix-$i.txt") `
             -RedirectStandardError (Join-Path $caseRoot "$prefix-$i.err")
     }
@@ -42,6 +47,20 @@ foreach($match in @($true,$false)) {
         if(!$events.Count -or @($events | Where-Object {$_ -notmatch ' ms=\d+ utc_ms=\d+$'}).Count) {
             throw 'Network evidence is missing monotonic/UTC timestamps'
         }
+    }
+    if($match) {
+        $guestEvents=@(Get-Content -LiteralPath $logs[1] | Where-Object {$_ -like 'network=*'} |
+            ForEach-Object {($_ -split ' ')[0]})
+        if(@($guestEvents | Where-Object {$_ -eq 'network=host_closed'}).Count -ne 1 -or
+           ($guestEvents -join ' ') -notmatch 'network=host_closed network=disconnected network=retry_wait' -or
+           $guestEvents[-1] -ne 'network=stopped') {throw 'Missing clean host close or guest backoff'}
+        foreach($log in $logs) {
+            $trace=Get-Content -LiteralPath $log -Raw
+            if($trace -notmatch '(?ms)^visual_test=scene_approval_ended .*?^network=stopped ') {
+                throw 'Network stopped before the approved scene was withdrawn'
+            }
+        }
+        Write-Output 'PASS game_done without shutdown closed the host and notified the visual guest exactly once'
     }
     for($i=0;$i -lt 2;$i++) {Get-Content (Join-Path $caseRoot "$prefix-$i.txt")}
     $port++
