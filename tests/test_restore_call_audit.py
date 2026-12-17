@@ -17,6 +17,29 @@ def call(sequence=1, entered=10, returned=20, owner=1, result=1):
 
 
 class RestoreLogTests(unittest.TestCase):
+    def test_chain_rows_are_bounded_separate_and_not_authority(self):
+        start = START.rstrip() + ' point=chain\n'
+        row = call().replace('restore_call', 'restore_request').replace(
+            'result=1', 'mode=2 operation_present=1')
+        def phase(i):
+            return (f'attempt_trace local=1 phase={i} mode=2 '
+                    'world_verified=0 checkpoint_verified=0\n')
+        text = (start + phase(1) + row + ''.join(phase(i) for i in range(2, 7)) +
+                call(sequence=2) + phase(7) + phase(8) + STOP.replace('=1\n', '=2\n'))
+        result = inspect_restore_calls(text)
+        self.assertEqual(result['phase_counts']['8'], 1)
+        self.assertEqual(result['operation_presence_counts'], {'1': 1})
+        self.assertEqual(result['result_counts'], {'1': 1})
+        self.assertFalse(result['host_attempt_verified'] or result['gameplay_accepted'])
+        self.assertNotIn('123456', str(result))
+        for bad in (text.replace(phase(3), ''), text.replace(phase(6), phase(6)*2),
+                    text.replace(phase(7), phase(7).replace('local=1', 'local=2')),
+                    text.replace(phase(7), phase(7).replace('mode=2', 'mode=1')),
+                    text.replace('local=1', 'local=01'), text.replace(' point=chain', ''),
+                    text + phase(7), text.replace(phase(8), (phase(6)+phase(7))*65)):
+            with self.assertRaises(ValueError):
+                inspect_restore_calls(bad)
+
     def test_request_is_not_backend_or_host_authority(self):
         start = START.rstrip() + ' point=request\n'
         row = call().replace('restore_call', 'restore_request').replace(

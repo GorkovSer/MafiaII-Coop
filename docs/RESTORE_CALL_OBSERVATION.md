@@ -94,3 +94,46 @@ new two-PC acceptance or release. Next bind an intended attempt to input before
 the outer call, preserving failure-before-restore as a distinct outcome, then
 verify post-return quest/world readiness. Never promote AL1, an event counter
 or an observation ordinal into authority by itself. Issue36 remains open.
+
+## 2026-12-17: continuous input trace (issue 36)
+
+The isolated developer option `-RestoreChainObservation` combines the request
+and outer points and enables SAVE observation. No networking, auto-Continue or
+game writes. Before a run check the pinned SHA, use the approved test save in
+a disposable profile, DISPLAY2/windowed and a ready owned-audio watcher.
+Select Continue, wait for gameplay, then replay the task. Stop both observers
+with their existing empty stop markers and verify both restores, child/launcher
+exit and original-profile comparison.
+
+Private attempt_trace phases:
+
+- 0 withdrawn. 1 returned operation agrees with the owner's current AND pending
+  pair at main+0x10/0x14, main+0x68 mode, table 0x197343c and ID+8. Reread them
+  before accepting. A new request retires the previous chain before enqueue.
+- 2 successful SAVE read with that same operation still present. 3 entry into
+  outer SAVE, same checks. 4 and 5 events 32 then 33 inside that call.
+  6 AL1 returned, not an all-layers commit.
+- 7 two distinct ordinary loaded player samples after return, with model,
+  same local GUID and 2/1 script progress bracketing the exact six-child Joe
+  history. Finished slot3 cannot count as active slot5. Pause and gaps reset
+  continuity. 8/9 one observed completion/failure from that uninterrupted
+  baseline, not an engine command.
+
+Eight shared capture rows allow at most four request/outer pairs; 128 trace
+transitions maximum. Foreign lifecycle callbacks and incomplete evidence fail
+closed. Hidden address recycling is not excluded. The operation and player
+tokens remain local. Never use this generation as a host-issued attempt.
+The audit tool counts trace rows, not proof of causality. Reproduce the first
+missing phase before changing any guard. Earlier single-point observations
+are not evidence that the combined path passed in-game.
+
+Actual isolated run 2026-12-17, observer SHA-256
+`26bdc13727d8f20a80f4b77ca0258b8962e3a0f2fef0a64a8de1ccb2dfa67fcf`:
+normal Continue then Replay Task, same save ID. Both traversed 1 through 7
+with separate local generations (modes 2 then 1). Outer durations 1266/500 ms.
+Both HUDs visibly showed the Joe objective. Pause dropped 7 to 6 before the
+new request closed the old chain. Both stop markers restored all watched
+slots (4 request+outer records, 2 backend reads, zero late rows).
+Isolated DISPLAY2/owned audio, normal quit 1563 ms, child and launcher exit 0,
+unchanged original profile, no peer or avatar. This did NOT test phases 8/9,
+host-attempt binding, guest application, failed restore, or campaign play.

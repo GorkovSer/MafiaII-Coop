@@ -4,6 +4,9 @@
 #include <stdio.h>
 #include <string.h>
 #include "save_load_evidence.h"
+#ifdef COOP_OBSERVER
+#include "restore_evidence.h"
+#endif
 
 _Static_assert(sizeof(void *)==4,"Pinned x86 virtual-call ABI required");
 int CoopProfileWasRedirected(void);
@@ -76,6 +79,9 @@ static int __attribute__((thiscall,force_align_arg_pointer)) on_load(void *self,
                 (unsigned long)sequence,(unsigned long long)GetTickCount64(),
                 (unsigned long)thread,(unsigned long)id,result,(unsigned int)(owner && owner==thread));
             append(line,n);
+#ifdef COOP_OBSERVER
+            CoopRestoreEvidenceRead(id,result);
+#endif
           }
           InterlockedCompareExchange(&enabled,1,2);
         }

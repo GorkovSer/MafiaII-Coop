@@ -7,6 +7,9 @@
 #include "script_progress.h"
 #include "load_cycle.h"
 #include "quest_diagnostics.h"
+#ifdef COOP_OBSERVER
+#include "restore_evidence.h"
+#endif
 #include "player_control.h"
 #include <math.h>
 #include <stdio.h>
@@ -185,6 +188,9 @@ void CoopTelemetryEvent(unsigned int event_id) {
     CoopPlayerSnapshot snapshot;
     int status = read_player(&snapshot);
     char line[512];
+#ifdef COOP_OBSERVER
+    CoopRestoreEvidencePlayer(!status && snapshot.model_valid ? snapshot.local_guid : 0,now);
+#endif
     if (status != last_status) {
         int size = snprintf(line, sizeof(line), "player_reader_status=%d epoch=%lu thread=%lu\r\n",
             status, (unsigned long)epoch, (unsigned long)GetCurrentThreadId());

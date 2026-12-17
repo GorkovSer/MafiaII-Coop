@@ -15,6 +15,10 @@ REQUEST = re.compile(r'restore_request sequence=(\d+) entered_ms=(\d+) returned_
                      r'world_verified=0 checkpoint_verified=0', re.ASCII)
 
 
+TRACE = re.compile(r'attempt_trace local=([1-9]\d?) phase=([0-9]) mode=([012]) '
+                   r'world_verified=0 checkpoint_verified=0', re.ASCII)
+
+
 def inspect_restore_calls(text):
     """No raw IDs, thread IDs, timestamps or paths escape this summary.
 
@@ -27,22 +31,43 @@ def inspect_restore_calls(text):
     limit, restored, captured = None, False, None
     rows, durations, results = [], [], {}
     late = foreign = 0
-    request = False
+    request = chain = False
+    operations = {}
+    phases = {}
+    trace_count = local = phase = mode = 0
+    allowed = {0: (1,), 1: (0, 2), 2: (0, 3), 3: (0, 4), 4: (0, 5),
+               5: (0, 6), 6: (0, 7), 7: (0, 6, 8, 9), 8: (0,), 9: (0,)}
     for line in text.splitlines():
         if line.startswith('restore_hook enabled='):
-            match = re.fullmatch(r'restore_hook enabled=1 limit=(\d+)( point=request)?', line, re.ASCII)
+            match = re.fullmatch(r'restore_hook enabled=1 limit=(\d+)(?: point=(request|chain))?', line, re.ASCII)
             if not match or limit is not None:
                 raise ValueError('invalid restore hook start')
-            request = bool(match[2])
+            request = match[2] == 'request'
+            chain = match[2] == 'chain'
             limit = int(match[1])
             if str(limit) != match[1] or not 1 <= limit <= 16:
                 raise ValueError('invalid restore capture limit')
+        elif line.startswith('attempt_trace'):
+            trace = TRACE.fullmatch(line)
+            if not chain or not trace or trace_count >= 128 or restored:
+                raise ValueError('invalid attempt trace')
+            generation, new_phase, new_mode = map(int, trace.groups())
+            if (new_phase not in allowed[phase] or generation > limit or
+                    (new_phase == 1 and (generation <= local or not new_mode)) or
+                    (new_phase != 1 and generation != local) or
+                    (new_phase == 0 and new_mode) or
+                    (new_phase > 1 and new_mode != mode)):
+                raise ValueError('invalid attempt transition')
+            local, phase, mode = generation, new_phase, new_mode
+            trace_count += 1
+            phases[str(phase)] = phases.get(str(phase), 0) + 1
         elif line.startswith(('restore_call', 'restore_request')):
-            match = (REQUEST if request else CALL).fullmatch(line)
+            is_request = request or (chain and line.startswith('restore_request'))
+            match = (REQUEST if is_request else CALL).fullmatch(line)
             if not match or limit is None:
                 raise ValueError('invalid restore call record')
             fields = list(map(int, match.groups()))
-            if request and fields.pop(5) > 0xffffffff:
+            if is_request and fields.pop(5) > 0xffffffff:
                 raise ValueError('invalid request mode')
             sequence, entered, returned, thread, id_, value, owner = fields
             if any(str(int(value)) != value for value in match.groups()):
@@ -53,7 +78,8 @@ def inspect_restore_calls(text):
                 raise ValueError('invalid restore call bounds')
             rows.append(sequence)
             durations.append(returned-entered)
-            results[str(value)] = results.get(str(value), 0)+1
+            counts = operations if chain and is_request else results
+            counts[str(value)] = counts.get(str(value), 0)+1
             foreign += not owner
             late += restored
         elif line.startswith('restore_hook restored='):
@@ -77,6 +103,12 @@ def inspect_restore_calls(text):
                 durations_ms=durations, process_exit_verified=False,
                 world_identity_verified=False, all_layers_success_verified=False,
                 gameplay_accepted=False)
+    if chain:
+        # Count reducer rows only. In a mixed log, records may have been lost
+        # outside of this grammar, including SAVE reads; no proof is inferred.
+        summary.update(schema=3, status='observed_local_chain_rows',
+                       operation_presence_counts=operations, phase_counts=phases,
+                       host_attempt_verified=False, backend_read_verified=False)
     if request:
         summary.update(schema=2, status='observed_request_bounds',
                        operation_presence_counts=summary.pop('result_counts'),
