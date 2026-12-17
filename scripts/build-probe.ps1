@@ -11,7 +11,8 @@ $out = Join-Path $root $OutputDirectory
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 . (Join-Path $PSScriptRoot 'build-provenance.ps1')
 $buildRecord=Start-CoopBuildProvenance -Root $root -OutputDirectory $out -Kind runtime
-$common = @('-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-static')
+# Do not use wall-clock build time as an input to PE/COFF runtime hashes.
+$common = @('-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-static', '-Wl,--no-insert-timestamp')
 $missionSources=@(foreach($name in @('mission_state','mission_wire','mission_replica','mission_inbox','mission_pump','mission_outbox','mission_send_policy','mission_fence')) {
     Join-Path $root ('src/coop/'+$name+'.c')
 })
