@@ -206,6 +206,67 @@ Feed "network=remote_active thread=1`nvisual_test=network_bound value=1`n" refus
 Feed "network=ready_host thread=1`nvisual_test=network_bound value=1`n" waiting_scene
 Feed "network=remote_active thread=1`nvisual_test=network_bound value=2`n" avatar_visible
 
+# Exact opt-in native row, not a READY/ACK/engine mutation. Use a fixed
+# monotonic clock so replay/backlog cannot make an old observation look live.
+$state=New-CoopLiveState
+[IO.File]::WriteAllText($log,'')
+function Local-Joe([string]$expected,[uint64]$now) {
+    $actual=Get-CoopLocalJoeCode $state $now
+    if($actual -cne $expected){throw "Expected local Joe '$expected' at $now, got '$actual'"}
+}
+function Joe-Row([string]$which,[uint32]$load,[uint64]$when) {
+    return "joe_local_observation status=$which load_starts=$load observer_only=1 shared_attempt_verified=0 guest_applied=0 ms=$when`r`n"
+}
+Feed "network=listening thread=8`nobserver=load_started value=1 thread=3 detail=0`nobserver=mission_open value=1 thread=3 detail=0`n" loading_checkpoint
+Feed (Joe-Row 'done' 1 500) loading_checkpoint
+Local-Joe '' 500
+Feed "observer=load_finished value=1 thread=3 detail=0`r`n" waiting_guest
+Local-Joe '' 500
+Feed (Joe-Row 'active' 1 1000) waiting_guest
+Local-Joe 'active' 1000
+Local-Joe 'active' 2000
+Local-Joe '' 2001
+Local-Joe '' 999
+Feed (Joe-Row 'done' 1 1500) waiting_guest
+Local-Joe 'done' 1500
+Feed "network=ready_host thread=8`n" waiting_scene
+Local-Joe '' 1500
+Feed (Joe-Row 'done' 1 2000) waiting_scene
+Local-Joe 'done' 2100
+Feed "observer=game_paused value=1 thread=3 detail=0`n" paused
+Local-Joe '' 2100
+Feed (Joe-Row 'active' 1 2500) paused
+Feed "observer=game_unpaused value=1 thread=3 detail=0`n" waiting_scene
+Local-Joe '' 2500
+Feed (Joe-Row 'failed' 1 3000) waiting_scene
+Local-Joe 'failed' 3500
+Feed "network=disconnected thread=8`n" guest_left
+Local-Joe '' 3500
+Feed (Joe-Row 'done' 1 3500) guest_left
+Feed "network=ready_host thread=8`n" waiting_scene
+Local-Joe '' 3500
+Feed "observer=load_started value=2 thread=3 detail=0`nobserver=load_finished value=2 thread=3 detail=0`n" waiting_scene
+Feed (Joe-Row 'done' 1 4000) waiting_scene
+Local-Joe '' 4000
+Feed (Joe-Row 'active' 2 4500) waiting_scene
+Local-Joe 'active' 4500
+$state.catching_up=$true;Local-Joe '' 4500;$state.catching_up=$false
+Feed ((Joe-Row 'done' 2 5000).Replace('guest_applied=0','guest_applied=1')) waiting_scene
+Local-Joe '' 5000
+Feed (Joe-Row 'done' 2 5500) waiting_scene
+Local-Joe 'done' 5500
+Feed (Joe-Row 'withdrawn' 2 5500) waiting_scene
+Local-Joe '' 5500
+Feed (Joe-Row 'done' 2 5500) waiting_scene
+Local-Joe '' 5500
+Feed "observer=mission_close value=1 thread=3 detail=0`n" waiting_scene
+Feed (Joe-Row 'done' 2 6000) waiting_scene
+Local-Joe '' 6000
+Feed "observer=load_started value=3 thread=3 detail=0`nobserver=load_finished value=3 thread=6 detail=0`n" waiting_scene
+Feed (Joe-Row 'active' 3 6500) waiting_scene
+Local-Joe '' 6500
+Write-Output 'PASS local-only Joe display, paired load, monotonic TTL, disconnect/replay/pause and withdrawal'
+
 Write-Output 'PASS local refusal and fresh-handshake status boundaries'
 
 Write-Output 'PASS launch/loading/avatar/pause/expiry/reconnect/refusal/reload, partial lines, link validation and exit evidence'

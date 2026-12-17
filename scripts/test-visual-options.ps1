@@ -15,6 +15,13 @@ foreach($mode in @('default','fixed','adaptive','AdApTiVe')) {
         throw "Unsafe or incorrect isolated launch plan: $mode"
     }
 }
+# Old requests and the ordinary GUI leave quest diagnostics OFF. Explicit
+# opt-in only selects the bounded read-only path, never SAVE/restore hooks.
+if($plan.arguments.ContainsKey('QuestObservationKey') -or $plan.arguments.ContainsKey('QuestObservationSamples') -or $plan.arguments.ContainsKey('QuestObservationName')){throw 'Implicit local Joe observer'}
+$joe=& $entry -Role host -Address 127.0.0.1 -GameDirectory $GameDirectory -PrepareOnly -ObserveLocalJoe
+if($joe.game_started -or $joe.original_profile_written -or !$joe.arguments.Observer -or !$joe.arguments.VisualNetwork -or
+   !$joe.arguments.TestProfileFrom -or $joe.arguments.QuestObservationKey -ne 2 -or $joe.arguments.QuestObservationSamples -ne 1200 -or
+   $joe.arguments.QuestObservationName -cne '0251010003' -or $joe.arguments.SaveLoadObservation -or $joe.arguments.RestoreChainObservation){throw 'Unexpected local observation plan'}
 foreach($bad in @('','unknown',"fixed`nadaptive")) {
     $refused=$false
     try {& $entry -Role host -Address 127.0.0.1 -AvatarInterpolation $bad -PrepareOnly | Out-Null}

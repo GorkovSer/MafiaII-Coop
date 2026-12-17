@@ -43,6 +43,8 @@ if($LASTEXITCODE -ne 0){throw 'Quest name fixture failed'}
 if($LASTEXITCODE -ne 0){throw 'Quest transition evidence fixture failed'}
 & (Join-Path $out 'test_quest_diagnostics.exe')
 if ($LASTEXITCODE -ne 0) { throw 'Quest diagnostics fixture failed' }
+& (Join-Path $out 'test_joe_local_preview.exe')
+if ($LASTEXITCODE -ne 0) {throw 'Local Joe observer fixture failed'}
 & (Join-Path $out 'test_world_sync.exe')
 if ($LASTEXITCODE -ne 0) { throw 'World agreement fixture failed' }
 & (Join-Path $out 'test_remote_actor.exe')
@@ -51,6 +53,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Remote actor fixture failed' }
 if ($LASTEXITCODE -ne 0) { throw 'Replication foundation fixture failed' }
 & (Join-Path $out 'telemetry_host.exe')
 if ($LASTEXITCODE -ne 0) { throw 'Production telemetry lifecycle fixture failed' }
+& (Join-Path $out 'telemetry_host.exe') --joe-local
+if ($LASTEXITCODE -ne 0) {throw 'Local Joe telemetry entry-point fixture failed'}
 $dir = Join-Path $root ('work/loader-test/' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $dir -Force | Out-Null
 $launcher = Join-Path $out 'probe_launcher.exe'

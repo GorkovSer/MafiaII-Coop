@@ -69,31 +69,13 @@ void CoopChainReturn(CoopRestoreChain *s,uint32_t id,unsigned result,uint64_t no
     s->operation=0;s->returned=now;reset_sample(s);
 }
 
-/* Only the approved Joe control scene. The early five-child record contains
-   a completed same-name goal at slot 3. Do not guess from the reverse lookup,
-   text, or last match: require all six identities and all previous outcomes. */
-static int joe_history(const CoopQuestObservation *q) {
-    static const uint32_t ids[]={251010001,251010037,251010002,251010003,251010032,251010003};
-    static const char names[][11]={"0251010001","0251010037","0251010002",
-                                   "0251010003","0251010032","0251010003"};
-    if(!q || q->key!=2 || q->kind!=12 || q->state || q->child_count!=6) return 0;
-    for(uint32_t i=0;i<6;++i) {
-        const CoopObjectiveObservation *child=&q->children[i];
-        uint32_t words[2];
-        if(child->slot!=i || child->text_id!=ids[i] ||
-           !CoopQuestNameFromAscii(names[i],10,words) ||
-           memcmp(words,child->name_words,sizeof(words)) ||
-           (i<5 ? child->state!=1 : child->state>2)) return 0;
-    }
-    return 1;
-}
 void CoopChainSample(CoopRestoreChain *s,uint64_t now,uint32_t player,
     uint32_t chapter,uint32_t part,const CoopQuestObservation *q) {
     if(s->phase!=COOP_CHAIN_RETURNED && s->phase!=COOP_CHAIN_ACTIVE) return;
     if(now<s->returned || (s->transition.have_previous && now<s->transition.observed_ms)) {
         CoopChainClose(s);return;
     }
-    if(now==s->returned || !player || chapter!=2 || part!=1 || !joe_history(q)) {
+    if(now==s->returned || !player || chapter!=2 || part!=1 || !CoopQuestJoeControlHistory(q)) {
         reset_sample(s);return;
     }
     if(s->player!=player) reset_sample(s);
@@ -126,7 +108,7 @@ int CoopChainJoeFresh(const CoopRestoreChain *s,uint64_t now) {
     const CoopQuestTransition *t=&s->transition;
     if(!t->have_previous || t->continuity!=s->generation || t->max_gap_ms!=1000 ||
        t->observed_ms<=s->returned || now<t->observed_ms || now-t->observed_ms>1000 ||
-       !joe_history(&t->previous) || t->selected.state!=expected ||
+       !CoopQuestJoeControlHistory(&t->previous) || t->selected.state!=expected ||
        memcmp(&t->selected,&t->previous.children[5],sizeof(t->selected))) return 0;
     if(!expected) return !s->terminal_from_ms;
     return s->terminal_from_ms>s->returned && s->terminal_from_ms<t->observed_ms &&

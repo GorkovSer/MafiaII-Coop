@@ -17,7 +17,8 @@ static uint32_t key, samples, sample_limit;
 static char name[COOP_QUEST_NAME_BYTES];
 static size_t name_length;
 static CoopQuestTransition transition;
-static volatile LONG owner_thread;
+static volatile LONG owner_thread,foreign_lifecycle;
+int CoopQuestDiagnosticsTakeGap(void) {return InterlockedExchange(&foreign_lifecycle,0)!=0;}
 static ULONGLONG next_sample;
 #ifdef COOP_QUEST_DIAGNOSTICS_TEST
 extern ULONGLONG CoopQuestDiagnosticsTestNow(void);
@@ -49,7 +50,7 @@ static void record(const char *line,int size) {
     CloseHandle(file);
 }
 int CoopQuestDiagnosticsStart(const wchar_t *log_path) {
-    enabled=0;key=samples=0;owner_thread=0;next_sample=0;evidence[0]=0;name_length=0;
+    enabled=0;key=samples=0;owner_thread=0;foreign_lifecycle=0;next_sample=0;evidence[0]=0;name_length=0;
     deferred=0;arm_file[0]=0;
     sample_limit=240;
     CoopQuestTransitionInit(&transition,1000);
@@ -111,13 +112,23 @@ int CoopQuestDiagnosticsStart(const wchar_t *log_path) {
     return 0;
 }
 void CoopQuestDiagnosticsEvent(unsigned int event_id) {
+    CoopQuestDiagnosticsFrame(event_id,NULL);
+}
+void CoopQuestDiagnosticsFrame(unsigned int event_id,CoopQuestJoeFrame *out) {
+    if(out) memset(out,0,sizeof(*out));
     /* Once configured, enabled stays immutable until the serialized owner's
        shutdown/budget event. Other threads do not touch diagnostic state. */
     if (!evidence[0]) return;
     DWORD thread=THREAD();
     LONG owner=InterlockedCompareExchange(&owner_thread,(LONG)thread,0);
-    if (owner && (DWORD)owner!=thread) return;
+    if (owner && (DWORD)owner!=thread) {
+        /* A foreign pause/load may begin AND finish between two owner
+           ticks. Record only loss of continuity, never read foreign state. */
+        if(event_id!=3 && event_id!=5 && event_id!=7) InterlockedExchange(&foreign_lifecycle,1);
+        return;
+    }
     if (!enabled) return;
+    if(out && key==2) {out->owner=1;out->gap=CoopQuestDiagnosticsTakeGap();}
     /* Ordinary tick-always5/render7 callbacks interleave with tick3. They do
        not establish a pause/load; all other non-tick callbacks conservatively
        retire the comparison, even before the sample cadence permits a row. */
@@ -147,6 +158,11 @@ void CoopQuestDiagnosticsEvent(unsigned int event_id) {
     CoopQuestObservation observation;
     CoopQuestObservationStatus status=CoopObserveQuest(READER,NULL,key,&observation);
     ++samples;
+    if(out && key==2 && event_id==3) {
+        out->sampled=1;out->ms=now;out->last=samples==sample_limit;
+        out->state=status==COOP_QUEST_OBSERVATION_OBSERVED &&
+            CoopQuestJoeControlHistory(&observation) ? (int)observation.children[5].state : -1;
+    }
     char line[512];
     int size=snprintf(line,sizeof(line),
         "quest_observation sample=%lu ms=%llu event=%u thread=%lu status=%u key=%lu kind=%lu state=%lu children=%lu identity_verified=0\r\n",

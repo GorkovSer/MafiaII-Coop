@@ -39,3 +39,22 @@ int CoopQuestFindObjectiveByAsciiName(const CoopQuestObservation *snapshot,
     }
     return 0;
 }
+
+/* Only the approved Joe control scene. The early five-child record contains
+   a completed same-name goal at slot 3. Do not guess from the reverse lookup,
+   text, or last match: require all six identities and all previous outcomes. */
+int CoopQuestJoeControlHistory(const CoopQuestObservation *q) {
+    static const uint32_t ids[]={251010001,251010037,251010002,251010003,251010032,251010003};
+    static const char names[][11]={"0251010001","0251010037","0251010002",
+                                   "0251010003","0251010032","0251010003"};
+    if(!q || q->key!=2 || q->kind!=12 || q->state || q->child_count!=6) return 0;
+    for(uint32_t i=0;i<6;++i) {
+        const CoopObjectiveObservation *child=&q->children[i];
+        uint32_t words[2];
+        if(child->slot!=i || child->text_id!=ids[i] ||
+           !CoopQuestNameFromAscii(names[i],10,words) ||
+           memcmp(words,child->name_words,sizeof(words)) ||
+           (i<5 ? child->state!=1 : child->state>2)) return 0;
+    }
+    return 1;
+}

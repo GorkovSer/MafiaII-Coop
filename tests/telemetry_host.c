@@ -44,7 +44,8 @@ uintptr_t CoopTelemetryTestGameSlot(void) {return (uintptr_t)&game_pointer;}
 ULONGLONG CoopTelemetryTestNow(void) {return now;}
 
 int CoopStoryTestStart(const wchar_t *path) {(void)path; return 0;}
-int CoopProfileWasRedirected(void) {return 0;}
+int CoopTelemetryFixtureJoe(void);
+void CoopTelemetryTestSetNow(ULONGLONG t) {now=t;}
 void CoopStoryTestEvent(unsigned int event) {(void)event;}
 int CoopNetworkStart(const wchar_t *path) {(void)path; return 0;}
 void CoopNetworkStop(void) {stopped=1;}
@@ -60,7 +61,7 @@ static int tick_expects(int expected) {
     now+=50; CoopTelemetryEvent(3); return active==expected;
 }
 #define CHECK(test) do {if(!(test)){fprintf(stderr,"FAIL line %d\n",__LINE__);return 1;}} while(0)
-int main(void) {
+int main(int argc,char **argv) {
     CoopPlayerControl control;
     CHECK(CoopPlayerControlObserve(control_read,NULL,0x1000,0x123410,&control)==COOP_PLAYER_CONTROL_VALID);
     CHECK(control.mode==0 && !control.native_lock_query);
@@ -104,6 +105,8 @@ int main(void) {
     physics_table[0x54/4]=0x18ae690;
     const float xyz[3]={1,2,3};
     memcpy((char *)physics+0x1d8,xyz,sizeof(xyz));
+    if(argc==2 && !strcmp(argv[1],"--joe-local")) return CoopTelemetryFixtureJoe();
+    CHECK(argc==1);
     CHECK(CoopTelemetryStart(L"fixture-no-game-evidence.log")==0);
     CHECK(tick_expects(0));
     CoopTelemetryEvent(10); CoopTelemetryEvent(13);

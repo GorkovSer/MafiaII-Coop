@@ -4,7 +4,8 @@
 function New-CoopLiveState {
     return @{session_id=$null;offset=[long]0;carry='';network='starting';loaded=$false;
         role='';loading=$false;ever_connected=$false;disconnect_reason='';remote_withdrawn=$false;
-        paused=$false;scene_ended=$false;avatar=$false;retry_blocked=$false;start_failed=$false;catching_up=$false}
+        paused=$false;scene_ended=$false;avatar=$false;retry_blocked=$false;start_failed=$false;catching_up=$false;
+        joe_load=[uint32]0;joe_thread=[uint32]0;joe_scope=$false;joe_status='';joe_ms=[uint64]0}
 }
 function Read-CoopLiveState([string]$Root,[string]$RunDirectory,[hashtable]$State) {
     $link=Join-Path $RunDirectory 'session-info.json'
@@ -44,6 +45,10 @@ function Read-CoopLiveState([string]$Root,[string]$RunDirectory,[hashtable]$Stat
     foreach($line in $lines) {
         if($line -match '^network=(\w+) ') {
             $event=$Matches[1]
+            # Never reuse a pre-disconnect/readiness row as a new observation.
+            if($event -in @('ready_host','ready_guest','disconnected','timeout','host_closed','stopped',
+                'retry_busy','retry_wait','retry_connecting','retry_unavailable','retry_refused','build_unreadable','start_failed') -or
+                ($event -like 'reject_*' -and $event -ne 'reject_busy')) {$State.joe_status=''}
             if($event -in @('listening','ready_host')) {$State.role='host'}
             if($event -in @('connecting','ready_guest')) {$State.role='guest'}
             if($event -in @('ready_host','ready_guest')) {
@@ -74,6 +79,41 @@ function Read-CoopLiveState([string]$Root,[string]$RunDirectory,[hashtable]$Stat
                 'retry_busy','retry_wait','retry_connecting','retry_unavailable','retry_refused','start_failed','build_unreadable') -or
                 ($event -like 'reject_*' -and $event -ne 'reject_busy')) {$State.avatar=$false}
         }
+        # The local observation is narrower than the ordinary loaded/pose UI:
+        # require a paired load_start/load_finish on one callback thread.
+        if($line.StartsWith('observer=load_started ')) {
+            $State.joe_load=0;$State.joe_thread=0;$State.joe_scope=$false;$State.joe_status=''
+            if($line -cmatch '^observer=load_started value=([1-9][0-9]{0,9}) thread=([1-9][0-9]{0,9}) detail=0\r?$') {
+                [uint32]$load=0;[uint32]$thread=0
+                if([uint32]::TryParse($Matches[1],[ref]$load) -and [uint32]::TryParse($Matches[2],[ref]$thread)) {
+                    $State.joe_load=$load;$State.joe_thread=$thread
+                }
+            }
+        } elseif($line.StartsWith('observer=load_finished ')) {
+            $State.joe_scope=$false;$State.joe_status=''
+            if($State.loading -and $State.joe_load -ne 0 -and
+               $line -cmatch '^observer=load_finished value=[1-9][0-9]{0,9} thread=([1-9][0-9]{0,9}) detail=0\r?$') {
+                [uint32]$thread=0
+                $State.joe_scope=[uint32]::TryParse($Matches[1],[ref]$thread) -and $thread -eq $State.joe_thread
+            }
+        } elseif($line -cmatch '^observer=(mission_before_close|mission_close|game_done|shutdown) ' -or
+                 (!$State.loading -and $line -cmatch '^observer=(mission_before_open|mission_open) ')) {
+            $State.joe_scope=$false;$State.joe_status='';$State.joe_load=0;$State.joe_thread=0
+        } elseif($line -cmatch '^observer=game_paused ' -or $line -cmatch '^visual_test=scene_approval_ended ') {
+            $State.joe_status=''
+        } elseif($line.StartsWith('joe_local_observation ')) {
+            $previous=$State.joe_status;$State.joe_status=''
+            if($line -cmatch '^joe_local_observation status=(active|done|failed|withdrawn) load_starts=(0|[1-9][0-9]{0,9}) observer_only=1 shared_attempt_verified=0 guest_applied=0 ms=(0|[1-9][0-9]{0,19})\r?$') {
+                $status=$Matches[1];[uint32]$load=0;[uint64]$stamp=0
+                if([uint32]::TryParse($Matches[2],[ref]$load) -and [uint64]::TryParse($Matches[3],[ref]$stamp) -and
+                   $stamp -ge $State.joe_ms) {
+                    if($status -ne 'withdrawn' -and $State.joe_scope -and $load -eq $State.joe_load -and
+                       ($stamp -gt $State.joe_ms -or $previous -ceq $status) -and !$State.paused -and !$State.scene_ended -and
+                       $State.network -in @('ready_guest','ready_host','listening')) {$State.joe_status=$status}
+                    $State.joe_ms=$stamp
+                }
+            }
+        }
         if($line -match '^observer=load_started ') {$State.loading=$true;$State.loaded=$false;$State.avatar=$false}
         # A sample can identify an already loaded scene, not finish a pending
         # load: old player objects may still be visible between callbacks.
@@ -91,6 +131,23 @@ function Read-CoopLiveState([string]$Root,[string]$RunDirectory,[hashtable]$Stat
             $State.avatar=$true
         }
     }
+}
+# Read the same machine's uptime clock that the observer writes, not wall time
+# or file mtime. The optional clock value permits deterministic portable tests.
+function Get-CoopLocalJoeCode([hashtable]$State,[Nullable[uint64]]$NowMs=$null) {
+    if(!$State.joe_status -or !$State.joe_scope -or $State.catching_up -or !$State.loaded -or
+       $State.loading -or $State.paused -or $State.scene_ended -or $State.start_failed -or $State.retry_blocked -or
+       $State.disconnect_reason -or $State.network -notin @('ready_guest','ready_host','listening')) {return ''}
+    if($null -eq $NowMs) {
+        if(!('MafiaCoop.LocalObservationClock' -as [type])) {
+            Add-Type -Namespace MafiaCoop -Name LocalObservationClock -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("kernel32.dll")] public static extern ulong GetTickCount64();
+'@
+        }
+        $NowMs=[MafiaCoop.LocalObservationClock]::GetTickCount64()
+    }
+    if($NowMs -lt $State.joe_ms -or $NowMs-$State.joe_ms -gt 1000){return ''}
+    return $State.joe_status
 }
 function Get-CoopLiveCode([hashtable]$State) {
     # While reopening a long session, older events are not its current status.

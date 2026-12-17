@@ -6,6 +6,7 @@
 #include "story_test.h"
 #include "script_progress.h"
 #include "load_cycle.h"
+#include "joe_local_preview.h"
 #include "quest_diagnostics.h"
 #ifdef COOP_OBSERVER
 #include "restore_evidence.h"
@@ -19,6 +20,7 @@
 static wchar_t evidence_path[MAX_PATH];
 static uint32_t epoch;
 static CoopLoadCycle load_cycle;
+static CoopJoeLocalPreview joe_preview;
 static int initialized, loaded, paused, pause_known, last_status = -1;
 static ULONGLONG next_sample, next_log, next_progress_log;
 
@@ -29,8 +31,9 @@ extern uintptr_t CoopTelemetryTestGameSlot(void);
 extern ULONGLONG CoopTelemetryTestNow(void);
 #define GAME_SLOT CoopTelemetryTestGameSlot()
 #define SAMPLE_TIME() CoopTelemetryTestNow()
-/* Standalone telemetry fixture never reads the game's script singleton. */
-#define SCRIPT_SLOT 0u
+/* Standalone fixture supplies only its own script storage or zero. */
+extern uint32_t CoopTelemetryTestScriptSlot(void);
+#define SCRIPT_SLOT CoopTelemetryTestScriptSlot()
 #else
 #define GAME_SLOT ((uintptr_t)0x1abfe14)
 #define SAMPLE_TIME() GetTickCount64()
@@ -124,16 +127,34 @@ static void log_player_control(uint32_t guid) {
     append(line, size);
 }
 
-static void log_script_progress(unsigned int event_id) {
+static void joe_row(CoopJoeLocalStatus status,uint32_t load,uint64_t now) {
+    const char *label=status==COOP_JOE_LOCAL_ACTIVE ? "active" :
+        status==COOP_JOE_LOCAL_DONE ? "done" : status==COOP_JOE_LOCAL_FAILED ? "failed" : "withdrawn";
+    char line[200];
+    int size=snprintf(line,sizeof(line),
+        "joe_local_observation status=%s load_starts=%lu observer_only=1 shared_attempt_verified=0 guest_applied=0 ms=%llu\r\n",
+        label,(unsigned long)load,(unsigned long long)now);
+    append(line,size);
+}
+static void drop_joe(uint64_t now) {
+    if(joe_preview.status) joe_row(COOP_JOE_LOCAL_HIDDEN,joe_preview.load_starts,now);
+    CoopJoeLocalDrop(&joe_preview);
+}
+static void log_script_progress(unsigned int event_id,CoopScriptProgress *same_tick) {
     int transition = event_id == 10 || event_id == 11 || event_id == 12 || event_id == 13 ||
         event_id == 14 || event_id == 19 || event_id == 20 || event_id == 21 ||
         event_id == 27 || event_id == 32 || event_id == 33 || event_id == 39;
     if (!evidence_path[0] || (!transition && event_id != 3 && event_id != 4 && event_id != 22)) return;
     ULONGLONG now = SAMPLE_TIME();
-    if (!transition && now < next_progress_log) return;
-    next_progress_log = now + 500;
+    int log_due=transition || now>=next_progress_log;
+    if (!log_due && !same_tick) return;
+    if(log_due) next_progress_log=now+500;
     CoopScriptProgress progress;
     CoopProgressStatus status = CoopReadScriptProgress(progress_read, NULL, SCRIPT_SLOT, &progress);
+    /* A preview frame cannot use chapter data cached from another tick.
+       Reuse this read when ordinary logging and quest sampling coincide. */
+    if(status==COOP_PROGRESS_OBSERVED && same_tick) *same_tick=progress;
+    if(!log_due) return;
     char line[512];
     int size = snprintf(line, sizeof(line),
         "script_progress ms=%llu event=%u epoch=%lu load_starts=%lu load_phase=%u initialized=%d loaded=%d paused=%d status=%d world_verified=0 checkpoint_verified=0",
@@ -158,9 +179,22 @@ int CoopTelemetryStart(const wchar_t *path) {
 }
 
 void CoopTelemetryEvent(unsigned int event_id) {
-    CoopQuestDiagnosticsEvent(event_id);
+    CoopQuestJoeFrame quest;
+    CoopQuestDiagnosticsFrame(event_id,&quest);
     /* Diagnostic only: published pose/world epochs and permissions unchanged. */
     CoopLoadCycleObserve(&load_cycle,event_id);
+    uint64_t joe_now=0;
+    if(quest.owner) {
+        CoopJoeLocalStatus before=joe_preview.status;
+        uint32_t previous_load=joe_preview.load_starts;
+        if(quest.gap) CoopJoeLocalEvent(&joe_preview,39,load_cycle.starts);
+        CoopJoeLocalEvent(&joe_preview,event_id,load_cycle.starts);
+        if(before || joe_preview.last_ms || quest.sampled) {
+            joe_now=SAMPLE_TIME();
+            CoopJoeLocalExpire(&joe_preview,joe_now);
+            if(before && !joe_preview.status) joe_row(COOP_JOE_LOCAL_HIDDEN,previous_load,joe_now);
+        }
+    }
     CoopStoryTestEvent(event_id);
     if (event_id == 10) { ++epoch; initialized = loaded = 0; last_status = -1; next_sample = next_log = 0; }
     if (event_id == 13) initialized = 1;
@@ -179,14 +213,34 @@ void CoopTelemetryEvent(unsigned int event_id) {
        subsequent loaded ticks to republish. */
     if (!initialized || !loaded || paused)
         CoopNetworkPublish(epoch, NULL);
-    log_script_progress(event_id);
+    CoopScriptProgress joe_progress={0};
+    int joe_tick=quest.sampled && event_id==3 && initialized && loaded && !paused &&
+        load_cycle.phase==COOP_LOAD_FINISH_OBSERVED && joe_preview.ready &&
+        joe_preview.load_starts==load_cycle.starts && evidence_path[0];
+    if(quest.sampled && !joe_tick) drop_joe(joe_now);
+    log_script_progress(event_id,joe_tick ? &joe_progress : NULL);
     if (event_id == 39) CoopNetworkStop();
     if (event_id != 3 || !initialized || !loaded || paused || !evidence_path[0]) return;
     ULONGLONG now = SAMPLE_TIME();
-    if (now < next_sample) return;
-    next_sample = now + 50;
+    int pose_due=now>=next_sample;
+    if (!pose_due && !joe_tick) return;
+    if(pose_due) next_sample=now+50;
     CoopPlayerSnapshot snapshot;
     int status = read_player(&snapshot);
+    if(joe_tick) {
+        CoopJoeLocalStatus before=joe_preview.status;
+        uint64_t read_at=SAMPLE_TIME();
+        int fresh=read_at>=quest.ms && read_at-quest.ms<=250;
+        if(CoopQuestDiagnosticsTakeGap()) CoopJoeLocalEvent(&joe_preview,39,load_cycle.starts);
+        CoopJoeLocalSample(&joe_preview,quest.ms,
+            !status && snapshot.model_valid && fresh ? snapshot.local_guid : 0,
+            joe_progress.mission_number,joe_progress.mission_part,quest.state);
+        /* Heartbeats bound the lifetime of a visible row even if the owner
+           stops ticking altogether. Do not emit a terminal on first sight. */
+        if(joe_preview.status || before) joe_row(joe_preview.status,joe_preview.load_starts,quest.ms);
+        if(quest.last) drop_joe(read_at);
+    }
+    if(!pose_due) return; /* A diagnostic frame never changes pose/restore cadence. */
     char line[512];
 #ifdef COOP_OBSERVER
     CoopRestoreEvidencePlayer(!status && snapshot.model_valid ? snapshot.local_guid : 0,now);

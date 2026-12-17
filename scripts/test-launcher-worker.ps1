@@ -11,11 +11,12 @@ foreach($name in @('launcher-session.ps1','launcher-files.ps1','launcher-status.
 }
 $utf8=New-Object Text.UTF8Encoding($true)
 [IO.File]::WriteAllText((Join-Path $scripts 'start-visual-session.ps1'),@'
-param($Role,$Address,$GameDirectory,$Port,$BuildDirectory,$SessionInfoPath)
+param($Role,$Address,$GameDirectory,$Port,$BuildDirectory,$SessionInfoPath,[switch]$ObserveLocalJoe)
 if($BuildDirectory -eq 'launch_failure') {
     throw (New-CoopSessionFailure 'unsupported_game' 'Injected launch refusal')
 }
 if($Port -ne 28960){throw 'Worker did not enforce the fixed port'}
+if([bool]$ObserveLocalJoe -ne ($BuildDirectory -eq 'local_joe')){throw 'Optional local observation was lost or enabled by default'}
 $directory=Join-Path (Split-Path $PSScriptRoot -Parent) 'work/probe-sessions/20261129-000000-001'
 [void][IO.Directory]::CreateDirectory($directory)
 [IO.File]::WriteAllText((Join-Path $directory 'scenario.txt'),$BuildDirectory)
@@ -36,8 +37,12 @@ function Run-Case([string]$Name,[string]$ExpectedCode,[switch]$InvalidRequest) {
     [void][IO.Directory]::CreateDirectory($run)
     $request=Join-Path $run 'request.json'
     if($InvalidRequest){[IO.File]::WriteAllText($request,'{')}
-    else {Write-CoopRunJson $request @{schema=1;role='host';address='127.0.0.1';
-        game_directory='fixture';build_directory=$Name;port=1234;second_screen=$true}}
+    else {
+        $payload=@{schema=1;role='host';address='127.0.0.1';game_directory='fixture';build_directory=$Name;port=1234;second_screen=$true}
+        if($Name -eq 'local_joe'){$payload.local_joe_preview=$true}
+        if($Name -eq 'bad_joe'){$payload.local_joe_preview='false'}
+        Write-CoopRunJson $request $payload
+    }
     & $powershell -NoLogo -NoProfile -File (Join-Path $scripts 'launcher-session.ps1') -RequestPath $request
     $exitCode=$LASTEXITCODE
     $result=Read-CoopRunJson (Join-Path $run 'result.json')
@@ -55,6 +60,8 @@ function Run-Case([string]$Name,[string]$ExpectedCode,[switch]$InvalidRequest) {
     Write-Output "PASS synthetic worker $Name -> $ExpectedCode (exit=$exitCode)"
 }
 Run-Case 'clean' 'finished'
+Run-Case 'local_joe' 'finished'
+Run-Case 'bad_joe' 'invalid_request'
 Run-Case 'invalid' 'invalid_request' -InvalidRequest
 Run-Case 'launch_failure' 'unsupported_game'
 Run-Case 'bad_report' 'report_failed'

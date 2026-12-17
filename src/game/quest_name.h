@@ -19,4 +19,6 @@ CoopQuestNameKind CoopQuestNameFromAscii(const char *text,size_t length,uint32_t
    freshness, physical checkpoint agreement or permission to apply an effect. */
 int CoopQuestFindObjectiveByAsciiName(const CoopQuestObservation *snapshot,
     const char *text,size_t length,CoopObjectiveObservation *out);
+/* Exact local six-child control shape, not an instance or write grant. */
+int CoopQuestJoeControlHistory(const CoopQuestObservation *snapshot);
 #endif
