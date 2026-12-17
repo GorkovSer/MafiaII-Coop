@@ -1,5 +1,49 @@
 # Natural goal: owner-thread transition observed
 
+## 2026-12-17: same-PC visual host, late guest, fresh guest
+
+Local source 6eef9df (tree 46beb2a498081e8acf76b97cfa746af34dcc43c8),
+unchanged runtime from 2e08dc4. Unpacked a single visual preview ZIP,
+checked its 24 manifest entries and prepared both launcher roles. Ran the
+packaged developer path `start-probe.ps1 -VisualNetwork -BackgroundVisualTest`,
+not GUI clicks. Each guest explicitly named the concurrent host session.
+One Windows boot, UDP 127.0.0.1:28960, windowed DISPLAY2, pre-armed per-process
+mute and separate isolated profiles. Used only passive quest key 2 alongside
+the visual session. SAVE/restore observation remained OFF in network mode.
+
+- One host loaded and moved alone before guest A connected. The guest's
+  ~76 s local pause withdrew visibility without disconnecting; host pose
+  sampling continued and the host moved ~4.1 m. Models returned after resume.
+  A separate distance withdrawal beyond 20 m was followed by a fresh bind
+  within 18 m without another handshake.
+- A quit, the same host continued, and a fresh guest B joined at the current
+  host position. Host then quit normally; B received one `host_closed` and
+  the launcher status reader retained it during retry. Delivery on a lost
+  disconnect packet is not guaranteed. No GUI rendering claim.
+- Across H/A/B the local visual create/release counts were 4/4, 3/3, 1/1.
+  Each game/launcher pair exited 0/0; original profile changes 0.
+
+For a private repeat, run `python scripts/joe_pair_audit.py HOST_LOG GUEST_LOG`
+separately for A and B. Use closed single-load visual logs from the **same
+Windows boot** only. Monotonic clocks on two PCs are unrelated. No raw rows
+or absolute clock values are emitted. The tool requires one unambiguous
+handshake within 1 s, same worker per process, one ordered load, two local
+frames with continuous context, then one-to-one sample pairs within 250 ms.
+It discards the pending frame on interruption, including pause, peer loss,
+incomplete player context or scene exit. This is a conservative subset, not
+a count of every frame or a proof of synchronized clocks or world identity.
+
+| Connection | Pairs | Both active | State differed | Paused guest candidates ignored |
+|---|---:|---:|---:|---:|
+| A | 221 | 221 | 0 | 151 |
+| B | 158 | 158 | 0 | 0 |
+
+Both clients independently saw slot 5 active and older slot 3 done in the
+same six-child shape. Neither client finished Joe here. Equal observations,
+epoch counters and close timestamps do **not** link two physical loads to
+one host attempt or identify a writable engine target. No guest goal HUD,
+mission publication, guest apply, chapter pass or two-PC Radmin acceptance.
+
 ## 2026-12-17: one native Continue through Joe and the garage prompt
 
 Two separate single-player runs, native source 0c09f66 (same tree as local
