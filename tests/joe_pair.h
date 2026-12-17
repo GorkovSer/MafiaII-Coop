@@ -72,33 +72,51 @@ static void pair_host(Endpoint *h) {
     char extra;assert(scanf(" %c",&extra)==EOF);
     printf("PASS host observations=%u ack=3 scope=synthetic game=0\n",count);
 }
-static void pair_guest(Endpoint *g,uint16_t port) {
+static void pair_guest(Endpoint *g,uint16_t port,int replay) {
     CoopRestoreChain local={.generation=300};
-    CoopQuestObservation q[3]={0};uint32_t ms[3]={0};joeframes(q,ms,0);
+    CoopQuestObservation q[3]={0};uint32_t ms[3]={0};joeframes(q,ms,replay);
     guest_local_load(&local,q,ms);
     CoopJoeGrant view={g->scope,local.generation,713};
     pair_connect(g,port);
     for(uint32_t i=1;i<=3;++i) {
         pair_progress(g,i);
-        /* Fresh local ACTIVE even after DONE at host, no engine apply. */
-        CoopChainSample(&local,ms[1]+i*250,93,2,1,&q[1]);
-        uint32_t joe=CoopJoeGuestStatus(&g->state,&view,&local,ms[1]+i*250);
-        assert(joe==(i==1 ? COOP_OBJECTIVE_ACTIVE : COOP_OBJECTIVE_DONE));
+        if(replay) {
+            /* An independent local trace, not an engine apply. After revision
+               one, this process sees its own DONE first. A host still marked
+               ACTIVE is not displayable; no guest event is sent upstream. */
+            const uint32_t now=i==1 ? ms[1] : i==2 ? ms[2] : ms[2]+1001;
+            uint32_t candidate=CoopJoeGuestStatus(&g->state,&view,&local,now);
+            if(i==1) {
+                assert(candidate==COOP_OBJECTIVE_ACTIVE);
+                CoopChainSample(&local,ms[2],93,2,1,&q[2]);
+                assert(local.phase==COOP_CHAIN_FINISHED);
+                assert(!CoopJoeGuestStatus(&g->state,&view,&local,ms[2]));
+                assert(g->state.state.objectives[0].status==COOP_OBJECTIVE_ACTIVE);
+            } else if(i==2) assert(candidate==COOP_OBJECTIVE_DONE);
+            else assert(!candidate); /* Local terminal is past freshness. */
+        } else {
+            /* Fresh simulated local ACTIVE even after DONE at host. */
+            CoopChainSample(&local,ms[1]+i*250,93,2,1,&q[1]);
+            uint32_t joe=CoopJoeGuestStatus(&g->state,&view,&local,ms[1]+i*250);
+            assert(joe==(i==1 ? COOP_OBJECTIVE_ACTIVE : COOP_OBJECTIVE_DONE));
+        }
         CoopMissionSnapshot *s=&g->state.state;
         assert(s->count==(i==3 ? 2u : 1u) && s->objectives[0].id==713);
         if(i==3) assert(s->objectives[1].id==714 && s->objectives[1].status==COOP_OBJECTIVE_ACTIVE);
-        printf("host_observation revision=%u joe=%s garage=%s local_joe=active engine_apply=0\n",
-               i,i==1 ? "active" : "done",i==3 ? "active" : "unknown");
+        assert(s->objectives[0].status==(i==1 ? COOP_OBJECTIVE_ACTIVE : COOP_OBJECTIVE_DONE));
+        printf("host_observation revision=%u joe=%s garage=%s local_joe=%s engine_apply=0\n",
+               i,i==1 ? "active" : "done",i==3 ? "active" : "unknown",
+               replay ? (i==1 ? "done_conflict" : i==2 ? "done" : "expired") : "active");
     }
-    assert(local.phase==COOP_CHAIN_ACTIVE);
+    assert(local.phase==(replay ? COOP_CHAIN_FINISHED : COOP_CHAIN_ACTIVE));
     puts("PASS guest journal=3 hud=0 engine_apply=0");
 }
-static int joe_pair(uint16_t port) {
+static int joe_pair(uint16_t port,int replay) {
     assert(!enet_initialize());
     CoopMissionScope scope={.session_id=91,.connection_id=27,.world_generation=5,
         .host_epoch=1,.checkpoint_key={13}};
     Endpoint e;init(&e,port ? COOP_MISSION_GUEST : COOP_MISSION_HOST,&scope);
-    if(port) pair_guest(&e,port); else pair_host(&e);
+    if(port) pair_guest(&e,port,replay); else pair_host(&e);
     e.retiring=1;
     if(!port) enet_peer_disconnect(e.peer,0);
     ULONGLONG until=GetTickCount64()+3000;

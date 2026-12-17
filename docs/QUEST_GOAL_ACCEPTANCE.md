@@ -46,6 +46,28 @@ before launch. Network off. No teleport, goal write or cutscene skip.
    The guest's own simulated local Joe remains ACTIVE. No HUD, engine change,
    unlock or reward on a guest is inferred from the journal.
 
+### Independent replay of two isolated controls
+
+Use `--synthetic-conflict` for a portable conflict case with no game input.
+For two private closed local sessions, pass both `--private-log <host-probe>`
+and `--guest-log <other-probe>` to the same script. The test-only reader
+requires distinct isolated sessions under work/probe-sessions, normal exit,
+preserved original profiles and one monitored Continue each. It checks all
+three post-exit GSAV files per profile against the approved test archive and
+requires one unique matching input candidate on each side. No extraction or
+file transfer; paths, clock values, save IDs and digests are not emitted.
+Even identical post-exit files cannot prove which bytes the engine consumed.
+
+The later recording supplied all 210 host observations. The earlier one
+supplied only its three independently rebased Joe frames, not its uncovered
+garage result. The synthetic event schedule puts the guest's local terminal
+ahead of receipt of host DONE. A conflicting ACTIVE display is refused,
+then DONE can be read, then the stale local observation expires. The
+replicated ledger still reaches revision 3 with exactly two entries.
+O0/O2 passed. Not simultaneous games; no guest action was sent to the
+host or applied in a game. The timeline, permissions and mapping remain
+synthetic. These checks reject accidental capture reuse, not forgery.
+
 `CoopJoeFollow` handles the later activation separately from a truly
 simultaneous batch. It checks the six completed children against the host
 terminal record, then requires two consecutive seven-child observations

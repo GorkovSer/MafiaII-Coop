@@ -188,10 +188,10 @@ static void retired_batch(Endpoint *h,Endpoint *g,const ENetAddress *address) {
 #include "joe_loopback.h"
 #include "joe_pair.h"
 int main(int argc,char **argv) {
-    if(argc==2 && !strcmp(argv[1],"--joe-host")) return joe_pair(0);
-    if(argc==3 && !strcmp(argv[1],"--joe-guest")) {
+    if(argc==2 && !strcmp(argv[1],"--joe-host")) return joe_pair(0,0);
+    if(argc==3 && (!strcmp(argv[1],"--joe-guest") || !strcmp(argv[1],"--joe-local-frames"))) {
         uint16_t port;
-        return port_number(argv[2],&port) && port>=1024 ? joe_pair(port) : 2;
+        return port_number(argv[2],&port) && port>=1024 ? joe_pair(port,!strcmp(argv[1],"--joe-local-frames")) : 2;
     }
     int joe=argc==2 && (!strcmp(argv[1],"--joe") || !strcmp(argv[1],"--joe-frames"));
     /* Optional local relay path: bind host to argv1 and connect guest to argv2.
