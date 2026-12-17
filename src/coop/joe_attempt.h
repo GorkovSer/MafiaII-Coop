@@ -20,6 +20,8 @@ typedef struct {
     uint64_t session_id,revision,last_active_ms;
     uint32_t last_attempt,last_generation,open,player,objective_id;
     CoopMissionScope bound;
+    uint64_t follow_ms;
+    uint32_t garage_seen;
 } CoopJoeAttempt;
 
 /* Objects have fixed, separate addresses. Init once per quiescent host session.
@@ -41,6 +43,20 @@ int CoopJoeWithdraw(CoopJoeAttempt *a);
    APPLIED = journal mutation only, not guest receipt, engine effect or reward. */
 CoopMissionResult CoopJoeObserve(CoopJoeAttempt *a,const CoopJoeGrant *grant,
     uint64_t now_ms,const CoopMissionObjective *next);
+
+/* A later garage goal is not a simultaneous "next". Feed each successive
+   owner snapshot after an accepted Joe DONE without a next. No inference
+   from timing or cutscene end. Require a separately approved garage ID on
+   both matching seven-slot observations, zero on the preceding six-slot
+   snapshots. Missed/invalid samples disarm this follow-up for this attempt.
+   Pause after an accepted terminal disarms monitoring, not the result.
+   A later teardown or grant loss still requires immediate withdrawal.
+   Host rebind needs the same verified attempt, a higher connection ID and
+   fresh observation pair; partial evidence is never carried to that peer.
+   No privilege to emit events comes from raw text IDs or name words. */
+CoopMissionResult CoopJoeFollow(CoopJoeAttempt *a,const CoopJoeGrant *grant,
+    uint64_t now_ms,uint32_t player,uint32_t chapter,uint32_t part,
+    const CoopQuestObservation *quest,uint32_t verified_garage_id);
 
 /* Read-only display value, never a native quest or reward. A valid host
    record can be shown while the local engine still has the active goal.

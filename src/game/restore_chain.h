@@ -15,6 +15,9 @@ typedef struct {
     uint32_t generation, id, mode, operation, player;
     uint64_t returned, next_sample, terminal_from_ms;
     CoopQuestTransition transition;
+    /* Retire local evidence, NOT a previously accepted journal result. A
+       real close/load clears this reason even if the phase is already 0. */
+    uint32_t terminal_paused;
 } CoopRestoreChain;
 
 /* Read current AND pending via the pinned owner before touching any operation.

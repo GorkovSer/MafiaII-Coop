@@ -15,6 +15,7 @@ int CoopJoeWithdraw(CoopJoeAttempt *a) {
     if(!a || !a->host || !a->source || !a->pump ||
        !CoopMissionPumpWithdraw(a->pump,a->host)) return 0;
     a->open=0;a->revision=0;a->last_active_ms=0;a->player=0;a->objective_id=0;
+    a->follow_ms=0;a->garage_seen=0;
     memset(&a->bound,0,sizeof(a->bound));
     return 1;
 }
@@ -36,12 +37,27 @@ static int same_attempt(const CoopMissionScope *old,const CoopMissionScope *curr
         current->connection_id>old->connection_id &&
         !memcmp(current->checkpoint_key,old->checkpoint_key,32);
 }
+static CoopMissionResult disarm(CoopJoeAttempt *a) {
+    a->follow_ms=0;a->garage_seen=0;
+    return COOP_MISSION_STALE;
+}
+/* No evidence survives a pause at a terminal. Keep an already accepted
+   result only while its original authoritative attempt is still valid.
+   NULL/revoked grants, a real teardown or reload always take precedence. */
+static int paused_result(const CoopJoeAttempt *a,const CoopJoeGrant *g) {
+    return a->source->phase==COOP_CHAIN_CLOSED && a->source->terminal_paused &&
+        !a->open && a->objective_id && a->source->generation==a->last_generation &&
+        g && g->generation==a->last_generation && g->objective_id==a->objective_id &&
+        CoopMissionReady(a->host) && CoopMissionScopeEqual(&g->scope,&a->host->state.scope) &&
+        same_attempt(&a->bound,&g->scope);
+}
 CoopMissionResult CoopJoeObserve(CoopJoeAttempt *a,const CoopJoeGrant *g,
     uint64_t now,const CoopMissionObjective *next) {
     if(!a || !a->source || !a->pump || !a->host || a->pump->active ||
        a->host->role!=COOP_MISSION_HOST || a->pump->owner!=a->host)
         return COOP_MISSION_INVALID;
     const CoopRestoreChain *r=a->source;
+    if(paused_result(a,g)) return disarm(a);
     if(r->phase==COOP_CHAIN_CLOSED || r->generation!=a->last_generation) {
         CoopJoeWithdraw(a);return COOP_MISSION_STALE;
     }
@@ -97,8 +113,61 @@ CoopMissionResult CoopJoeObserve(CoopJoeAttempt *a,const CoopJoeGrant *g,
         return COOP_MISSION_STALE;
     result=CoopMissionPumpResolve(a->pump,a->host,&g->scope,a->revision,a->objective_id,
         r->phase==COOP_CHAIN_FINISHED ? COOP_OBJECTIVE_DONE : COOP_OBJECTIVE_FAILED,next);
-    if(result==COOP_MISSION_APPLIED) a->open=0; /* Ledger persists for rejoin. */
+    if(result==COOP_MISSION_APPLIED) {
+        a->open=0; /* Ledger persists for rejoin. */
+        if(!next && r->phase==COOP_CHAIN_FINISHED) {
+            a->follow_ms=now;a->revision=a->host->state.revision;
+        }
+    }
     return result;
+}
+
+CoopMissionResult CoopJoeFollow(CoopJoeAttempt *a,const CoopJoeGrant *g,
+    uint64_t now,uint32_t player,uint32_t chapter,uint32_t part,
+    const CoopQuestObservation *q,uint32_t garage) {
+    if(!a || !a->source || !a->host || !a->pump || a->pump->active ||
+       a->pump->owner!=a->host || a->host->role!=COOP_MISSION_HOST ||
+       a->open || !a->objective_id) return COOP_MISSION_INVALID;
+    const CoopRestoreChain *r=a->source;
+    if(paused_result(a,g)) return disarm(a);
+    if(!g || r->phase==COOP_CHAIN_CLOSED || r->generation!=a->last_generation ||
+       r->player!=a->player || !CoopMissionReady(a->host)) {
+        CoopJoeWithdraw(a);return COOP_MISSION_STALE;
+    }
+    if(!a->follow_ms || r->phase!=COOP_CHAIN_FINISHED) return COOP_MISSION_INVALID;
+    /* Peer replacement alone must never erase the host journal. */
+    if(!CoopMissionScopeEqual(&g->scope,&a->host->state.scope) ||
+       !same_attempt(&a->bound,&g->scope) ||
+       g->generation!=a->last_generation || g->objective_id!=a->objective_id)
+        return disarm(a);
+    if(now<=a->follow_ms || now-a->follow_ms>1000 || player!=a->player ||
+       chapter!=2 || part!=1 || !q || q->key!=2 || q->kind!=12 || q->state ||
+       (q->child_count!=6 && q->child_count!=7) ||
+       memcmp(q->children,r->transition.previous.children,6*sizeof(q->children[0])) ||
+       a->host->state.revision!=a->revision) return disarm(a);
+    if(!CoopMissionScopeEqual(&a->bound,&g->scope)) {
+        /* Keep the host result, never carry partial garage evidence over
+           to the next peer. A new scope still needs two fresh samples. */
+        a->bound=g->scope;a->garage_seen=0;
+    }
+    if(q->child_count==6) {
+        if(garage || a->garage_seen) return disarm(a);
+        a->follow_ms=now;return COOP_MISSION_UNCHANGED;
+    }
+    const CoopObjectiveObservation *child=&q->children[6];
+    uint32_t words[2];
+    if(!garage || garage==a->objective_id || child->state || child->slot!=6 ||
+       child->text_id!=251010034 || !CoopQuestNameFromAscii("0251010034",10,words) ||
+       memcmp(words,child->name_words,sizeof(words))) return disarm(a);
+    if(!a->garage_seen) {
+        a->garage_seen=garage;a->follow_ms=now;return COOP_MISSION_UNCHANGED;
+    }
+    if(a->garage_seen!=garage) return disarm(a);
+    disarm(a);
+    for(uint32_t i=0;i<a->host->state.count;++i)
+        if(a->host->state.objectives[i].id==garage) return COOP_MISSION_CONFLICT;
+    CoopMissionObjective next={garage,COOP_OBJECTIVE_ACTIVE,0,1};
+    return CoopMissionPumpSetBatch(a->pump,a->host,&g->scope,&next,1);
 }
 
 uint32_t CoopJoeGuestStatus(const CoopMissionState *guest,const CoopJoeGrant *grant,

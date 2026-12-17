@@ -132,8 +132,67 @@ static void joe_guards(const CoopQuestObservation *q,const uint32_t *ms) {
     a.last_attempt=UINT32_MAX;CoopChainRequest(&r,1,1,0xa000);
     assert(!CoopJoeRequest(&a) && !host.bound && !pump.pending.present);
 }
+static void joe_follow_guards(const CoopQuestObservation *q,const uint32_t *ms) {
+    CoopRestoreChain r={0};CoopJoeAttempt a={0};
+    CoopMissionState host;CoopMissionPump pump;
+    CoopMissionInit(&host,COOP_MISSION_HOST);CoopMissionPumpInit(&pump);
+    assert(CoopJoeInit(&a,&host,&pump,&r,502));
+    CoopMissionScope w={.session_id=502,.connection_id=70,.world_generation=30,.checkpoint_key={9}};
+    for(unsigned n=1;n<=17;++n) {
+        joe_load(&a,&r,2,n);w.host_epoch=n;++w.world_generation;
+        assert(CoopMissionBind(&host,&w));
+        CoopJoeGrant grant={w,r.generation,31};
+        CoopChainSample(&r,ms[0],7,2,1,&q[0]);CoopChainSample(&r,ms[1],7,2,1,&q[1]);
+        assert(CoopJoeObserve(&a,&grant,ms[1],NULL)==COOP_MISSION_APPLIED);
+        CoopChainSample(&r,ms[2],7,2,1,&q[2]);
+        assert(CoopJoeObserve(&a,&grant,ms[2],NULL)==COOP_MISSION_APPLIED);
+        uint64_t t=(uint64_t)ms[2]+500;
+        assert(CoopJoeFollow(&a,&grant,t,7,2,1,&q[2],0)==COOP_MISSION_UNCHANGED);
+        CoopQuestObservation garage=q[2];garage.child_count=7;
+        CoopObjectiveObservation *last=&garage.children[6];
+        last->slot=6;last->text_id=251010034;
+        assert(CoopQuestNameFromAscii("0251010034",10,last->name_words));
+        assert(CoopJoeFollow(&a,&grant,t+500,7,2,1,&garage,42)==COOP_MISSION_UNCHANGED);
+        if(n==15) {
+            ++w.connection_id;assert(CoopMissionHostRebind(&host,&w));
+            grant.scope=w;
+            assert(CoopJoeFollow(&a,&grant,t+1000,7,2,1,&garage,42)==COOP_MISSION_UNCHANGED);
+            assert(host.state.count==1);
+            assert(CoopJoeFollow(&a,&grant,t+1500,7,2,1,&garage,42)==COOP_MISSION_APPLIED);
+            assert(host.state.count==2);
+            continue;
+        }
+        CoopQuestObservation sample=garage;
+        CoopJoeGrant g=grant;
+        if(n==1) sample.children[5].state=0;
+        if(n==2) ++sample.children[3].name_words[1];
+        if(n==3) sample.children[6].state=1;
+        if(n==4) ++sample.children[6].name_words[0];
+        if(n==5) ++g.generation;
+        if(n==6 || n>=16) CoopChainEvent(&r,34);
+        if(n==7) CoopChainEvent(&r,32);
+        if(n==8) {
+            ++w.connection_id;assert(CoopMissionHostRebind(&host,&w));
+        }
+        if(n==9) sample.child_count=6;
+        uint64_t observed=t+(n==10 ? 1501 : n==11 ? 500 : 1000);
+        assert(CoopJoeFollow(&a,n==12 ? NULL : &g,observed,n==13 ? 8 : 7,
+               2,1,&sample,n==14 ? 43 : 42)!=COOP_MISSION_APPLIED);
+        assert(!a.follow_ms && !a.garage_seen);
+        assert(CoopJoeFollow(&a,&grant,t+1000,7,2,1,&garage,42)!=COOP_MISSION_APPLIED);
+        if(n==7 || n==12) assert(!host.bound && !pump.pending.present);
+        else assert(host.bound && host.state.count==1 && host.state.revision==2 &&
+                    host.state.objectives[0].status==COOP_OBJECTIVE_DONE);
+        if(n>=16) {
+            CoopChainEvent(&r,35);
+            if(n==16) CoopChainEvent(&r,14);
+            assert(CoopJoeFollow(&a,n==17 ? NULL : &grant,t+1500,7,2,1,&garage,42)==COOP_MISSION_STALE);
+            assert(!host.bound && !pump.pending.present);
+        }
+    }
+}
 static void joe_loopback(Endpoint *h,Endpoint *g,ENetAddress *address,int replay) {
-    CoopQuestObservation q[3]={0};uint32_t ms[3]={0};joeframes(q,ms,replay);joe_guards(q,ms);
+    CoopQuestObservation q[3]={0};uint32_t ms[3]={0};joeframes(q,ms,replay);joe_guards(q,ms);joe_follow_guards(q,ms);
     CoopRestoreChain r={.generation=40};CoopJoeAttempt a={0};
     CoopMissionWithdraw(&h->state);
     assert(!CoopJoeInit(&a,&g->state,&g->pump,&r,h->scope.session_id));
@@ -174,6 +233,15 @@ static void joe_loopback(Endpoint *h,Endpoint *g,ENetAddress *address,int replay
         g->state.state.objectives[0].status==COOP_OBJECTIVE_DONE && h->state.acknowledged_revision==2);
     assert(CoopJoeGuestStatus(&g->state,&view,&local,ms[2])==COOP_OBJECTIVE_DONE);
     assert(local.phase==COOP_CHAIN_ACTIVE); /* display != engine apply */
+    /* A pause after a fully acknowledged result must not roll it back,
+       even when the next callback uses the disarmed Follow entry point. */
+    CoopChainEvent(&r,34);
+    assert(CoopJoeFollow(&a,&grant,ms[2]+100,7,2,1,&q[2],0)==COOP_MISSION_STALE);
+    CoopChainEvent(&r,35);
+    assert(CoopJoeObserve(&a,&grant,ms[2]+101,NULL)==COOP_MISSION_STALE);
+    assert(!a.follow_ms && !a.garage_seen && h->state.bound &&
+           h->state.state.revision==2 && h->state.acknowledged_revision==2 &&
+           h->state.state.objectives[0].status==COOP_OBJECTIVE_DONE && !h->pump.pending.present);
     uint64_t prior=joe_leave(h,g);
     joe_rejoin(h,g,address,prior);
     assert(!CoopJoeGuestStatus(&g->state,&view,&local,ms[2])); /* old connection */
@@ -218,6 +286,10 @@ static void joe_loopback(Endpoint *h,Endpoint *g,ENetAddress *address,int replay
     assert(CoopJoeObserve(&a,&grant,r.transition.observed_ms,NULL)==COOP_MISSION_APPLIED);settle(h,g);
     assert(g->state.state.count==1 && g->state.state.objectives[0].status==COOP_OBJECTIVE_FAILED);
     assert(CoopJoeGuestStatus(&g->state,&view,&local,ms[2])==COOP_OBJECTIVE_FAILED);
+    CoopChainEvent(&r,34);
+    assert(CoopJoeObserve(&a,&grant,ms[2]+1,NULL)==COOP_MISSION_STALE);
+    assert(h->state.bound && h->state.acknowledged_revision==2 &&
+           h->state.state.objectives[0].status==COOP_OBJECTIVE_FAILED);
     CoopChainEvent(&local,34);
     assert(!CoopJoeGuestStatus(&g->state,&view,&local,ms[2]));
     /* Guest leaves while Joe is ACTIVE. The host completes the goal while
@@ -285,9 +357,33 @@ static void joe_loopback(Endpoint *h,Endpoint *g,ENetAddress *address,int replay
     CoopChainSample(&local,finish,93,2,1,&q[1]);
     assert(CoopJoeGuestStatus(&g->state,&view,&local,finish)==COOP_OBJECTIVE_DONE);
     assert(h->state.acknowledged_revision==2 && g->state.state.revision==2);
+    /* A guest leaves during the simulated cutscene, while a validated
+       host continues to observe six completed children. Rejoin must get
+       Joe DONE and no garage until two fresh seven-child observations. */
+    uint64_t through=finish;
+    for(unsigned i=1;i<=204;++i) {
+        through+=500;
+        if(i==40) nonce=joe_leave(h,g);
+        if(i==150) {
+            joe_rejoin(h,g,address,nonce);
+            assert(g->state.state.revision==2 && g->state.state.count==1 &&
+                   g->state.state.objectives[0].status==COOP_OBJECTIVE_DONE);
+            grant.scope=h->scope;
+        }
+        assert(CoopJoeFollow(&a,&grant,through,7,2,1,&q[2],0)==COOP_MISSION_UNCHANGED);
+    }
+    CoopQuestObservation garage=q[2];garage.child_count=7;
+    garage.children[6].slot=6;garage.children[6].text_id=251010034;
+    assert(CoopQuestNameFromAscii("0251010034",10,garage.children[6].name_words));
+    assert(CoopJoeFollow(&a,&grant,through+500,7,2,1,&garage,714)==COOP_MISSION_UNCHANGED);
+    assert(h->state.state.revision==2 && !h->pump.pending.present);
+    assert(CoopJoeFollow(&a,&grant,through+1000,7,2,1,&garage,714)==COOP_MISSION_APPLIED);
+    settle(h,g);
+    assert(g->state.state.revision==3 && g->state.state.count==2 &&
+           g->state.state.objectives[1].id==714 && g->state.state.objectives[1].status==COOP_OBJECTIVE_ACTIVE);
     CoopChainEvent(&r,11);
     assert(CoopJoeObserve(&a,&grant,r.transition.observed_ms,NULL)==COOP_MISSION_STALE && !h->state.bound);
     assert(CoopMissionPumpWithdraw(&g->pump,&g->state) && !CoopMissionReady(&g->state));
-    printf("PASS Joe frames=%s local UDP active->done once ACK=2 rejoin=done replay=active stale_refused=1 simulated_failure=1 offline_done_next=1 late_admission=1 scope=synthetic engine_apply=0\n",
+    printf("PASS Joe frames=%s local UDP active->done once ACK=2 pause_persisted=1 rejoin=done replay=active stale_refused=1 simulated_failure=1 offline_done_next=1 late_admission=1 cutscene_rejoin=1 scope=synthetic engine_apply=0\n",
         replay ? "audited-stdin" : "synthetic");
 }

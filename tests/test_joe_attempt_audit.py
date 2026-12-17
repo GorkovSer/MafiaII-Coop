@@ -35,6 +35,88 @@ def run(text):
     return audit(io.BytesIO(text.encode()))
 
 
+def follow_frame(n, garage=False, baseline=False):
+    text = (frame(3).replace("sample=3 ", f"sample={n} ")
+            .replace("ms=301500 event=", f"ms={300000+n*500} event="))
+    text = text.replace("kind=3 before_ms=301000 after_ms=301500 slot=5 from_state=0 to_state=1",
+                        f"kind={1 if baseline else 2} before_ms=0 after_ms=0 slot=0 from_state=0 to_state=0")
+    if garage:
+        text = text.replace("children=6 ", "children=7 ").replace(
+            "quest_sample_end ",
+            f"quest_child sample={n} slot=6 text_id=251010034 state=0 name0=2772643565 name1=322606687\n"
+            "quest_sample_end ")
+    return text
+
+
+def with_context(text):
+    rows = []
+    garage = False
+    for row in text.splitlines():
+        rows.append(row)
+        if row.startswith("quest_observation "):
+            garage = "children=7 " in row
+        if row.startswith("quest_sample_end "):
+            index = int(row.split()[1].split("=")[1])
+            tick = 300000 + index * 500
+            lock = int(index >= 3 and not garage)
+            xyz = "0.00000,0.00000,0.00000"
+            rows.append(f"script_progress ms={tick} event=3 epoch=1 load_starts=1 load_phase=2 initialized=1 "
+                        "loaded=1 paused=0 status=5 world_verified=0 checkpoint_verified=0 mission_number=2 mission_part=1")
+            rows.append(f"player_control status=3 mode={10*lock} native_lock_query={lock} ownership_verified=0")
+            rows.append(f"player_sample ms={tick+50} epoch=1 guid=12 xyz={xyz} model_valid=1 model={xyz} "
+                        "heading_valid=1 heading=0.000000")
+    return "\n".join(rows) + "\n"
+
+
+def route(text):
+    return audit(io.BytesIO(with_context(text).encode()), followup=True)
+
+
+class FollowupTests(unittest.TestCase):
+    def setUp(self):
+        self.begin = START + frame(1) + frame(2) + phase(8) + frame(3)
+        self.cut = follow_frame(4)
+        self.garage = follow_frame(5, True, True) + follow_frame(6, True)
+
+    def test_delayed_activation_only_after_complete_coverage(self):
+        report, rows = route(self.begin + self.cut + self.garage + STOP)
+        self.assertTrue(report["restore_covered_garage"])
+        self.assertEqual(report["garage_delay_ms"], 1000)
+        self.assertEqual([len(s.split()) for s in rows.splitlines()], [1, 35, 35, 35, 35, 40, 40])
+        self.assertNotIn("91122", rows)
+        report, rows = route(self.begin + self.cut + STOP + self.garage)
+        self.assertTrue(report["garage_active_candidate"])
+        self.assertFalse(report["restore_covered_garage"])
+        self.assertIsNone(rows)
+        self.assertFalse(report["world_verified"])
+
+    def test_context_required_on_every_sample(self):
+        trace = with_context(self.begin + self.cut + self.garage + STOP)
+        for bad in (trace.replace("mission_part=1", "mission_part=2", 1),
+                    trace.replace("guid=12", "guid=15", 1),
+                    trace.replace("epoch=1", "epoch=2", 2),
+                    trace.replace("model_valid=1", "model_valid=0", 1),
+                    trace.replace("load_starts=1", "load_starts=2", 1),
+                    trace.replace("mode=10 native_lock_query=1", "mode=0 native_lock_query=0"),
+                    trace.replace("mode=0 native_lock_query=0", "mode=10 native_lock_query=1"),
+                    trace.replace("player_control", "missing", 1),
+                    trace.replace("ms=301550", "ms=301450")):
+            with self.subTest(bad=bad[:50]), self.assertRaises(ValueError):
+                audit(io.BytesIO(bad.encode()), followup=True)
+
+    def test_no_cross_attempt_or_unstable_append(self):
+        for bad in (self.garage.replace("251010034", "251010032"),
+                    self.garage.replace("name0=2772643565", "name0=2772643566"),
+                    self.garage.replace("slot=6 text_id=251010034 state=0", "slot=6 text_id=251010034 state=1"),
+                    self.garage.replace("thread=91122", "thread=1"), follow_frame(5, True, True),
+                    self.garage.replace("ms=303000 ", "ms=304000 "),
+                    "observer=game_paused value=1 thread=91122 detail=0\n" + self.garage,
+                    "observer=mission_close value=1 thread=91122 detail=0\n" + self.garage,
+                    follow_frame(5, True, True) + follow_frame(6)):
+            with self.subTest(bad=bad[:100]), self.assertRaises(ValueError):
+                route(self.begin + self.cut + bad + STOP)
+
+
 class AttemptTests(unittest.TestCase):
     def setUp(self):
         self.frames = frame(1) + frame(2) + frame(3)

@@ -54,6 +54,9 @@ void CoopChainEvent(CoopRestoreChain *s,unsigned event) {
         break;
     case 4:case 34:case 35:
         if(s->phase==COOP_CHAIN_RETURNED || s->phase==COOP_CHAIN_ACTIVE) reset_sample(s);
+        else if(s->phase==COOP_CHAIN_FINISHED || s->phase==COOP_CHAIN_FAILED) {
+            CoopChainClose(s);s->terminal_paused=1;
+        }
         break;
     case 11:case 12:case 14:case 20:case 21:case 39:
         CoopChainClose(s);break;

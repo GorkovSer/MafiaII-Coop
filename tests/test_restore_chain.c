@@ -59,7 +59,10 @@ int main(void) {
     ambiguous=s;ambiguous.transition.selected.slot=3;
     assert(!CoopChainJoeFresh(&ambiguous,601));
     CoopChainSample(&s,851,7,2,1,&q);assert(s.phase==COOP_CHAIN_FINISHED && s.generation==1);
-    load(&s,1);assert(s.generation==2);
+    CoopChainEvent(&s,34);assert(!s.phase && s.terminal_paused && !CoopChainJoeFresh(&s,852));
+    CoopChainEvent(&s,35);assert(s.terminal_paused);
+    ambiguous=s;CoopChainEvent(&ambiguous,14);assert(!ambiguous.terminal_paused);
+    load(&s,1);assert(s.generation==2 && !s.terminal_paused);
     CoopChainSample(&s,101,7,2,1,&q);assert(!s.phase);
     active(&s);q.children[5].state=2;CoopChainSample(&s,601,7,2,1,&q);assert(s.phase==COOP_CHAIN_FAILED);
     active(&s);CoopChainEvent(&s,34);CoopChainEvent(&s,35);

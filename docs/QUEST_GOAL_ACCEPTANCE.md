@@ -1,5 +1,74 @@
 # Natural goal: owner-thread transition observed
 
+## 2026-12-17: one native Continue through Joe and the garage prompt
+
+Two separate single-player runs, native source 0c09f66 (same tree as local
+a17fca2); isolated approved save, windowed DISPLAY2, per-process mute armed
+before launch. Network off. No teleport, goal write or cutscene skip.
+
+- On both runs the HUD showed **Отправляйтесь к Джо**. A single request, SAVE
+  read, outer call, load callbacks, current player and active six-slot history
+  preceded the natural finish of the second same-name child (slot 5, not 3).
+  The restore reducer reached phase 8 and the separate observation stream
+  changed 0→1 once. The game played a cutscene, returned control and displayed
+  **Следуйте за Джо в его гараж** with slot 6 (251010034) active. This records
+  real activation, NOT completion of the garage objective.
+- In the first run the two SAVE/restore monitors were removed after Joe but
+  before the cutscene ended. The local transition was valid, and the next
+  goal appeared 102.5 seconds later, but the longer route was rightly refused.
+- In the second run both monitors stayed installed through the first two
+  matching active garage observations. The delay was 103.031 seconds. Both
+  slots were restored on request after these events. Both runs exited via
+  normal quit, game/launcher 0/0, original profile changes 0, no avatar.
+  No game was run with the subsequent terminal-pause guard in this change.
+
+### Reproduce two separate test processes, not two games
+
+1. Build with `tests/test-mission-enet.ps1 -Toolchain <pinned LLVM-MinGW>`.
+   Run `python -B tests/run_joe_pair.py build/mission-enet/test_mission_enet-O2.exe`
+   (repeat with O0). Synthetic fixtures need no private inputs.
+2. For an owned **closed** log from an isolated combined Continue, first run
+   `python -B scripts/joe_attempt_audit.py <private-log> --garage`. Add
+   `--private-log <private-log>` to the pair command only if both monitors
+   span the whole route. The stricter route checks each interim quest and
+   corresponding script/player/control sample, stable chapter/part, load,
+   local player, no pause/reload, cutscene lock and return. It rejects
+   unexpected shapes rather than filling gaps; this is not a general parser
+   for other saves or frame cadences. Only the host fixture receives the
+   normalized local observations through private file-backed stdin.
+3. Two distinct processes use ENet on an ephemeral loopback port, never
+   Radmin or the installed game. Each has a separate journal/baseline. The
+   host must receive each ACK before proceeding; the guest sees revision 1
+   (Joe active), 2 (Joe done, next unknown), 3 (Joe done, garage active).
+   In the second recording 210 snapshots replayed at O0/O2. Timestamps are
+   relative; the fixture does not sleep for the cutscene. Its canonical ID
+   mapping, fresh grant and simulated guest observations remain synthetic.
+   The guest's own simulated local Joe remains ACTIVE. No HUD, engine change,
+   unlock or reward on a guest is inferred from the journal.
+
+`CoopJoeFollow` handles the later activation separately from a truly
+simultaneous batch. It checks the six completed children against the host
+terminal record, then requires two consecutive seven-child observations
+with an independently supplied ID. Lost context or pauses during this
+interval prevent a fabricated activation. Peer replacement under the same
+verified host attempt preserves the journal but discards partial evidence.
+A separate loopback fixture disconnects and rejoins during the simulated
+cutscene and verifies recovery of DONE before the next activation.
+
+Pause regression (fixture only): after ACK 2, event 34 and the next
+follow-up previously cleared the ledger and reset the ACK to zero. A
+terminal pause now records an explicit reason for closing local evidence.
+The ledger survives pause/resume only for an already accepted result under
+the same verified attempt. The test checks ACK 2, rejoin, a failed outcome,
+and that an interrupted garage sample cannot be reused. Teardown, a new
+request or grant loss still withdraws the old scope even after disarming.
+
+The gameplay network remains unchanged and the diagnostic restore option
+still forbids networking. Before production: supply independently verified
+physical identity and per-instance grants on both actual games, exercise
+withdrawal through loading and pause, then check the guest display and
+native effect separately. Never treat this recording as a live authority.
+
 ## 2026-12-17: Joe host adapter and guest read model, NOT game apply
 
 `src/coop/joe_attempt.c` is linked to the standalone mission ENet fixture,
