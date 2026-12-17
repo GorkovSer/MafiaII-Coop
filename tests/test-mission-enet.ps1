@@ -10,6 +10,10 @@ $out=Join-Path $root $OutputDirectory
 $sources=@(foreach($name in @('mission_state','mission_wire','mission_replica','mission_inbox','mission_pump','mission_outbox','mission_enet','mission_send_policy','mission_fence')) {
     Join-Path $root ('src/coop/'+$name+'.c')
 })
+$sources+=Join-Path $root 'src/coop/joe_attempt.c'
+foreach($name in @('restore_chain','quest_name','quest_transition','quest_observation','script_progress')){
+    $sources+=Join-Path $root ("src/game/$name.c")
+}
 foreach($optimization in @('-O0','-O2')) {
     $exe=Join-Path $out ('test_mission_enet'+$optimization+'.exe')
     & $cc -std=c11 -Wall -Wextra -Werror -static $optimization `
@@ -18,5 +22,7 @@ foreach($optimization in @('-O0','-O2')) {
     if($LASTEXITCODE -ne 0){throw 'Mission ENet fixture build failed'}
     & $exe
     if($LASTEXITCODE -ne 0){throw 'Mission ENet fixture failed'}
+    & $exe --joe
+    if($LASTEXITCODE -ne 0){throw 'Joe host journal fixture failed'}
 }
 Write-Output 'Loopback UDP and synthetic gates only; no Mafia, negotiated live session or two-PC acceptance.'

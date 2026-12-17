@@ -50,7 +50,7 @@ $playerControlSource=Join-Path $root 'src/game/player_control.c'
 $scriptMoveSource=Join-Path $root 'src/game/script_move.c'
 $scriptStateSource=Join-Path $root 'src/game/script_move_state.c'
 $netLink=@('-I',(Join-Path $root 'third_party/enet/include'),(Join-Path $out 'enet.a'),'-lws2_32','-lwinmm','-lbcrypt')
-& $cc @common (Join-Path $root 'tests/test_mission_enet.c') @missionSources (Join-Path $root 'src/coop/mission_enet.c') -o (Join-Path $out 'test_mission_enet.exe') @netLink
+& $cc @common (Join-Path $root 'tests/test_mission_enet.c') @missionSources (Join-Path $root 'src/coop/mission_enet.c') (Join-Path $root 'src/coop/joe_attempt.c') @chainDeps -o (Join-Path $out 'test_mission_enet.exe') @netLink
 if($LASTEXITCODE -ne 0){throw 'Mission ENet adapter fixture build failed'}
 & $cc @common -shared (Join-Path $root 'src/probe/probe.c') '-Wl,--kill-at' -o (Join-Path $out 'coop_probe.dll')
 if ($LASTEXITCODE -ne 0) { throw 'Probe DLL build failed' }

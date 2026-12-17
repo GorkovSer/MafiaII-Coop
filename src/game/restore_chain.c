@@ -33,7 +33,7 @@ void CoopChainOuter(CoopRestoreChain *s,uint32_t id) {
     else s->phase=COOP_CHAIN_RESTORING;
 }
 static void reset_sample(CoopRestoreChain *s) {
-    s->phase=COOP_CHAIN_RETURNED;
+    s->phase=COOP_CHAIN_RETURNED;s->terminal_from_ms=0;
     s->player=0;
     CoopQuestTransitionInit(&s->transition,1000);
 }
@@ -98,14 +98,34 @@ void CoopChainSample(CoopRestoreChain *s,uint64_t now,uint32_t player,
     CoopQuestTransitionEvidence change;
     CoopQuestTransitionResult result=CoopQuestTransitionObserve(&s->transition,
         COOP_QUEST_OBSERVATION_OBSERVED,q,"0251010003",10,now,s->generation,1,&change);
-    if(s->phase==COOP_CHAIN_ACTIVE && result==COOP_QUEST_TRANSITION_FINISHED)
-        s->phase=COOP_CHAIN_FINISHED;
-    else if(s->phase==COOP_CHAIN_ACTIVE && result==COOP_QUEST_TRANSITION_FAILED)
-        s->phase=COOP_CHAIN_FAILED;
-    else if(q->children[5].state) {
+    if(s->phase==COOP_CHAIN_ACTIVE && (result==COOP_QUEST_TRANSITION_FINISHED ||
+       result==COOP_QUEST_TRANSITION_FAILED)) {
+        s->terminal_from_ms=change.before_ms;
+        s->phase=result==COOP_QUEST_TRANSITION_FINISHED ? COOP_CHAIN_FINISHED : COOP_CHAIN_FAILED;
+    } else if(q->children[5].state) {
         /* No stable active baseline before a terminal value. Do not interpret
            an in-place regression after this as a new attempt. */
         CoopChainClose(s);
     } else s->phase=result==COOP_QUEST_TRANSITION_UNCHANGED ?
         COOP_CHAIN_ACTIVE : COOP_CHAIN_RETURNED;
+}
+
+int CoopChainJoeFresh(const CoopRestoreChain *s,uint64_t now) {
+    if(!s || !s->generation || !s->player || !s->id || s->operation ||
+       (s->mode!=1 && s->mode!=2)) return 0;
+    uint32_t expected;
+    switch(s->phase) {
+    case COOP_CHAIN_ACTIVE: expected=0;break;
+    case COOP_CHAIN_FINISHED: expected=1;break;
+    case COOP_CHAIN_FAILED: expected=2;break;
+    default:return 0;
+    }
+    const CoopQuestTransition *t=&s->transition;
+    if(!t->have_previous || t->continuity!=s->generation || t->max_gap_ms!=1000 ||
+       t->observed_ms<=s->returned || now<t->observed_ms || now-t->observed_ms>1000 ||
+       !joe_history(&t->previous) || t->selected.state!=expected ||
+       memcmp(&t->selected,&t->previous.children[5],sizeof(t->selected))) return 0;
+    if(!expected) return !s->terminal_from_ms;
+    return s->terminal_from_ms>s->returned && s->terminal_from_ms<t->observed_ms &&
+        t->observed_ms-s->terminal_from_ms<=1000;
 }

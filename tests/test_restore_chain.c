@@ -51,6 +51,13 @@ int main(void) {
     CoopQuestObservation q=joe();
     active(&s);q.children[5].state=1;
     CoopChainSample(&s,601,7,2,1,&q);assert(s.phase==COOP_CHAIN_FINISHED);
+    assert(s.terminal_from_ms==351 && CoopChainJoeFresh(&s,601) && CoopChainJoeFresh(&s,1601));
+    assert(!CoopChainJoeFresh(&s,600) && !CoopChainJoeFresh(&s,1602));
+    CoopRestoreChain ambiguous=s;
+    ambiguous.transition.previous.children[3].state=0;
+    assert(!CoopChainJoeFresh(&ambiguous,601));
+    ambiguous=s;ambiguous.transition.selected.slot=3;
+    assert(!CoopChainJoeFresh(&ambiguous,601));
     CoopChainSample(&s,851,7,2,1,&q);assert(s.phase==COOP_CHAIN_FINISHED && s.generation==1);
     load(&s,1);assert(s.generation==2);
     CoopChainSample(&s,101,7,2,1,&q);assert(!s.phase);

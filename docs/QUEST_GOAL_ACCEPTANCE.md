@@ -1,5 +1,47 @@
 # Natural goal: owner-thread transition observed
 
+## 2026-12-17: Joe host adapter and guest read model, NOT game apply
+
+`src/coop/joe_attempt.c` is linked to the standalone mission ENet fixture,
+not to the game's protocol-3 dispatcher. It consumes one live, same-owner
+restore reducer and an **independent** grant for this load and goal instance.
+The owner allocates a new host epoch at request, before SAVE reads. A local
+generation alone cannot grant admission. The host journal must be separately
+bound to an approved session/connection/world/epoch/key. A matched active
+snapshot is mandatory. Resolve requires the precise last adjacent sample,
+the same goal and ledger revision, and the current observation tick.
+Failure cannot advance. Success with an independently mapped next goal can
+commit both in one snapshot. In the recorded fragment we have no such next
+mapping, so only the original goal is resolved. Missing approval or stale
+sample on an armed attempt withdraws the model.
+
+The caller must close the external send/receive gate and retire outstanding
+network tickets on physical withdrawal. A local pump reset does not cancel a
+queued ENet packet. On peer loss alone, retain the host journal and retire
+transport only. Remap the guest's own local generation after a fresh baseline.
+GuestStatus returns only the host record to display; a local active goal can
+coexist with a host DONE record. No reward, new objective, native mutation or
+engine success is inferred from a transport ACK. No live grant producer yet.
+
+Reproduction:
+1. `tests/test-mission-enet.ps1 -Toolchain <pinned LLVM-MinGW>` runs x86 O0/O2
+   loopback with ordinary mission traffic and `--joe` synthetic snapshots.
+2. Optional, private local evidence only:
+   `python scripts/joe_replay_frames.py <private-probe.log> | <test_mission_enet.exe> --joe-frames`.
+   The streaming auditor checks the entire log and requires one natural
+   terminal transition, two preceding active observations, full slot history
+   and consistent callbacks. The fixture validates name words independently.
+   Three rows are a regression input, never canonical scope or new gameplay.
+
+Both variants passed using synthetic authority and real loopback UDP. With
+the Dec 3 owner samples 32–34, the isolated journal recorded ACTIVE→DONE once,
+guest ACK revision 2, actual peer disconnect/reconnect and full recovery,
+then ACTIVE in a simulated new attempt on the same save. Delayed old reliable
+snapshot and ACK were rejected by both adapters. Failure and next-goal cases
+are synthetic. x86 native build, test-probe, test-network and 196 Python tests
+passed. No profiles or raw rows included. The later load trace and historical
+goal were NOT from one run; do not report a verified physical checkpoint.
+
 ## Accepted named owner observation, 2026-12-03
 
 Nativebd046a9, isolated session20261203-014353-058. Quiet/windowed DISPLAY2,

@@ -5,6 +5,8 @@ $root=Split-Path $PSScriptRoot -Parent
 if($LASTEXITCODE -ne 0){throw 'Coherent mailbox clock fixture failed'}
 & (Join-Path (Join-Path $root $BuildDirectory) 'test_mission_enet.exe')
 if($LASTEXITCODE -ne 0){throw 'Mission loopback UDP fixture failed'}
+& (Join-Path (Join-Path $root $BuildDirectory) 'test_mission_enet.exe') --joe
+if($LASTEXITCODE -ne 0){throw 'Joe host journal loopback fixture failed'}
 $exe=Join-Path (Join-Path $root $BuildDirectory) 'session_peer.exe'
 & (Join-Path (Join-Path $root $BuildDirectory) 'test_wire.exe')
 if($LASTEXITCODE -ne 0) {throw 'Wire tests failed'}

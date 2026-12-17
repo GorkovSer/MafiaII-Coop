@@ -185,11 +185,13 @@ static void retired_batch(Endpoint *h,Endpoint *g,const ENetAddress *address) {
     settle(h,g);
     assert(g->state.accepted_baseline==h->watch_resync_nonce && g->state.state.revision==47);
 }
+#include "joe_loopback.h"
 int main(int argc,char **argv) {
+    int joe=argc==2 && (!strcmp(argv[1],"--joe") || !strcmp(argv[1],"--joe-frames"));
     /* Optional local relay path: bind host to argv1 and connect guest to argv2.
        These are synthetic fixture endpoints, never the installed game's port. */
     uint16_t bind_port=0,relay_port=0;
-    if(argc!=1 && (argc!=3 || !port_number(argv[1],&bind_port) ||
+    if(!joe && argc!=1 && (argc!=3 || !port_number(argv[1],&bind_port) ||
         !port_number(argv[2],&relay_port) || bind_port==relay_port)) return 2;
     if(relay_port) exchange_timeout_ms=15000;
     assert(!enet_initialize());
@@ -207,6 +209,11 @@ int main(int argc,char **argv) {
     while((!h.peer || h.peer->state!=ENET_PEER_STATE_CONNECTED || g.peer->state!=ENET_PEER_STATE_CONNECTED) &&
         GetTickCount64()<deadline) {service(&h); service(&g); Sleep(1);}
     assert(h.peer && h.peer->state==ENET_PEER_STATE_CONNECTED && g.peer->state==ENET_PEER_STATE_CONNECTED);
+    if(joe) {
+        joe_loopback(&h,&g,&address,!strcmp(argv[1],"--joe-frames"));
+        enet_peer_disconnect_now(h.peer,0); enet_peer_disconnect_now(g.peer,0);
+        enet_host_destroy(h.host); enet_host_destroy(g.host); enet_deinitialize(); return 0;
+    }
     CoopMissionPacket p={0}; p.type=COOP_MISSION_SNAPSHOT;
     assert(CoopMissionExport(&h.state,&p.payload.snapshot));
     unsigned char bytes[COOP_MISSION_WIRE_MAX]; size_t length=CoopMissionEncode(&p,bytes,sizeof(bytes));

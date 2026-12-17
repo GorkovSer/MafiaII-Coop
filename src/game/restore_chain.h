@@ -13,7 +13,7 @@ typedef enum {
 typedef struct {
     CoopChainPhase phase;
     uint32_t generation, id, mode, operation, player;
-    uint64_t returned, next_sample;
+    uint64_t returned, next_sample, terminal_from_ms;
     CoopQuestTransition transition;
 } CoopRestoreChain;
 
@@ -30,4 +30,7 @@ void CoopChainEvent(CoopRestoreChain *s,unsigned event);
 void CoopChainReturn(CoopRestoreChain *s,uint32_t id,unsigned result,uint64_t now);
 void CoopChainSample(CoopRestoreChain *s,uint64_t now,uint32_t player,
     uint32_t chapter,uint32_t part,const CoopQuestObservation *quest);
+/* An intact, recent local candidate, never authorization. A frozen terminal
+   expires too. now_ms is the current owner observation clock. */
+int CoopChainJoeFresh(const CoopRestoreChain *s,uint64_t now_ms);
 #endif
