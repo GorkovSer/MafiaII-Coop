@@ -62,6 +62,7 @@ static int count_rows(const wchar_t *log,const char *needle) {
     if(ok) {char *hit=text;while((hit=strstr(hit,needle))!=NULL){count++;hit+=strlen(needle);}}
     free(text);CloseHandle(h);return ok ? count : -1;
 }
+int CoopTelemetryJoeMatches(uint64_t at,uint32_t load,uint32_t status);
 static void tick(ULONGLONG t) {CoopTelemetryTestSetNow(t);CoopTelemetryEvent(3);}
 static void start_load(void) {CoopTelemetryEvent(32);CoopTelemetryEvent(9);CoopTelemetryEvent(10);CoopTelemetryEvent(13);CoopTelemetryEvent(33);}
 int CoopTelemetryFixtureJoe(void) {
@@ -79,12 +80,14 @@ int CoopTelemetryFixtureJoe(void) {
     enabled=1;CHECK(make_inputs());
     CHECK(CoopTelemetryStart(log)==0);start_load();
     tick(1000);CHECK(count_rows(log,"joe_local_observation")==0);
-    tick(1500);
+    CHECK(CoopTelemetryJoeMatches(0,0,0));tick(1500);CHECK(CoopTelemetryJoeMatches(1500,1,1));
     CHECK(count_rows(log,"status=active load_starts=1 observer_only=1 shared_attempt_verified=0 guest_applied=0 ms=1500\r\n")==1);
     set(&local_quest,0x6500,12,1);tick(2000);
     CHECK(count_rows(log,"status=done load_starts=1 observer_only=1 shared_attempt_verified=0 guest_applied=0 ms=2000\r\n")==1);
+    CHECK(CoopTelemetryJoeMatches(2000,1,2));
     CoopTelemetryTestSetNow(2001);CoopTelemetryEvent(34);CoopTelemetryEvent(35);
     CHECK(count_rows(log,"status=withdrawn load_starts=1")==1);
+    CHECK(CoopTelemetryJoeMatches(2001,1,0));
     /* Reload identical six-child history. A foreign pause/unpause entirely
        between current-owner samples must close this ambiguous series. */
     start_load();set(&local_quest,0x6500,12,0);tick(2500);tick(3000);
@@ -97,6 +100,7 @@ int CoopTelemetryFixtureJoe(void) {
     set(&local_quest,0x6500,12,2);tick(5000);
     CHECK(count_rows(log,"status=failed load_starts=3")==1);
     CHECK(count_rows(log,"status=withdrawn load_starts=3")==1); /* budget */
+    CHECK(CoopTelemetryJoeMatches(5000,3,0));
     tick(5500);CHECK(count_rows(log,"status=failed load_starts=3")==1);
     CoopTelemetryEvent(39);
     CHECK(DeleteFileW(log) && DeleteFileW(ini) && RemoveDirectoryW(dir));

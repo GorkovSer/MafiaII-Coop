@@ -1,6 +1,8 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include "game_bridge.h"
+#include "host_view_log.h"
+#include "host_view_opt.h"
 #include "session.h"
 #include "visual_build.h"
 #include <stdio.h>
@@ -15,7 +17,19 @@ static struct {uint32_t epoch; int active; float xyz[3], heading;
     uint32_t heading_valid; ULONGLONG published, discontinuity;} latest;
 static struct {uint32_t epoch; unsigned char key[32]; ULONGLONG published, revision;} loaded_world;
 static CoopRemoteSnapshot remote;
-static int visual_mode;
+static int visual_mode,joe_observer_configured,joe_view_opt_in;
+static struct {uint64_t at;uint32_t load,status;} joe_mailbox;
+void CoopNetworkSetJoeObserverConfigured(int enabled) {joe_observer_configured=enabled==1;} /* Before worker startup. */
+void CoopNetworkPublishHostJoe(uint64_t at,uint32_t load,uint32_t status) {
+    /* Deliberately separate from pose/world/mission mailboxes. Never touches an engine object. */
+    if(!worker || !visual_mode || !joe_view_opt_in || session.role!=COOP_HOST || !at)return;
+    if(!load || status>COOP_VIEW_FAILED)status=0;
+    AcquireSRWLockExclusive(&mailbox_lock);
+    if(at>joe_mailbox.at || (at==joe_mailbox.at && !status)) {
+        joe_mailbox.at=at;joe_mailbox.load=status ? load : 0;joe_mailbox.status=status;
+    }
+    ReleaseSRWLockExclusive(&mailbox_lock);
+}
 static unsigned char visual_key[32];
 static void log_event(void *context, const char *event) {
     (void)context;
@@ -27,7 +41,14 @@ static void log_event(void *context, const char *event) {
        UTC comparison still requires synchronized system clocks. */
     unsigned long long utc_ms=(utc.QuadPart-116444736000000000ULL)/10000;
     char line[256];
-    int size = snprintf(line, sizeof(line), "network=%s thread=%lu sent=%lu received=%lu ms=%llu utc_ms=%llu\r\n", event,
+    int size;
+    uint64_t now=GetTickCount64();
+    if(!strcmp(event,"host_view_scope")) {
+        size=CoopHostViewFormatScope(line,sizeof(line),session.session,session.connections,now);
+    } else if(!strcmp(event,"host_view_row")) {
+        size=CoopHostViewFormatRow(line,sizeof(line),session.session,session.connections,now,
+                                   session.view.deadline,session.view.load_floor,session.view.status);
+    } else size = snprintf(line, sizeof(line), "network=%s thread=%lu sent=%lu received=%lu ms=%llu utc_ms=%llu\r\n", event,
         (unsigned long)GetCurrentThreadId(), (unsigned long)session.sent_states, (unsigned long)session.received_states,
         (unsigned long long)GetTickCount64(),utc_ms);
     if (size <= 0 || (size_t)size >= sizeof(line)) return;
@@ -48,6 +69,7 @@ static DWORD WINAPI network_worker(void *context) {
         float xyz[3]; memcpy(xyz, latest.xyz, sizeof(xyz));
         float heading = latest.heading;
         uint32_t heading_valid = latest.heading_valid;
+        uint64_t joe_at=joe_mailbox.at;uint32_t joe_load=joe_mailbox.load,joe_status=joe_mailbox.status;
         uint32_t world_epoch = loaded_world.epoch;
         unsigned char world_key[32]; memcpy(world_key, loaded_world.key, 32);
         uint64_t world_observed = loaded_world.published;
@@ -63,6 +85,7 @@ static DWORD WINAPI network_worker(void *context) {
         CoopSessionWorld(&session, world_fresh ? world_epoch : 0, world_fresh ? world_key : NULL);
         CoopSessionPublishPose(&session, epoch, active ? xyz : NULL,
             active && heading_valid ? &heading : NULL);
+        if(joe_view_opt_in && session.role==COOP_HOST) CoopSessionHostView(&session,joe_at,joe_load,joe_status);
         CoopSessionTick(&session);
         uint64_t published = GetTickCount64();
         uint32_t age = CoopSessionRemoteAge(&session, enet_time_get());
@@ -103,6 +126,7 @@ static DWORD WINAPI network_worker(void *context) {
 }
 int CoopNetworkStart(const wchar_t *log_path) {
     if (!log_path || wcslen(log_path) >= MAX_PATH) return 1;
+    joe_view_opt_in=0;
     wcscpy(evidence, log_path);
     wchar_t ini[MAX_PATH]; wcscpy(ini, log_path);
     wchar_t *tail = wcsrchr(ini, L'\\');
@@ -118,6 +142,9 @@ int CoopNetworkStart(const wchar_t *log_path) {
     UINT visual = GetPrivateProfileIntW(L"network",L"visual_only",0,ini);
     if(visual>1) return 2;
     visual_mode=visual==1;
+    wchar_t opt[8];
+    DWORD consent_length=GetPrivateProfileStringW(L"network",L"host_joe_spectator",L"0",opt,8,ini);
+    joe_view_opt_in=CoopHostViewConsent(visual_mode,joe_observer_configured,opt,consent_length);
     if(visual_mode) {
         wchar_t key[66];
         GetPrivateProfileStringW(L"network",L"scene_key",L"",key,66,ini);
@@ -147,7 +174,9 @@ int CoopNetworkStart(const wchar_t *log_path) {
     config.role = !wcscmp(role, L"host") ? COOP_HOST : !wcscmp(role, L"guest") ? COOP_GUEST : 0;
     if (!port || port > 65535) return 2;
     config.address = ascii_address; config.port = (uint16_t)port; config.capabilities = COOP_CAP_TELEMETRY;
-    if(visual_mode) config.capabilities|=COOP_CAP_VISUAL_SCENE;
+    if(visual_mode) config.capabilities|=COOP_CAP_VISUAL_SCENE|COOP_CAP_HOST_VIEW;
+    config.share_host_view=joe_view_opt_in && config.role==COOP_HOST;
+    config.request_host_view=joe_view_opt_in && config.role==COOP_GUEST;
     config.auto_reconnect=visual_mode && config.role==COOP_GUEST;
     config.module_version=COOP_MODULE_VERSION;
     if(visual_mode) {
@@ -156,7 +185,7 @@ int CoopNetworkStart(const wchar_t *log_path) {
     int result = CoopSessionStart(&session, &config, log_event, NULL);
     if (result) {log_event(NULL, "start_failed"); return result;}
     memset(&latest, 0, sizeof(latest)); memset(&remote, 0, sizeof(remote));
-    memset(&loaded_world, 0, sizeof(loaded_world));
+    memset(&loaded_world, 0, sizeof(loaded_world));memset(&joe_mailbox,0,sizeof(joe_mailbox));
     stop_event = CreateEventW(NULL, TRUE, FALSE, NULL);
     if (!stop_event) {CoopSessionStop(&session); return 6;}
     worker = CreateThread(NULL, 0, network_worker, NULL, 0, NULL);

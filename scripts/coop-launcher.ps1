@@ -158,14 +158,20 @@ $layout.Controls.Add($grid,0,2)
 $help=New-Text ''
 $help.MaximumSize=New-Object Drawing.Size(620,0);$help.ForeColor=$muted
 $layout.Controls.Add($help,0,3)
-$scope=New-Text 'В игре оба выбирают «Продолжить». Используется контрольное сохранение; текущий прогресс хоста не передаётся. Общие миссии и бой пока не поддерживаются.'
+$scope=New-Text 'В игре оба выбирают «Продолжить». Используется контрольное сохранение. Сохранение хоста не переносится; задания в игре гостя не меняются. Совместный бой пока не поддерживается.'
 $scope.MaximumSize=New-Object Drawing.Size(620,0);$scope.ForeColor=$muted
 $layout.Controls.Add($scope,0,4)
 $joePreview=New-Object Windows.Forms.CheckBox
 $joePreview.AutoSize=$true;$joePreview.Checked=$false
-$joePreview.Text='Показывать в лаунчере локальное состояние цели «Отправляйтесь к Джо» (тест)'
-$joePreview.AccessibleName=$joePreview.Text
-$layout.Controls.Add($joePreview,0,5)
+$joeLocalPreview=New-Object Windows.Forms.CheckBox
+$joeLocalPreview.AutoSize=$true;$joeLocalPreview.Checked=$false
+$joeLocalPreview.Text='Показывать статус цели «Отправляйтесь к Джо» на этом ПК'
+$joeLocalPreview.AccessibleName=$joeLocalPreview.Text
+$joeOptions=New-Object Windows.Forms.FlowLayoutPanel
+$joeOptions.FlowDirection='TopDown';$joeOptions.AutoSize=$true;$joeOptions.WrapContents=$false
+$joeOptions.BackColor=[Drawing.Color]::Transparent
+$joeOptions.Controls.Add($joeLocalPreview);$joeOptions.Controls.Add($joePreview)
+$layout.Controls.Add($joeOptions,0,5)
 $start=New-Object Windows.Forms.Button
 $start.Dock='Fill';$start.Height=46;$start.FlatStyle='Flat';$start.BackColor=$accent
 $start.FlatAppearance.BorderSize=0
@@ -226,6 +232,7 @@ $role.add_SelectedIndexChanged({
         $help.Text='Ты гость: введи IP друга из Radmin. Можно открыть игру до хоста. Подключение автоматическое, когда хост появится в сети.'
         $start.Text='Подключиться и запустить игру'
     }
+    Set-CoopJoePreviewRole $joePreview ($role.SelectedIndex -eq 0)
     $script:previousRole=$role.SelectedIndex
 })
 $role.SelectedIndex=if($saved -and $saved.role -eq 'guest'){1}else{0}
@@ -301,7 +308,7 @@ $start.add_Click({
         $script:runDirectory=Join-Path $root "work/launcher-runs/$stamp"
         New-Item -ItemType Directory -Path $script:runDirectory -Force | Out-Null
         $request=@{schema=1;role=$roleName;address=$ipText;
-            game_directory=$directory;build_directory=$build;local_joe_preview=[bool]$joePreview.Checked}
+            game_directory=$directory;build_directory=$build;local_joe_preview=[bool]$joeLocalPreview.Checked;host_joe_spectator=[bool]$joePreview.Checked}
         $requestPath=Join-Path $script:runDirectory 'request.json'
         # The worker must see a complete request. Remembering preferences is
         # optional: a locked settings file must not prevent a valid session.
@@ -319,7 +326,7 @@ $start.add_Click({
         catch {[void](Write-CoopFailureReport -Root $root -Failure $_ -Kind 'launcher-active-reference' -SessionDirectory $script:runDirectory)}
         $script:liveState=New-CoopLiveState
         $script:statusReadFailures=0;$script:statusWarningLogged=$false
-        foreach($control in @($start,$role,$address,$gamePath,$browse,$findGame,$joePreview)){$control.Enabled=$false}
+        foreach($control in @($start,$role,$address,$gamePath,$browse,$findGame,$joeLocalPreview,$joePreview)){$control.Enabled=$false}
         $logs.Enabled=$true;$status.ForeColor=$muted
         $status.Text='Запуск мода… В игре пропусти интро двумя Escape и выбери «Продолжить». Сам запуск ещё не подтверждает соединение с другом.'
         $timer.Start()
@@ -367,16 +374,19 @@ $timer.add_Tick({
                     'stopped' {'Сетевой модуль завершён. Ожидаем обычного выхода игры.'}
                     default {'Запуск мода… Пропусти интро двумя Escape и выбери «Продолжить».'}
                 }
-                if($joePreview.Checked -and $liveCode -in @('waiting_guest','waiting_scene','avatar_visible')) {
-                    $localCode=try {Get-CoopLocalJoeCode $script:liveState} catch {''} # Clock unavailable: hide only the optional line.
-                    $localText=switch($localCode) {
-                        'active' {'активна'}
-                        'done' {'выполнена'}
-                        'failed' {'провалена'}
-                    }
-                    if($localText) {
-                        $joeLocal.Text="На этом ПК цель «Отправляйтесь к Джо» $localText. Прогресс второго игрока не подтверждён."
-                        $joeLocal.Visible=$true
+                if(($joePreview.Checked -or $joeLocalPreview.Checked) -and $liveCode -in @('waiting_guest','waiting_scene','avatar_visible')) {
+                    # On clock failure hide only the optional observations, never the connection status.
+                    $nowMs=try {Get-CoopObservationUptime} catch {$null}
+                    if($null -ne $nowMs) {
+                        $labels=@{active='активна';done='выполнена';failed='провалена'}
+                        $localCode=if($joeLocalPreview.Checked -or ($joePreview.Checked -and $role.SelectedIndex -eq 0)){Get-CoopLocalJoeCode $script:liveState $nowMs}
+                        $hostCode=if($joePreview.Checked){Get-CoopHostJoeCode $script:liveState $nowMs}
+                        $lines=@(
+                            if($localCode){"На этом ПК цель «Отправляйтесь к Джо» $($labels[$localCode])."}
+                            if($hostCode){"У хоста цель «Отправляйтесь к Джо» $($labels[$hostCode]). Это сообщение не меняет задание у гостя."}
+                            elseif($localCode){'Прогресс второго игрока не подтверждён.'}
+                        )
+                        if($lines.Count){$joeLocal.Text=$lines -join [Environment]::NewLine;$joeLocal.Visible=$true}
                     }
                 }
                 $script:statusReadFailures=0;$status.ForeColor=$muted
@@ -420,8 +430,8 @@ $timer.add_Tick({
     }
     finally {
         $script:sessionProcess.Dispose();$script:sessionProcess=$null
-        $joePreview.Checked=$false
-        foreach($control in @($start,$role,$address,$gamePath,$browse,$findGame,$joePreview)){$control.Enabled=$true}
+        $joePreview.Checked=$false;$joeLocalPreview.Checked=$false
+        foreach($control in @($start,$role,$address,$gamePath,$browse,$findGame,$joeLocalPreview,$joePreview)){$control.Enabled=$true}
     }
 })
 try {
@@ -431,11 +441,12 @@ try {
     if($active) {
         $script:sessionProcess=$active.process;$script:runDirectory=$active.directory
         $role.SelectedIndex=if($active.request.role -eq 'guest'){1}else{0}
-        $joePreview.Checked=($active.request.local_joe_preview -is [bool] -and $active.request.local_joe_preview)
+        $joe=Get-CoopJoeSelection $active.request
+        $joeLocalPreview.Checked=$joe.local;$joePreview.Checked=$joe.peer
         $address.Text=[string]$active.request.address;$gamePath.Text=[string]$active.request.game_directory
         $script:liveState=New-CoopLiveState
         $script:statusReadFailures=0;$script:statusWarningLogged=$false
-        foreach($control in @($start,$role,$address,$gamePath,$browse,$findGame,$joePreview)){$control.Enabled=$false}
+        foreach($control in @($start,$role,$address,$gamePath,$browse,$findGame,$joeLocalPreview,$joePreview)){$control.Enabled=$false}
         $logs.Enabled=$true;$status.Text='Восстановлено наблюдение за текущей сессией. Новая игра не запускается.'
         $timer.Start()
     }

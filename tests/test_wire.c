@@ -51,6 +51,20 @@ int main(void) {
     offer.world.epoch = 0; assert(!CoopWireEncode(&offer, bytes));
     memset(offer.world.key, 0, 32); assert(CoopWireEncode(&offer, bytes) == 64);
     offer.type = COOP_WORLD_COMMIT; assert(!CoopWireEncode(&offer, bytes));
+    CoopMessage query={0};query.type=COOP_VIEW_REQUEST;query.session=77;
+    query.view_nonce=0xaabbccddeeff1122ULL;query.view_request=11;
+    assert(CoopWireEncode(&query,bytes)==36 && CoopWireDecode(bytes,36,&decoded));
+    assert(bytes[24]==0xaa && bytes[31]==0x22 && bytes[35]==11 && decoded.view_nonce==query.view_nonce);
+    query.type=COOP_VIEW_SAMPLE;query.view_load=17;query.view_status=2;query.view_age=999;
+    assert(CoopWireEncode(&query,bytes)==48 && CoopWireDecode(bytes,48,&decoded));
+    assert(decoded.view_load==17 && decoded.view_status==2 && decoded.view_age==999);
+    assert(!CoopWireDecode(bytes,47,&decoded) && !CoopWireDecode(bytes,49,&decoded));
+    query.view_age=1000;assert(!CoopWireEncode(&query,bytes));query.view_age=0;
+    query.view_status=4;assert(!CoopWireEncode(&query,bytes));query.view_status=0;
+    assert(!CoopWireEncode(&query,bytes));query.view_load=0;assert(CoopWireEncode(&query,bytes)==48);
+    query.view_request=0;assert(!CoopWireEncode(&query,bytes));query.view_request=1;
+    query.view_nonce=0;assert(!CoopWireEncode(&query,bytes));query.view_nonce=1;
+    query.session=0;assert(!CoopWireEncode(&query,bytes));
     puts("PASS wire encoding, truncation, versions, invalid states and sequence wrap");
     return 0;
 }

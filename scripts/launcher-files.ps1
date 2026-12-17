@@ -89,3 +89,47 @@ function Open-CoopActiveRun([string]$Root) {
         return [pscustomobject]@{process=$process;directory=$directory;request=$request}
     } catch {if($process){$process.Dispose()};throw}
 }
+# Independent per-run selections. Old request files may have only the local
+# checkbox. Receiving locally does not consent to sharing with another player.
+function Get-CoopJoeSelection($Request) {
+    if($null -ne $request.PSObject.Properties['local_joe_preview'] -and $request.local_joe_preview -isnot [bool]) {throw 'Invalid local observation selection'}
+    if($null -ne $request.PSObject.Properties['host_joe_spectator'] -and $request.host_joe_spectator -isnot [bool]) {throw 'Invalid network observation selection'}
+    return @{local=($request.local_joe_preview -eq $true);peer=($request.host_joe_spectator -eq $true)}
+}
+function Get-CoopJoeLaunchArguments([bool]$ObserveLocalJoe,[bool]$EnableHostJoeSpectator) {
+    $launch=@{}
+    if($ObserveLocalJoe -or $EnableHostJoeSpectator){
+        $launch.QuestObservationKey=[uint32]2;$launch.QuestObservationSamples=[uint32]1200
+        # Preserve the ordinary named/transition evidence consumed by the private pair audit.
+        # A matching label is not an authorization to act on a shared objective.
+        $launch.QuestObservationName='0251010003'
+    }
+    # Never infer sharing from QuestObservationKey or the original local checkbox.
+    if($EnableHostJoeSpectator){$launch.EnableHostJoeSpectator=$true}
+    return $launch
+}
+# The validated launcher/probe and a portable data-only fixture use the same
+# INI builder. It does not write files, look up a process, or send anything.
+function Get-CoopSessionNetworkIni([ValidateSet('host','guest')][string]$NetworkRole,[string]$Address,
+        [ValidateRange(1,65535)][int]$Port,[bool]$VisualNetwork,
+        [ValidatePattern('^[A-Za-z0-9_.-]{1,64}$')][string]$VisualScene,
+        [ValidateSet('fixed','adaptive')][string]$AvatarInterpolation,[bool]$EnableHostJoeSpectator) {
+    $parsedAddress=$null
+    if($Address -notmatch '^(0|[1-9]\d{0,2})(\.(0|[1-9]\d{0,2})){3}$' -or
+       ![Net.IPAddress]::TryParse($Address,[ref]$parsedAddress) -or
+       $parsedAddress.AddressFamily -ne [Net.Sockets.AddressFamily]::InterNetwork) {
+        throw 'A literal IPv4 address is required'
+    }
+    $visualSettings=''
+    if($VisualNetwork) {
+        # This is explicit operator agreement on a scene label, NOT automatic
+        # mission/save detection. Its capability cannot authorize physical actors.
+        $sceneHasher=[Security.Cryptography.SHA256]::Create()
+        try {$sceneDigest=$sceneHasher.ComputeHash([Text.Encoding]::UTF8.GetBytes("MafiaII-Coop visual-only scene approval/v1`n$VisualScene"))}
+        finally {$sceneHasher.Dispose()}
+        $sceneKey=([BitConverter]::ToString($sceneDigest)).Replace('-','').ToLowerInvariant()
+        $visualSettings="visual_only=1`r`nscene_key=$sceneKey`r`navatar_interpolation=$($AvatarInterpolation.ToLowerInvariant())`r`n"
+        if($EnableHostJoeSpectator){$visualSettings+="host_joe_spectator=1`r`n"}
+    }
+    return "[network]`r`nrole=$NetworkRole`r`naddress=$Address`r`nport=$Port`r`n$visualSettings"
+}

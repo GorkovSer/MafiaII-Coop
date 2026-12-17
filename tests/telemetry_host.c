@@ -47,6 +47,17 @@ int CoopStoryTestStart(const wchar_t *path) {(void)path; return 0;}
 int CoopTelemetryFixtureJoe(void);
 void CoopTelemetryTestSetNow(ULONGLONG t) {now=t;}
 void CoopStoryTestEvent(unsigned int event) {(void)event;}
+static int joe_opt;
+static unsigned joe_publications;
+static uint64_t joe_at;
+static uint32_t joe_load,joe_status;
+void CoopNetworkSetJoeObserverConfigured(int enabled) {joe_opt=enabled;}
+void CoopNetworkPublishHostJoe(uint64_t at,uint32_t load,uint32_t status) {
+    ++joe_publications;joe_at=at;joe_load=load;joe_status=status;
+}
+int CoopTelemetryJoeMatches(uint64_t at,uint32_t load,uint32_t status) {
+    return joe_opt && (at ? joe_publications && joe_at==at && joe_load==load && joe_status==status : !joe_publications);
+}
 int CoopNetworkStart(const wchar_t *path) {(void)path; return 0;}
 void CoopNetworkStop(void) {stopped=1;}
 void CoopNetworkPublish(uint32_t epoch,const float *position) {

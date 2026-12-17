@@ -11,12 +11,13 @@ foreach($name in @('launcher-session.ps1','launcher-files.ps1','launcher-status.
 }
 $utf8=New-Object Text.UTF8Encoding($true)
 [IO.File]::WriteAllText((Join-Path $scripts 'start-visual-session.ps1'),@'
-param($Role,$Address,$GameDirectory,$Port,$BuildDirectory,$SessionInfoPath,[switch]$ObserveLocalJoe)
+param($Role,$Address,$GameDirectory,$Port,$BuildDirectory,$SessionInfoPath,[switch]$ObserveLocalJoe,[switch]$EnableHostJoeSpectator)
 if($BuildDirectory -eq 'launch_failure') {
     throw (New-CoopSessionFailure 'unsupported_game' 'Injected launch refusal')
 }
 if($Port -ne 28960){throw 'Worker did not enforce the fixed port'}
-if([bool]$ObserveLocalJoe -ne ($BuildDirectory -eq 'local_joe')){throw 'Optional local observation was lost or enabled by default'}
+if([bool]$ObserveLocalJoe -ne ($BuildDirectory -in @('local_joe','both_joe'))){throw 'Optional local observation was lost or enabled by default'}
+if([bool]$EnableHostJoeSpectator -ne ($BuildDirectory -in @('peer_joe','both_joe'))){throw 'Network observation missing or silently implied by local diagnostics'}
 $directory=Join-Path (Split-Path $PSScriptRoot -Parent) 'work/probe-sessions/20261129-000000-001'
 [void][IO.Directory]::CreateDirectory($directory)
 [IO.File]::WriteAllText((Join-Path $directory 'scenario.txt'),$BuildDirectory)
@@ -39,7 +40,9 @@ function Run-Case([string]$Name,[string]$ExpectedCode,[switch]$InvalidRequest) {
     if($InvalidRequest){[IO.File]::WriteAllText($request,'{')}
     else {
         $payload=@{schema=1;role='host';address='127.0.0.1';game_directory='fixture';build_directory=$Name;port=1234;second_screen=$true}
-        if($Name -eq 'local_joe'){$payload.local_joe_preview=$true}
+        if($Name -in @('local_joe','both_joe')){$payload.local_joe_preview=$true}
+        if($Name -in @('peer_joe','both_joe')){$payload.host_joe_spectator=$true}
+        if($Name -eq 'bad_peer_joe'){$payload.host_joe_spectator='false'}
         if($Name -eq 'bad_joe'){$payload.local_joe_preview='false'}
         Write-CoopRunJson $request $payload
     }
@@ -61,6 +64,9 @@ function Run-Case([string]$Name,[string]$ExpectedCode,[switch]$InvalidRequest) {
 }
 Run-Case 'clean' 'finished'
 Run-Case 'local_joe' 'finished'
+Run-Case 'peer_joe' 'finished'
+Run-Case 'both_joe' 'finished'
+Run-Case 'bad_peer_joe' 'invalid_request'
 Run-Case 'bad_joe' 'invalid_request'
 Run-Case 'invalid' 'invalid_request' -InvalidRequest
 Run-Case 'launch_failure' 'unsupported_game'

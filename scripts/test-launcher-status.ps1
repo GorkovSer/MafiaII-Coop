@@ -267,6 +267,88 @@ Feed (Joe-Row 'active' 3 6500) waiting_scene
 Local-Joe '' 6500
 Write-Output 'PASS local-only Joe display, paired load, monotonic TTL, disconnect/replay/pause and withdrawal'
 
+$check=[pscustomobject]@{Checked=$true;Text='';AccessibleName=''}
+Set-CoopJoePreviewRole $check $false
+if($check.Checked -or $check.Text -notlike '*у хоста*' -or $check.AccessibleName -ne $check.Text){throw 'Guest opt-in default or role text'}
+$check.Checked=$true
+Set-CoopJoePreviewRole $check $true
+if($check.Checked -or $check.Text -notlike '*Делиться с гостем*' -or $check.AccessibleName -ne $check.Text){throw 'Guest consent silently transferred to host sharing'}
+Write-Output 'PASS role-specific opt-in: receiving does not consent to sending'
+# Spectator rows use the guest receipt clock, not the host clock. Independent
+# local status and local load count are not evidence of guest mission apply.
+$state=New-CoopLiveState
+[IO.File]::WriteAllText($log,'')
+$ready='network=ready_guest thread=8 sent=0 received=0 ms=100 utc_ms=500001'
+$id='000000001234abcd';$id2='000000000000eeee'
+function Host-Scope($sessionId,$gen,$stamp){return "joe_host_scope session_id=$sessionId connection_generation=$gen ms=$stamp`r`n"}
+function Host-Row($status,$load,$sessionId,$gen,$stamp,$ttl){return "joe_host_observation status=$status load_starts=$load session_id=$sessionId connection_generation=$gen spectator_only=1 shared_attempt_verified=0 guest_applied=0 ms=$stamp valid_for_ms=$ttl`r`n"}
+function Host-Joe([string]$expected,[uint64]$now){$actual=Get-CoopHostJoeCode $state $now;if($actual -cne $expected){throw "Expected host observation '$expected' at $now, got '$actual'"}}
+Feed "observer=load_started value=1 thread=3 detail=0`nobserver=load_finished value=1 thread=3 detail=0`n" starting
+Feed ($ready+"`n") waiting_scene
+Feed (Host-Row 'done' 9 $id 1 150 600) waiting_scene
+Host-Joe '' 150
+Feed (Host-Scope $id 1 99) waiting_scene
+Feed (Host-Row 'done' 9 $id 1 160 600) waiting_scene
+Host-Joe '' 160
+Feed (Host-Scope $id 1 101) waiting_scene
+Feed (Joe-Row 'active' 1 200) waiting_scene
+Feed (Host-Row 'done' 9 $id 1 220 300) waiting_scene
+Host-Joe 'done' 519; Host-Joe '' 520; Host-Joe '' 521; Host-Joe '' 219; Local-Joe 'active' 250
+Feed (Host-Row 'done' 9 $id 1 220 1000) waiting_scene
+Host-Joe '' 521
+Feed (Host-Row 'active' 2 $id 1 240 1000) waiting_scene
+Host-Joe 'done' 250
+Feed (Host-Row 'active' 9 $id 1 300 800) waiting_scene
+Host-Joe '' 310
+Feed (Host-Row 'failed' 9 $id 1 310 800) waiting_scene
+Host-Joe '' 320
+Feed (Host-Row 'done' 9 $id 1 330 800) waiting_scene
+Host-Joe 'done' 335
+Feed (Host-Row 'active' 10 $id 1 400 800) waiting_scene
+Host-Joe 'active' 401
+Feed (Host-Row 'failed' 10 $id 1 500 1000) waiting_scene
+Host-Joe 'failed' 510
+$state.catching_up=$true;Host-Joe '' 510;$state.catching_up=$false
+Feed (Host-Row 'withdrawn' 10 $id 1 500 0) waiting_scene
+Feed (Host-Row 'failed' 10 $id 1 500 700) waiting_scene
+Host-Joe '' 511
+Feed ((Host-Row 'failed' 10 $id 1 850 500).Replace('guest_applied=0','guest_applied=1')) waiting_scene
+Host-Joe '' 850
+Feed (Host-Row 'failed' 10 $id 1 900 1000) waiting_scene
+Host-Joe 'failed' 1050
+Feed "observer=game_paused value=1 thread=3 detail=0`n" paused
+Host-Joe '' 952
+Feed (Host-Row 'failed' 10 $id 1 1100 800) paused
+Feed "observer=game_unpaused value=1 thread=3 detail=0`n" waiting_scene
+Host-Joe '' 1100
+Feed (Host-Row 'failed' 10 $id 1 1200 800) waiting_scene
+Host-Joe 'failed' 1230
+Feed "network=disconnected thread=8`n" reconnecting
+Host-Joe '' 1300
+Feed ($ready.Replace('ms=100 ','ms=4000 ')+"`n") waiting_scene
+Feed (Host-Scope $id 1 4000) waiting_scene
+Feed (Host-Row 'done' 9 $id 1 4020 1000) waiting_scene
+Host-Joe '' 4020
+Feed (Host-Scope $id2 2 4001) waiting_scene
+Feed (Host-Row 'done' 9 $id 1 4030 1000) waiting_scene
+Host-Joe '' 4030
+Feed (Host-Row 'active' 1 $id2 2 4050 1000) waiting_scene
+Host-Joe 'active' 4050
+Feed "observer=load_started value=2 thread=3 detail=0`n" loading_checkpoint
+Host-Joe '' 4051
+Feed (Host-Row 'active' 1 $id2 2 4060 500) loading_checkpoint
+Feed "observer=load_finished value=2 thread=3 detail=0`n" waiting_scene
+Host-Joe '' 4062
+Feed (Host-Row 'active' 1 $id2 2 4150 1001) waiting_scene
+Host-Joe '' 4160
+Feed (Host-Row 'active' 2 $id2 2 4250 600) waiting_scene
+Host-Joe 'active' 4250
+Feed "network=ready_host thread=8 sent=20 received=30 ms=5000 utc_ms=510000`n" waiting_scene
+Feed (Host-Scope $id 3 5001) waiting_scene
+Feed (Host-Row 'active' 2 $id 3 5050 1000) waiting_scene
+Host-Joe '' 5050
+Write-Output 'PASS guest spectator status: linked peer/scope, host vs local, TTL, withdrawal and fresh reconnect'
+
 Write-Output 'PASS local refusal and fresh-handshake status boundaries'
 
 Write-Output 'PASS launch/loading/avatar/pause/expiry/reconnect/refusal/reload, partial lines, link validation and exit evidence'

@@ -13,6 +13,8 @@ typedef struct {
     uint16_t port;
     uint32_t capabilities;
     uint32_t module_version;
+    int share_host_view; /* host operator opt-in only: default off, no status replies */
+    int request_host_view; /* guest operator opt-in only, never changes capabilities */
     int auto_reconnect; /* Local guest policy; never sent on the wire. */
     unsigned char build[32];
 } CoopSessionConfig;
@@ -29,6 +31,11 @@ typedef struct {
     int retry_pending, retry_blocked;
     CoopMessage local, remote;
     CoopWorldSync world;
+    struct {uint64_t at;uint32_t load,status;} host_observed;
+    struct {
+        uint64_t nonce,opened,request_at,deadline,next_poll;
+        uint32_t request,waiting,load_floor,terminal_floor,status;
+    } view; /* worker-owned and cleared across every peer change */
     CoopSessionConfig config;
     char address[16];
     CoopSessionLog log;
@@ -39,6 +46,9 @@ void CoopSessionPublish(CoopSession *session, uint32_t epoch, const float *posit
 void CoopSessionPublishPose(CoopSession *session, uint32_t epoch,
     const float *position, const float *heading);
 void CoopSessionWorld(CoopSession *session, uint32_t loaded_epoch, const unsigned char *verified_key);
+/* Current host observer's local sample; no authority or clocks cross from
+   guest. Same-time withdrawal wins over a coalesced old host heartbeat. */
+void CoopSessionHostView(CoopSession *session,uint64_t at,uint32_t load,uint32_t status);
 void CoopSessionTick(CoopSession *session);
 uint32_t CoopSessionRemoteAge(const CoopSession *session, uint32_t now);
 void CoopSessionStop(CoopSession *session);

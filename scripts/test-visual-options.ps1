@@ -17,11 +17,16 @@ foreach($mode in @('default','fixed','adaptive','AdApTiVe')) {
 }
 # Old requests and the ordinary GUI leave quest diagnostics OFF. Explicit
 # opt-in only selects the bounded read-only path, never SAVE/restore hooks.
-if($plan.arguments.ContainsKey('QuestObservationKey') -or $plan.arguments.ContainsKey('QuestObservationSamples') -or $plan.arguments.ContainsKey('QuestObservationName')){throw 'Implicit local Joe observer'}
+if($plan.arguments.ContainsKey('EnableHostJoeSpectator') -or $plan.arguments.ContainsKey('QuestObservationKey') -or $plan.arguments.ContainsKey('QuestObservationSamples') -or $plan.arguments.ContainsKey('QuestObservationName')){throw 'Implicit local Joe observer'}
 $joe=& $entry -Role host -Address 127.0.0.1 -GameDirectory $GameDirectory -PrepareOnly -ObserveLocalJoe
-if($joe.game_started -or $joe.original_profile_written -or !$joe.arguments.Observer -or !$joe.arguments.VisualNetwork -or
+if($joe.arguments.ContainsKey('EnableHostJoeSpectator') -or $joe.game_started -or $joe.original_profile_written -or !$joe.arguments.Observer -or !$joe.arguments.VisualNetwork -or
    !$joe.arguments.TestProfileFrom -or $joe.arguments.QuestObservationKey -ne 2 -or $joe.arguments.QuestObservationSamples -ne 1200 -or
    $joe.arguments.QuestObservationName -cne '0251010003' -or $joe.arguments.SaveLoadObservation -or $joe.arguments.RestoreChainObservation){throw 'Unexpected local observation plan'}
+foreach($role in @('host','guest')){
+    $peer=& $entry -Role $role -Address 127.0.0.1 -GameDirectory $GameDirectory -PrepareOnly -EnableHostJoeSpectator
+    if(!$peer.arguments.EnableHostJoeSpectator -or $peer.arguments.QuestObservationKey -ne 2 -or
+       $peer.arguments.QuestObservationName -cne '0251010003' -or $peer.game_started -or $peer.original_profile_written){throw 'Explicit spectator opt-in missing or unsafe'}
+}
 foreach($bad in @('','unknown',"fixed`nadaptive")) {
     $refused=$false
     try {& $entry -Role host -Address 127.0.0.1 -AvatarInterpolation $bad -PrepareOnly | Out-Null}

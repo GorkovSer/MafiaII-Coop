@@ -27,6 +27,8 @@ function Finish-Peer($process,$name) {
     return Get-Content (Join-Path $dir "$name.txt") -Raw
 }
 $port=Get-Random -Minimum 30000 -Maximum 50000
+& (Join-Path (Join-Path $root $BuildDirectory) 'test_host_view_order.exe') $port
+if($LASTEXITCODE -ne 0){throw 'Host spectator ordering fixture failed'}
 & (Join-Path (Join-Path $root $BuildDirectory) 'test_session_handshake_order.exe') $port
 if($LASTEXITCODE -ne 0){throw 'Handshake ordering fixture failed'}
 $port+=2

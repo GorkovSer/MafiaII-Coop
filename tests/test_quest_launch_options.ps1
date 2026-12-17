@@ -2,6 +2,9 @@ $ErrorActionPreference='Stop'
 $entry=Join-Path (Split-Path $PSScriptRoot -Parent) 'scripts/start-probe.ps1'
 $base=@{GameDirectory='?:/not-a-game'}
 $cases=@(
+    @{args=@{EnableHostJoeSpectator=$true};message='Host Joe spectator requires an isolated visual-network session'},
+    @{args=@{EnableHostJoeSpectator=$true;Observer=$true;VisualNetwork=$true;TestProfileFrom='20000101-000000-000';QuestObservationKey=2};message='Host Joe spectator requires an isolated visual-network session'},
+    @{args=@{EnableHostJoeSpectator=$true;Observer=$true;VisualNetwork=$true;NetworkRole='guest';TestProfileFrom='20000101-000000-000';QuestObservationKey=3};message='Host Joe spectator requires an isolated visual-network session'},
     @{args=@{RestoreChainObservation=$true};message='Restore observation requires isolated observer'},
     @{args=@{RestoreChainObservation=$true;RestoreRequestObservation=$true};message='Select one restore observation point'},
     @{args=@{RestoreChainObservation=$true;RestoreObservation=$true};message='Select one restore observation point'},

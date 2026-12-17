@@ -110,6 +110,8 @@ if ($LASTEXITCODE -ne 0) {throw 'Optional input diagnostic build failed'}
 if ($LASTEXITCODE -ne 0) {throw 'Native menu input helper build failed'}
 & $cc @common (Join-Path $root 'tests/session_peer.c') @netSources -o (Join-Path $out 'session_peer.exe') @netLink
 if ($LASTEXITCODE -ne 0) {throw 'Session fixture build failed'}
+& $cc @common (Join-Path $root 'tests/test_host_view_order.c') @netSources -o (Join-Path $out 'test_host_view_order.exe') @netLink
+if($LASTEXITCODE -ne 0){throw 'Host spectator ordering fixture build failed'}
 & $cc @common (Join-Path $root 'tests/test_session_handshake_order.c') @netSources -o (Join-Path $out 'test_session_handshake_order.exe') @netLink
 if($LASTEXITCODE -ne 0){throw 'Handshake ordering fixture build failed'}
 & $cc @common (Join-Path $root 'tests/test_session_busy.c') @netSources -o (Join-Path $out 'test_session_busy.exe') @netLink
@@ -126,6 +128,8 @@ if ($LASTEXITCODE -ne 0) {throw 'Passive network diagnostic build failed'}
 if ($LASTEXITCODE -ne 0) {throw 'Visual scope fixture build failed'}
 & $cc @common (Join-Path $root 'tests/test_bridge_clock.c') $remoteSource @netSources -o (Join-Path $out 'test_bridge_clock.exe') @netLink
 if ($LASTEXITCODE -ne 0) {throw 'Bridge clock fixture build failed'}
+& $cc @common '-I' (Join-Path $root 'src/net') (Join-Path $root 'tests/joe_view_peer.c') @netSources -o (Join-Path $out 'joe_view_peer.exe') @netLink
+if ($LASTEXITCODE -ne 0) {throw 'Synthetic Joe spectator peer fixture build failed'}
 & $cc @common (Join-Path $root 'tests/visual_peer.c') @netSources -o (Join-Path $out 'visual_peer.exe') @netLink
 if ($LASTEXITCODE -ne 0) {throw 'Visual synthetic peer build failed'}
 & $cc @common -municode -DCOOP_VISUAL_EVENT_TEST (Join-Path $root 'tests/visual_events_host.c') (Join-Path $root 'src/game/visual_test.c') $registrySource $timelineSource $remoteSource (Join-Path $root 'src/net/wire.c') $worldSource -o (Join-Path $out 'visual_events_host.exe')

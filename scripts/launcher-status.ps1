@@ -1,11 +1,20 @@
 # Incremental, bounded reader of the one session explicitly linked by our worker.
 # No process control, network probes, or scanning unrelated session directories.
 . (Join-Path $PSScriptRoot 'launcher-files.ps1')
+# Switching from receiving to sending is not consent to share automatically.
+function Set-CoopJoePreviewRole($Checkbox,[bool]$IsHost) {
+    $Checkbox.Checked=$false
+    $Checkbox.Text=if($IsHost){'Делиться с гостем статусом цели «Отправляйтесь к Джо» (тест)'}
+        else{'Показывать статус цели «Отправляйтесь к Джо» у хоста (тест)'}
+    $Checkbox.AccessibleName=$Checkbox.Text
+}
 function New-CoopLiveState {
     return @{session_id=$null;offset=[long]0;carry='';network='starting';loaded=$false;
         role='';loading=$false;ever_connected=$false;disconnect_reason='';remote_withdrawn=$false;
         paused=$false;scene_ended=$false;avatar=$false;retry_blocked=$false;start_failed=$false;catching_up=$false;
-        joe_load=[uint32]0;joe_thread=[uint32]0;joe_scope=$false;joe_status='';joe_ms=[uint64]0}
+        joe_load=[uint32]0;joe_thread=[uint32]0;joe_scope=$false;joe_status='';joe_ms=[uint64]0;
+        host_joe=@{waiting=$false;ready_ms=[uint64]0;session='';generation=[uint32]0;scope_ms=[uint64]0;
+            load=[uint32]0;status='';terminal='';have_stamp=$false;ms=[uint64]0;ttl=[uint32]0}}
 }
 function Read-CoopLiveState([string]$Root,[string]$RunDirectory,[hashtable]$State) {
     $link=Join-Path $RunDirectory 'session-info.json'
@@ -48,7 +57,16 @@ function Read-CoopLiveState([string]$Root,[string]$RunDirectory,[hashtable]$Stat
             # Never reuse a pre-disconnect/readiness row as a new observation.
             if($event -in @('ready_host','ready_guest','disconnected','timeout','host_closed','stopped',
                 'retry_busy','retry_wait','retry_connecting','retry_unavailable','retry_refused','build_unreadable','start_failed') -or
-                ($event -like 'reject_*' -and $event -ne 'reject_busy')) {$State.joe_status=''}
+                ($event -like 'reject_*' -and $event -ne 'reject_busy')) {
+                $State.joe_status='';$peerJoe=$State.host_joe
+                $peerJoe.session='';$peerJoe.waiting=$false;$peerJoe.status='';$peerJoe.load=[uint32]0
+                # Only an actual guest handshake from this log may open a scope;
+                # its local receipt clock is an anchor, not the host's clock.
+                if($event -ceq 'ready_guest' -and $line -cmatch '^network=ready_guest thread=[1-9][0-9]* sent=[0-9]+ received=[0-9]+ ms=(0|[1-9][0-9]{0,19}) utc_ms=[0-9]+\r?$') {
+                    [uint64]$readyMs=0
+                    if([uint64]::TryParse($Matches[1],[ref]$readyMs)){$peerJoe.waiting=$true;$peerJoe.ready_ms=$readyMs}
+                }
+            }
             if($event -in @('listening','ready_host')) {$State.role='host'}
             if($event -in @('connecting','ready_guest')) {$State.role='guest'}
             if($event -in @('ready_host','ready_guest')) {
@@ -82,6 +100,7 @@ function Read-CoopLiveState([string]$Root,[string]$RunDirectory,[hashtable]$Stat
         # The local observation is narrower than the ordinary loaded/pose UI:
         # require a paired load_start/load_finish on one callback thread.
         if($line.StartsWith('observer=load_started ')) {
+            $State.host_joe.status=''
             $State.joe_load=0;$State.joe_thread=0;$State.joe_scope=$false;$State.joe_status=''
             if($line -cmatch '^observer=load_started value=([1-9][0-9]{0,9}) thread=([1-9][0-9]{0,9}) detail=0\r?$') {
                 [uint32]$load=0;[uint32]$thread=0
@@ -90,6 +109,7 @@ function Read-CoopLiveState([string]$Root,[string]$RunDirectory,[hashtable]$Stat
                 }
             }
         } elseif($line.StartsWith('observer=load_finished ')) {
+            $State.host_joe.status=''
             $State.joe_scope=$false;$State.joe_status=''
             if($State.loading -and $State.joe_load -ne 0 -and
                $line -cmatch '^observer=load_finished value=[1-9][0-9]{0,9} thread=([1-9][0-9]{0,9}) detail=0\r?$') {
@@ -98,9 +118,11 @@ function Read-CoopLiveState([string]$Root,[string]$RunDirectory,[hashtable]$Stat
             }
         } elseif($line -cmatch '^observer=(mission_before_close|mission_close|game_done|shutdown) ' -or
                  (!$State.loading -and $line -cmatch '^observer=(mission_before_open|mission_open) ')) {
-            $State.joe_scope=$false;$State.joe_status='';$State.joe_load=0;$State.joe_thread=0
+            $State.host_joe.status='';$State.joe_scope=$false;$State.joe_status='';$State.joe_load=0;$State.joe_thread=0
         } elseif($line -cmatch '^observer=game_paused ' -or $line -cmatch '^visual_test=scene_approval_ended ') {
-            $State.joe_status=''
+            $State.host_joe.status='';$State.joe_status=''
+        } elseif($line.StartsWith('joe_host_')) {
+            Read-CoopHostJoeRow $State $line
         } elseif($line.StartsWith('joe_local_observation ')) {
             $previous=$State.joe_status;$State.joe_status=''
             if($line -cmatch '^joe_local_observation status=(active|done|failed|withdrawn) load_starts=(0|[1-9][0-9]{0,9}) observer_only=1 shared_attempt_verified=0 guest_applied=0 ms=(0|[1-9][0-9]{0,19})\r?$') {
@@ -132,6 +154,63 @@ function Read-CoopLiveState([string]$Root,[string]$RunDirectory,[hashtable]$Stat
         }
     }
 }
+# This reader accepts only the guest worker's normalized, receipt-anchored
+# observations. Host load counters are not guest counters or shared attempt IDs.
+function Read-CoopHostJoeRow([hashtable]$State,[string]$Line) {
+    $p=$State.host_joe
+    if($State.network -cne 'ready_guest' -or $State.role -cne 'guest'){return}
+    if($Line.StartsWith('joe_host_scope ')) {
+        if(!$p.waiting){return}
+        if($Line -cnotmatch '^joe_host_scope session_id=([0-9a-f]{16}) connection_generation=([1-9][0-9]{0,9}) ms=(0|[1-9][0-9]{0,19})\r?$') {return}
+        $id=$Matches[1];[uint32]$gen=0;[uint64]$stamp=0
+        if($id -ceq '0000000000000000' -or ![uint32]::TryParse($Matches[2],[ref]$gen) -or
+           ![uint64]::TryParse($Matches[3],[ref]$stamp) -or $gen -le $p.generation -or $stamp -lt $p.ready_ms) {return}
+        $p.waiting=$false;$p.session=$id;$p.generation=$gen;$p.scope_ms=$stamp
+        $p.have_stamp=$false;$p.ms=[uint64]0;$p.ttl=[uint32]0;$p.status='';$p.terminal='';$p.load=[uint32]0
+        return
+    }
+    if(!$Line.StartsWith('joe_host_observation ') -or !$p.session){return}
+    if($Line -cnotmatch '^joe_host_observation status=(active|done|failed|withdrawn) load_starts=(0|[1-9][0-9]{0,9}) session_id=([0-9a-f]{16}) connection_generation=([1-9][0-9]{0,9}) spectator_only=1 shared_attempt_verified=0 guest_applied=0 ms=(0|[1-9][0-9]{0,19}) valid_for_ms=(0|[1-9][0-9]{0,3})\r?$') {
+        $p.status='';return
+    }
+    $status=$Matches[1];$id=$Matches[3];[uint32]$load=0;[uint32]$gen=0;[uint64]$stamp=0;[uint32]$ttl=0
+    if(![uint32]::TryParse($Matches[2],[ref]$load) -or ![uint32]::TryParse($Matches[4],[ref]$gen) -or
+       ![uint64]::TryParse($Matches[5],[ref]$stamp) -or ![uint32]::TryParse($Matches[6],[ref]$ttl)){return}
+    if($id -cne $p.session -or $gen -ne $p.generation -or $stamp -lt $p.scope_ms -or
+       ($p.have_stamp -and $stamp -lt $p.ms) -or ($load -and $load -lt $p.load)){return}
+    # The native receiver does not reopen or replace a terminal result in the
+    # same host load, even after expiry, withdrawal or a local pause.
+    if($load -gt $p.load){$p.terminal=''}
+    $regressed = $load -eq $p.load -and $p.terminal -and $status -ne $p.terminal
+    if($regressed -or $status -eq 'withdrawn' -or !$load -or !$ttl -or $ttl -gt 1000 -or !$State.joe_scope -or
+       $State.paused -or $State.scene_ended -or $State.loading) {
+        $p.status='';$p.ttl=[uint32]0
+    } elseif($p.have_stamp -and $stamp -eq $p.ms) {
+        # A duplicate cannot lengthen validity, resurrect a withdrawal or
+        # substitute a different result under the same receive timestamp.
+        if($status -cne $p.status -or $load -ne $p.load){$p.status=''}
+        elseif($ttl -lt $p.ttl){$p.ttl=$ttl}
+    } else {$p.status=$status;$p.ttl=$ttl}
+    if($p.status -in @('done','failed')){$p.terminal=$p.status}
+    $p.ms=$stamp;$p.have_stamp=$true;if($load){$p.load=$load}
+}
+function Get-CoopObservationUptime {
+    if(!('MafiaCoop.LocalObservationClock' -as [type])) {
+        Add-Type -Namespace MafiaCoop -Name LocalObservationClock -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("kernel32.dll")] public static extern ulong GetTickCount64();
+'@
+    }
+    return [MafiaCoop.LocalObservationClock]::GetTickCount64()
+}
+function Get-CoopHostJoeCode([hashtable]$State,[Nullable[uint64]]$NowMs=$null) {
+    $p=$State.host_joe
+    if(!$p.session -or !$p.status -or !$State.joe_scope -or $State.catching_up -or !$State.loaded -or
+       $State.loading -or $State.paused -or $State.scene_ended -or $State.start_failed -or $State.retry_blocked -or
+       $State.disconnect_reason -or $State.role -cne 'guest' -or $State.network -cne 'ready_guest') {return ''}
+    if($null -eq $NowMs){$NowMs=Get-CoopObservationUptime}
+    if($NowMs -lt $p.ms -or $NowMs-$p.ms -ge $p.ttl){return ''}
+    return $p.status
+}
 # Read the same machine's uptime clock that the observer writes, not wall time
 # or file mtime. The optional clock value permits deterministic portable tests.
 function Get-CoopLocalJoeCode([hashtable]$State,[Nullable[uint64]]$NowMs=$null) {
@@ -139,12 +218,7 @@ function Get-CoopLocalJoeCode([hashtable]$State,[Nullable[uint64]]$NowMs=$null) 
        $State.loading -or $State.paused -or $State.scene_ended -or $State.start_failed -or $State.retry_blocked -or
        $State.disconnect_reason -or $State.network -notin @('ready_guest','ready_host','listening')) {return ''}
     if($null -eq $NowMs) {
-        if(!('MafiaCoop.LocalObservationClock' -as [type])) {
-            Add-Type -Namespace MafiaCoop -Name LocalObservationClock -MemberDefinition @'
-[System.Runtime.InteropServices.DllImport("kernel32.dll")] public static extern ulong GetTickCount64();
-'@
-        }
-        $NowMs=[MafiaCoop.LocalObservationClock]::GetTickCount64()
+        $NowMs=Get-CoopObservationUptime
     }
     if($NowMs -lt $State.joe_ms -or $NowMs-$State.joe_ms -gt 1000){return ''}
     return $State.joe_status

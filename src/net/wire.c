@@ -16,6 +16,7 @@ static size_t payload_size(unsigned int type) {
     switch (type) {
         case COOP_HELLO: return 40; case COOP_WELCOME: return 12; case COOP_STATE: return 36;
         case COOP_WORLD_OFFER: case COOP_WORLD_ACK: case COOP_WORLD_COMMIT: return 40;
+        case COOP_VIEW_REQUEST: return 12; case COOP_VIEW_SAMPLE: return 24;
         default: return 0;
     }
 }
@@ -36,6 +37,12 @@ static int valid(const CoopMessage *m) {
     if (m->type >= COOP_WORLD_OFFER && m->type <= COOP_WORLD_COMMIT) {
         if (!m->world.generation || CoopWorldKeyValid(m->world.key) != (m->world.epoch != 0)) return 0;
         if (m->type == COOP_WORLD_COMMIT && !m->world.epoch) return 0;
+    }
+    if(m->type==COOP_VIEW_REQUEST || m->type==COOP_VIEW_SAMPLE) {
+        if(!m->session || !m->view_nonce || !m->view_request)return 0;
+        if(m->type==COOP_VIEW_SAMPLE &&
+           (m->view_status>COOP_VIEW_FAILED || m->view_age>=COOP_VIEW_TTL ||
+            (m->view_status ? !m->view_load : (m->view_load || m->view_age))))return 0;
     }
     return payload_size(m->type) != 0;
 }
@@ -65,6 +72,13 @@ size_t CoopWireEncode(const CoopMessage *m, unsigned char out[COOP_WIRE_MAX]) {
         put32(out+24, m->world.generation); put32(out+28, m->world.epoch);
         memcpy(out+32, m->world.key, 32);
     }
+    if(m->type==COOP_VIEW_REQUEST || m->type==COOP_VIEW_SAMPLE) {
+        put32(out+24,(uint32_t)(m->view_nonce>>32));put32(out+28,(uint32_t)m->view_nonce);
+        put32(out+32,m->view_request);
+        if(m->type==COOP_VIEW_SAMPLE) {
+            put32(out+36,m->view_load);put32(out+40,m->view_status);put32(out+44,m->view_age);
+        }
+    }
     return payload + 24;
 }
 int CoopWireDecode(const unsigned char *bytes, size_t length, CoopMessage *out) {
@@ -87,6 +101,13 @@ int CoopWireDecode(const unsigned char *bytes, size_t length, CoopMessage *out) 
     if (out->type >= COOP_WORLD_OFFER && out->type <= COOP_WORLD_COMMIT) {
         out->world.generation = get32(bytes+24); out->world.epoch = get32(bytes+28);
         memcpy(out->world.key, bytes+32, 32);
+    }
+    if(out->type==COOP_VIEW_REQUEST || out->type==COOP_VIEW_SAMPLE) {
+        out->view_nonce=((uint64_t)get32(bytes+24)<<32)|get32(bytes+28);
+        out->view_request=get32(bytes+32);
+        if(out->type==COOP_VIEW_SAMPLE) {
+            out->view_load=get32(bytes+36);out->view_status=get32(bytes+40);out->view_age=get32(bytes+44);
+        }
     }
     return valid(out);
 }

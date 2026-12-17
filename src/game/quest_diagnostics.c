@@ -111,6 +111,7 @@ int CoopQuestDiagnosticsStart(const wchar_t *log_path) {
     }
     return 0;
 }
+int CoopQuestDiagnosticsJoeConfigured(void) {return enabled && key==2;}
 void CoopQuestDiagnosticsEvent(unsigned int event_id) {
     CoopQuestDiagnosticsFrame(event_id,NULL);
 }

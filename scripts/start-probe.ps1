@@ -6,7 +6,7 @@ param([Parameter(Mandatory=$true)][string]$GameDirectory, [switch]$WaitForExit,
       [string]$SessionInfoPath, [uint32]$QuestObservationKey,
       [ValidatePattern('^[A-Za-z0-9_.:-]{1,128}$')][string]$QuestObservationName,
       [ValidateRange(1,1200)][uint32]$QuestObservationSamples=240,
-      [switch]$QuestObservationDeferred,
+      [switch]$QuestObservationDeferred, [switch]$EnableHostJoeSpectator,
       [switch]$SaveLoadObservation,
       [switch]$RestoreObservation,
       [switch]$RestoreRequestObservation,
@@ -18,6 +18,10 @@ param([Parameter(Mandatory=$true)][string]$GameDirectory, [switch]$WaitForExit,
       [ValidatePattern('^\d{8}-\d{6}-\d{3}$')][string]$ConcurrentHostSession)
 $ErrorActionPreference = 'Stop'
 $NetworkRole=$NetworkRole.ToLowerInvariant()
+if($EnableHostJoeSpectator -and (!$Observer -or !$TestProfileFrom -or !$VisualNetwork -or
+    $NetworkRole -eq 'off' -or $QuestObservationKey -ne 2)) {
+    throw 'Host Joe spectator requires an isolated visual-network session and quest key 2; no game started'
+}
 if($PSBoundParameters.ContainsKey('QuestObservationName') -and !$PSBoundParameters.ContainsKey('QuestObservationKey')) {
     throw 'A named observation requires QuestObservationKey; no game started'
 }
@@ -128,24 +132,8 @@ if($ContinueMainStory) {
 }
 if($NetworkRole -ne 'off') {
     if(!$Observer) {throw 'Network telemetry requires observer build'}
-    $parsedAddress=$null
-    if($Address -notmatch '^(0|[1-9]\d{0,2})(\.(0|[1-9]\d{0,2})){3}$' -or
-       ![Net.IPAddress]::TryParse($Address,[ref]$parsedAddress) -or
-       $parsedAddress.AddressFamily -ne [Net.Sockets.AddressFamily]::InterNetwork) {
-        throw 'A literal IPv4 address is required'
-    }
-    $visualSettings=''
-    if($VisualNetwork) {
-        # This is explicit operator agreement on a scene label, NOT automatic
-        # mission/save detection. Its capability cannot authorize physical actors.
-        $sceneHasher=[Security.Cryptography.SHA256]::Create()
-        try {$sceneDigest=$sceneHasher.ComputeHash([Text.Encoding]::UTF8.GetBytes("MafiaII-Coop visual-only scene approval/v1`n$VisualScene"))}
-        finally {$sceneHasher.Dispose()}
-        $sceneKey=([BitConverter]::ToString($sceneDigest)).Replace('-','').ToLowerInvariant()
-        $visualSettings="visual_only=1`r`nscene_key=$sceneKey`r`navatar_interpolation=$($AvatarInterpolation.ToLowerInvariant())`r`n"
-    }
-    [IO.File]::WriteAllText((Join-Path $local 'coop-session.ini'),
-        "[network]`r`nrole=$NetworkRole`r`naddress=$Address`r`nport=$Port`r`n$visualSettings",[Text.Encoding]::ASCII)
+    $ini=Get-CoopSessionNetworkIni $NetworkRole $Address $Port ([bool]$VisualNetwork) $VisualScene $AvatarInterpolation ([bool]$EnableHostJoeSpectator)
+    [IO.File]::WriteAllText((Join-Path $local 'coop-session.ini'),$ini,[Text.Encoding]::ASCII)
 }
 # Private data stays in ignored work; absence is recorded, never fabricated.
 $candidates = @(

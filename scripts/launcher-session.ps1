@@ -16,7 +16,7 @@ $result=@{schema=1;status='failed';code='worker_interrupted';phase=$phase;messag
 try {
     $request=Read-CoopRunJson $RequestPath
     if($request.schema -ne 1 -or $request.role -notin @('host','guest')) {throw 'Invalid launcher request'}
-    if($null -ne $request.PSObject.Properties['local_joe_preview'] -and $request.local_joe_preview -isnot [bool]) {throw 'Invalid local observation selection'}
+    $joe=Get-CoopJoeSelection $request
     # Hold across preparation, game lifetime, report generation and profile checks.
     # A second preview directory must not race the first worker's startup checks.
     $phase='acquiring_session'
@@ -26,7 +26,8 @@ try {
         GameDirectory=[string]$request.game_directory;Port=28960;
         BuildDirectory=[string]$request.build_directory;
         SessionInfoPath=$sessionInfoPath}
-    if($request.local_joe_preview -eq $true){$options.ObserveLocalJoe=$true}
+    if($joe.local){$options.ObserveLocalJoe=$true}
+    if($joe.peer){$options.EnableHostJoeSpectator=$true}
     # The existing entry point retains all executable, manifest, address,
     # profile-isolation and one-game checks. No diagnostic bypass flags here.
     $global:LASTEXITCODE=0

@@ -127,9 +127,14 @@ static void log_player_control(uint32_t guid) {
     append(line, size);
 }
 
+/* joe_local_preview and the additive spectator schema are intentionally distinct from
+   mission journal status codes. Avoid passing enum ordinals across that boundary. */
 static void joe_row(CoopJoeLocalStatus status,uint32_t load,uint64_t now) {
     const char *label=status==COOP_JOE_LOCAL_ACTIVE ? "active" :
         status==COOP_JOE_LOCAL_DONE ? "done" : status==COOP_JOE_LOCAL_FAILED ? "failed" : "withdrawn";
+    uint32_t display=status==COOP_JOE_LOCAL_ACTIVE ? 1u : status==COOP_JOE_LOCAL_DONE ? 2u :
+                     status==COOP_JOE_LOCAL_FAILED ? 3u : 0u;
+    CoopNetworkPublishHostJoe(now,load,display);
     char line[200];
     int size=snprintf(line,sizeof(line),
         "joe_local_observation status=%s load_starts=%lu observer_only=1 shared_attempt_verified=0 guest_applied=0 ms=%llu\r\n",
@@ -175,6 +180,7 @@ int CoopTelemetryStart(const wchar_t *path) {
     if (path && wcslen(path) < MAX_PATH) wcscpy(evidence_path, path);
     if(CoopQuestDiagnosticsStart(path))return 1;
     if(CoopStoryTestStart(path))return 1;
+    CoopNetworkSetJoeObserverConfigured(CoopQuestDiagnosticsJoeConfigured());
     return CoopNetworkStart(path);
 }
 

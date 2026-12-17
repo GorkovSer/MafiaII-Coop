@@ -2,6 +2,10 @@
 #define COOP_GAME_BRIDGE_H
 #include <stddef.h>
 #include <stdint.h>
+/* Local sampler configuration is not consent to transmit. A separate per-role
+   network INI opt-in is required. Exposes no mission/engine authorization. */
+void CoopNetworkSetJoeObserverConfigured(int enabled);
+void CoopNetworkPublishHostJoe(uint64_t sample_ms,uint32_t load,uint32_t status);
 int CoopNetworkStart(const wchar_t *log_path);
 typedef struct {
     uint32_t ready, player_id, epoch, active, rtt_ms, received_states;

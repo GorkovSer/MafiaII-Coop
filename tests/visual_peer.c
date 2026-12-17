@@ -15,7 +15,7 @@ int main(int argc,char **argv) {
     config.address=argv[2];
     unsigned long port=strtoul(argv[3],NULL,10),duration=strtoul(argv[5],NULL,10);
     if(!port || port>65535 || duration<3000 || duration>600000) return 2;
-    config.port=(uint16_t)port; config.capabilities=COOP_CAP_TELEMETRY|COOP_CAP_VISUAL_SCENE;
+    config.port=(uint16_t)port; config.capabilities=COOP_CAP_TELEMETRY|COOP_CAP_VISUAL_SCENE|COOP_CAP_HOST_VIEW;
     config.module_version=COOP_MODULE_VERSION;
     if(!CoopVisualBuildToken(config.build)) return 2;
     unsigned char key[32];

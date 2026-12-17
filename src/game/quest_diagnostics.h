@@ -6,6 +6,8 @@
    publication or retained engine pointers. Configuration requires an isolated
    profile. Start runs before callback registration; Event pins its first thread. */
 int CoopQuestDiagnosticsStart(const wchar_t *log_path);
+/* Latched once before worker/thread startup; never enables a sampler itself. */
+int CoopQuestDiagnosticsJoeConfigured(void);
 void CoopQuestDiagnosticsEvent(unsigned int event_id);
 typedef struct {
     int owner, gap, sampled, last, state; /* state=-1 when a sampled history was ambiguous. */
