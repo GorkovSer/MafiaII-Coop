@@ -1,10 +1,11 @@
 [CmdletBinding(DefaultParameterSetName='Mute')]
 param([Parameter(Mandatory=$true,ParameterSetName='Mute')][int]$GamePid,
+      [Parameter(ParameterSetName='Mute')][string]$ExpectedGameImage,
+      [Parameter(ParameterSetName='Mute')][string]$ExpectedLaunchFileTime,
       [Parameter(Mandatory=$true,ParameterSetName='Initialize')][switch]$InitializeOnly)
 $ErrorActionPreference='Stop'
-if(!$InitializeOnly) {
-$game=Get-Process -Id $GamePid
-if((Get-FileHash -LiteralPath $game.Path).Hash.ToLowerInvariant() -ne '16c79a3be483e582719e43d7b451e887e89414be81ca7ecfc0536dd8185e6c2f'){throw 'Unsupported game process'}
+if(!$InitializeOnly -and (!$ExpectedGameImage -or !$ExpectedLaunchFileTime)) {
+    throw 'Refused: provide the image path and FILETIME from the owned launch, not a current process lookup.'
 }
 if(!('CoopAudioMute' -as [type])) {
 Add-Type -TypeDefinition @"
@@ -38,4 +39,19 @@ public static class CoopAudioMute {
 }
 "@
 }
-if(!$InitializeOnly){[CoopAudioMute]::Apply([uint32]$GamePid)}
+if(!$InitializeOnly) {
+    . (Join-Path $PSScriptRoot 'owned-game-launch-guard.ps1')
+    $game=Get-Process -Id $GamePid
+    try {
+        # Hold this process reference from observation through the single mute attempt.
+        if($game.Handle -eq [IntPtr]::Zero -or $game.HasExited){throw 'Owned game already exited'}
+        $image=$game.Path
+        $creation=$game.StartTime.ToFileTimeUtc().ToString([Globalization.CultureInfo]::InvariantCulture)
+        if(!(Test-CoopOwnedLaunch $GamePid $ExpectedGameImage $ExpectedLaunchFileTime $game.Id $image $creation) -or
+            (Get-FileHash -LiteralPath $image).Hash.ToLowerInvariant() -ne '16c79a3be483e582719e43d7b451e887e89414be81ca7ecfc0536dd8185e6c2f' -or
+            $game.HasExited){throw 'Refused: current process is not the expected owned game launch.'}
+        [CoopAudioMute]::Apply([uint32]$GamePid)
+    } finally {
+        $game.Dispose()
+    }
+}

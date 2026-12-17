@@ -52,4 +52,56 @@ if($blank.load_cycle_diagnostics.invalid_cycle_rows -ne 2 -or
    $blank.load_cycle_diagnostics.rows_without_cycle_fields -ne 0 -or
    $null -ne $blank.load_cycle_diagnostics.last_valid_starts) {throw 'Empty or empty-duplicate fields accepted as legacy/valid'}
 Write-Output 'PASS absent/legacy/reload/rewind/mixed/malformed/exhausted load diagnostics; no readiness authority'
+# Both peers can have a live diagnostic process and HELLO without any in-game load.
+foreach($role in @('host','guest')) {
+    $menu=Report "menu-$role" "status=loaded_inside_process`r`nnetwork=ready_$role thread=1 sent=0 received=0`r`nscript_progress ms=1 event=3 epoch=0 load_starts=0 load_phase=0 world_verified=0`r`n"
+    $local=$menu.local_load_evidence
+    if($menu.last_network_event -ne "ready_$role" -or
+       $menu.load_cycle_diagnostics.last_valid_starts -ne 0 -or
+       $local.latest_observation -ne 'no_local_load_observed' -or
+       $local.load_started_rows -ne 0 -or $local.load_finished_rows -ne 0 -or
+       $local.player_sample_rows -ne 0 -or $local.proves_paired_scene -or
+       $menu.proves_two_game_clients) {throw 'Menu-only handshake confused with an entered scene'}
+}
+$start="observer=load_started value=1 thread=1 detail=0`n"
+$finish="observer=load_finished value=1 thread=1 detail=0`n"
+$oldClose="observer=mission_close value=1 thread=1 detail=0`n"
+$actor="player_sample ms=3 epoch=1 guid=42 xyz=1.00000,2.00000,3.00000 model_valid=0 model=0.00000,0.00000,0.00000 heading_valid=0 heading=0.000000`n"
+$loaded=Report loadedlocal ($start+$oldClose+$finish+$actor)
+if($loaded.local_load_evidence.latest_observation -ne 'local_player_after_load' -or
+   $loaded.local_load_evidence.load_started_rows -ne 1 -or
+   $loaded.local_load_evidence.load_finished_rows -ne 1 -or
+   $loaded.local_load_evidence.player_sample_rows -ne 1 -or
+   $loaded.local_load_evidence.proves_paired_scene) {throw 'Local load evidence missed or overclaimed'}
+$again=Report replaylocal ($start+$finish+$actor+$start+$actor)
+if($again.local_load_evidence.latest_observation -ne 'load_started' -or
+   $again.local_load_evidence.load_started_rows -ne 2 -or
+   $again.local_load_evidence.player_sample_rows -ne 2) {throw 'Stale actor evidence finished a replay load'}
+$split=Report partiallocal ($start+$finish+$actor.TrimEnd([char]10))
+if($split.local_load_evidence.latest_observation -ne 'load_finished_awaiting_player' -or
+   $split.local_load_evidence.player_sample_rows -ne 0) {throw 'Incomplete player row was counted'}
+$ended=Report endedlocal ($start+$finish+$actor+$oldClose)
+if($ended.local_load_evidence.latest_observation -ne 'scene_ended') {throw 'Closed scene reused prior actor evidence'}
+$nostart=Report nostartlocal ($finish+$actor)
+if($nostart.local_load_evidence.latest_observation -ne 'load_finished_without_observed_start') {throw 'A missing begin callback was inferred'}
+$crossThread=Report crossthread ($start+($finish.Replace('thread=1','thread=2'))+$actor)
+if($crossThread.local_load_evidence.latest_observation -ne 'load_finished_in_other_thread' -or
+   $crossThread.local_load_evidence.load_finished_rows -ne 1 -or
+   $crossThread.local_load_evidence.player_sample_rows -ne 1) {throw 'Foreign-thread callback paired with start'}
+$badActors=@(
+    "player_sample ms=3 epoch=0 guid=42 xyz=garbage model_valid=10`n",
+    $actor.Replace('epoch=1','epoch=0'),
+    $actor.Replace('epoch=1','epoch=4294967296'),
+    $actor.Replace('guid=42','guid=0'),
+    $actor.Replace('model_valid=0','model_valid=10'),
+    $actor.Replace('heading_valid=0','heading_valid=2'),
+    $actor.Replace('1.00000','NaN'),
+    $actor.Replace('1.00000','9999999999999999999999999999999999999999999.00000'),
+    $actor.Replace(' heading_valid=0 heading=0.000000',''),
+    $actor.Replace(' heading=0.000000',' heading=0.000000 unexpected=1')
+)
+$malformed=Report malformedActor ($start+$finish+($badActors -join ''))
+if($malformed.local_load_evidence.latest_observation -ne 'load_finished_awaiting_player' -or
+   $malformed.local_load_evidence.player_sample_rows -ne 0) {throw 'Malformed or non-finite actor evidence accepted'}
+Write-Output 'PASS menu-only handshake versus ordered local load/player; replay/close/partial rows fail closed; no paired-scene claim'
 Write-Output "Fixtures=$cases"

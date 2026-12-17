@@ -42,7 +42,10 @@ Developer-only same-PC diagnostics (not enabled by the portable wrapper):
   this test; it also skips the engine's focus notification handling. Minimize
   behavior is not accepted. Manual Escape pause and all replication guards stay.
 - These are in-memory, per-process changes; no game EXE/assets are modified.
-  `tests/mute-owned-game.ps1 -GamePid <pid>` mutes only that pinned process.
+  The test-only `tests/mute-owned-game.ps1` requires `-GamePid`,
+  `-ExpectedGameImage`, and `-ExpectedLaunchFileTime` from the confirmed owned
+  launch. Do not fill the expected time from a current PID lookup. The
+  automatic watcher refuses to run until it can bind that evidence itself.
   The scoped native input helper also accepts WASD, with unchanged foreground,
   PID/creation-time/hash checks and key release on focus loss.
 - Enter gameplay through normal menus (`enter-story.ps1`), never backend Continue.

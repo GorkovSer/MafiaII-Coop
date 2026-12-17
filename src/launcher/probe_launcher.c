@@ -117,6 +117,12 @@ int wmain(int argc, wchar_t **argv) {
     if (!created) {
         fprintf(stderr, "CreateProcess failed: %lu\n", GetLastError()); return 8;
     }
+    /* Capture launch identity from our own handle, never by reopening a PID.
+       If it cannot be captured, leave it unknown without changing launch. */
+    FILETIME created_at, exited_at, kernel_time, user_time;
+    uint64_t child_creation = 0;
+    if (GetProcessTimes(child.hProcess, &created_at, &exited_at, &kernel_time, &user_time))
+        child_creation = ((uint64_t)created_at.dwHighDateTime << 32) | created_at.dwLowDateTime;
     DWORD failure = 0, exit_code = 0;
     void *remote = NULL;
     if (!early) {
@@ -191,6 +197,9 @@ cleanup:
             termination_requested);
     } else {
         if (remote) VirtualFreeEx(child.hProcess, remote, 0, MEM_RELEASE);
+        if (child_creation)
+            printf("probe_child_identity pid=%lu creation=%llu\n", child.dwProcessId,
+                   (unsigned long long)child_creation);
         printf("probe_loaded pid=%lu log_written=1\n", child.dwProcessId);
         fflush(stdout);
         if (monitor) {

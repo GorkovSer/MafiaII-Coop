@@ -4,7 +4,7 @@
 function New-CoopLiveState {
     return @{session_id=$null;offset=[long]0;carry='';network='starting';loaded=$false;
         role='';loading=$false;ever_connected=$false;disconnect_reason='';remote_withdrawn=$false;
-        paused=$false;scene_ended=$false;avatar=$false;retry_blocked=$false;catching_up=$false}
+        paused=$false;scene_ended=$false;avatar=$false;retry_blocked=$false;start_failed=$false;catching_up=$false}
 }
 function Read-CoopLiveState([string]$Root,[string]$RunDirectory,[hashtable]$State) {
     $link=Join-Path $RunDirectory 'session-info.json'
@@ -47,11 +47,14 @@ function Read-CoopLiveState([string]$Root,[string]$RunDirectory,[hashtable]$Stat
             if($event -in @('listening','ready_host')) {$State.role='host'}
             if($event -in @('connecting','ready_guest')) {$State.role='guest'}
             if($event -in @('ready_host','ready_guest')) {
-                $State.disconnect_reason='';$State.ever_connected=$true
+                $State.disconnect_reason='';$State.ever_connected=$true;$State.start_failed=$false
                 # HELLO establishes a peer, not a fresh, visible world sample.
                 # Wait for the new transport to report its first active pose.
                 $State.remote_withdrawn=$true;$State.avatar=$false
             }
+            # Startup failure happens locally, before peer negotiation.
+            # Generic disconnect/retry cleanup must not replace its message.
+            if($event -eq 'start_failed') {$State.start_failed=$true}
             if($event -eq 'host_closed' -and $State.role -eq 'guest') {
                 $State.disconnect_reason='host_closed';$State.avatar=$false
             }
@@ -83,7 +86,7 @@ function Read-CoopLiveState([string]$Root,[string]$RunDirectory,[hashtable]$Stat
         if($line -match '^visual_test=(release_requested|scope_withdrawn|scope_changed|scene_invalidated|lost_identity_no_release|timeline_refused) ') {$State.avatar=$false}
         # Delayed visual rows cannot reinstate a withdrawn or disconnected peer.
         if($line -match '^visual_test=network_bound ' -and !$State.remote_withdrawn -and
-           !$State.scene_ended -and !$State.paused -and $State.loaded -and !$State.loading -and
+           !$State.start_failed -and !$State.scene_ended -and !$State.paused -and $State.loaded -and !$State.loading -and
            !$State.disconnect_reason -and $State.network -in @('ready_host','ready_guest')) {
             $State.avatar=$true
         }
@@ -92,10 +95,11 @@ function Read-CoopLiveState([string]$Root,[string]$RunDirectory,[hashtable]$Stat
 function Get-CoopLiveCode([hashtable]$State) {
     # While reopening a long session, older events are not its current status.
     if($State.catching_up){return 'reading_log'}
+    if($State.start_failed){return 'start_failed'}
     if($State.scene_ended){return 'scene_ended'}
     if($State.network -eq 'stopped'){return 'stopped'}
     if($State.retry_blocked){return 'refused'}
-    if($State.network -in @('refused','retry_refused','start_failed')){return 'refused'}
+    if($State.network -in @('refused','retry_refused')){return 'refused'}
     if($State.network -eq 'build_unreadable'){return 'build_unreadable'}
     if($State.disconnect_reason){return $State.disconnect_reason}
     if($State.network -in @('disconnected','timeout','retry_wait','retry_connecting','retry_unavailable')){

@@ -86,3 +86,26 @@ Human movement/stop/AI ownership on the game thread behind this gate. Story
 effect application, NPC/combat/vehicle sync, host save completion and two-PC
 Radmin mission/failure/reload acceptance remain outstanding. This handshake
 compares supplied identities; it cannot prove that the game producer is correct.
+
+
+## Boundary regression: world READY is not mission authorization
+
+17 December 2026, cloud Linux/GCC only. Run
+`python3 -m unittest discover -s tests -p test_world_mission_boundary.py -v`.
+The in-process C fixture drives the real world-sync OFFER/ACK/COMMIT state
+machine through a same-key host rewind while the guest retains its old local
+load epoch. This is permitted by the world contract. It then uses real mission
+wire decoding and `CoopMissionEnetReceive` to verify that both old and current
+mission snapshots are refused without changing the inbox until the independent
+physical-world approval exists. Advancing the guest local epoch is not approval
+either. A synthetic approval control queues only the current scope; withdrawing
+it again blocks reception. No fixture installs a production approval reader.
+
+GCC warnings-as-errors at O0/O2 passed, as did the existing pure world-sync
+fixture at O0/O2. Removing only the physical approval check in a temporary
+source copy causes the new refusal assertion to fail (RED control). The runner
+uses function-section garbage collection to exclude the uncalled ENet send
+path. It calls no ENet function and opens no sockets. This is not UDP, Windows
+x86 ABI, Mafia II, objective application or two-PC/Radmin acceptance. The
+verified physical-checkpoint producer is still missing; READY must never be
+promoted to that producer.

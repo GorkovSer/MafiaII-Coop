@@ -107,6 +107,62 @@ $cycleSummary=[pscustomobject]@{
     world_identity_verified=$false
     proves_script_ready=$false
 }
+# Local callback evidence, never a peer/mission/physical world grant. Only
+# complete rows are considered, so a live writer's final partial row stays unknown.
+# Match the producer's complete row (including flags and model/heading values).
+$coord='(?<number>-?(?:0|[1-9][0-9]*)\.[0-9]{5})'
+$xyz="$coord,$coord,$coord"
+$head='(?<number>-?(?:0|[1-9][0-9]*)\.[0-9]{6})'
+$actor="player_sample ms=(?<tick>[0-9]+) epoch=(?<epoch>[1-9][0-9]*) guid=(?<guid>[1-9][0-9]*) xyz=$xyz model_valid=[01] model=$xyz heading_valid=[01] heading=$head"
+$lifecycle='observer=(?<event>load_started|load_finished|mission_before_close|mission_close|game_done|shutdown) value=[0-9]+ thread=(?<thread>[1-9][0-9]*) detail=[0-9]+'
+$callbacks=[regex]::Matches($text,"(?m)^(?:$lifecycle|$actor)\r?\n")
+$localStarts=0;$localFinishes=0;$localSamples=0
+$startThread=[uint32]0
+$localStage='no_local_load_observed'
+foreach($callback in $callbacks) {
+    $event=$callback.Groups['event'].Value
+    $thread=[uint32]0
+    if($event -and ![uint32]::TryParse($callback.Groups['thread'].Value,[ref]$thread)){continue}
+    switch($event) {
+        'load_started' {$localStarts++;$startThread=$thread;$localStage='load_started'}
+        'load_finished' {
+            $localFinishes++
+            if($localStage -ne 'load_started') {$localStage='load_finished_without_observed_start'}
+            # A cross-thread finish is real evidence, but may not be for the
+            # same begin. This conservatively undercounts local pairing.
+            elseif($thread -ne $startThread) {$localStage='load_finished_in_other_thread'}
+            else {$localStage='load_finished_awaiting_player'}
+        }
+        'shutdown' {$localStage='scene_ended'}
+        '' {
+            $tick=[uint64]0;$epoch=[uint32]0;$guid=[uint32]0
+            if(![uint64]::TryParse($callback.Groups['tick'].Value,[ref]$tick) -or
+               ![uint32]::TryParse($callback.Groups['epoch'].Value,[ref]$epoch) -or
+               ![uint32]::TryParse($callback.Groups['guid'].Value,[ref]$guid)){break}
+            $finite=$true
+            foreach($number in $callback.Groups['number'].Captures) {
+                $value=[single]0
+                if(![single]::TryParse($number.Value,[Globalization.NumberStyles]::Float,
+                    [Globalization.CultureInfo]::InvariantCulture,[ref]$value) -or
+                    [single]::IsNaN($value) -or [single]::IsInfinity($value)) {$finite=$false;break}
+            }
+            if(!$finite){break}
+            $localSamples++
+            if($localStage -eq 'load_finished_awaiting_player') {$localStage='local_player_after_load'}
+        }
+        default {
+            # The old scene can close as part of a load already in progress.
+            if($localStage -ne 'load_started') {$localStage='scene_ended'}
+        }
+    }
+}
+$localLoadEvidence=[pscustomobject]@{
+    latest_observation=$localStage
+    load_started_rows=$localStarts
+    load_finished_rows=$localFinishes
+    player_sample_rows=$localSamples
+    proves_paired_scene=$false
+}
 [pscustomobject]@{
     schema=1
     evidence_only=$true
@@ -122,6 +178,7 @@ $cycleSummary=[pscustomobject]@{
     network_events_without_tick=($network.Count-$timedEvents)
     network_clock_note='tick_ms is local monotonic time; utc_ms requires synchronized PC clocks; null means unavailable'
     load_cycle_diagnostics=$cycleSummary
+    local_load_evidence=$localLoadEvidence
     launch_result=$exitResult
     exit_evidence_wait_timed_out=($WaitForExitSeconds -gt 0 -and
         ($null -eq $exitResult -or $exitResult.waited_for_exit -ne $true))

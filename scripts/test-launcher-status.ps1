@@ -70,6 +70,31 @@ Feed "network=ready_host thread=1`n" waiting_scene
 Feed "visual_test=network_bound value=1`n" waiting_scene
 Feed "network=build_unreadable thread=1`n" build_unreadable
 Feed "visual_test=scene_approval_ended value=32`n" scene_ended
+# A local startup failure is not a peer/version rejection. Ordinary cleanup
+# and avatar rows must not replace it with a remote status or restore visibility.
+$state=New-CoopLiveState
+[IO.File]::WriteAllText($log,'')
+Feed "network=start_failed thread=1`n" start_failed
+Feed "network=disconnected thread=1`nnetwork=retry_wait thread=1`n" start_failed
+Feed "player_sample value=1`nnetwork=remote_active thread=1`nvisual_test=network_bound value=1`n" start_failed
+Feed "network=ready_guest thread=1`nvisual_test=network_bound value=1`n" waiting_scene
+Feed "network=remote_active thread=1`nvisual_test=network_bound value=2`n" avatar_visible
+Feed "network=retry_refused thread=1`nnetwork=disconnected thread=1`n" refused
+# Verify the actual launcher case without loading WinForms or touching a game.
+$tokens=$null;$errors=$null
+$source=[IO.File]::ReadAllText((Join-Path $PSScriptRoot 'coop-launcher.ps1'),[Text.Encoding]::UTF8)
+$ast=[Management.Automation.Language.Parser]::ParseInput($source,[ref]$tokens,[ref]$errors)
+if($errors.Count){throw 'Launcher source did not parse'}
+$switches=@($ast.FindAll({
+    param($node)
+    $node -is [Management.Automation.Language.SwitchStatementAst] -and $node.Condition.Extent.Text -eq '$liveCode'
+},$true))
+if($switches.Count -ne 1){throw 'Launcher live status switch was not found'}
+$local=@($switches[0].Clauses | Where-Object {$_.Item1.Value -eq 'start_failed'})
+$remote=@($switches[0].Clauses | Where-Object {$_.Item1.Value -eq 'refused'})
+if($local.Count -ne 1 -or $remote.Count -ne 1){throw 'Missing distinct local and peer failure messages'}
+if($local[0].Item2.Extent.Text -notmatch 'IP.*UDP.*28960' -or $local[0].Item2.Extent.Text -match 'ZIP' -or
+    $remote[0].Item2.Extent.Text -notmatch 'ZIP'){throw 'Local setup guidance was conflated with peer refusal'}
 # Joining an already loaded scene can still rely on the initial player sample.
 $state=New-CoopLiveState
 [IO.File]::WriteAllText($log,'')
@@ -135,6 +160,33 @@ foreach($terminated in @($false,$true)) {
 $case=New-StatusCase 'exact-line-limit' (('x'*4096)+"`nnetwork=listening thread=1`n")
 Read-CoopLiveState $case.root $case.run $case.state
 if((Get-CoopLiveCode $case.state) -ne 'waiting_guest'){throw 'Valid exact-limit line rejected'}
+Write-CoopRunJson (Join-Path $run 'session-info.json') @{schema=1;session_id='20261128-000000-001'}
+
+# A local guest-side refusal (e.g. invalid WELCOME/world identity) can close
+# retries without a separate retry_refused event. It must not resurrect the
+# old avatar on late visual/remote rows; only a fresh handshake can restore it.
+foreach($rejection in @('reject_welcome','reject_identity','reject_world','reject_wire','reject_phase')) {
+    $state=New-CoopLiveState
+    [IO.File]::WriteAllText($log,'')
+    Feed "network=ready_guest thread=1`nobserver=load_finished value=1`nnetwork=remote_active thread=1`nvisual_test=network_bound value=1`n" avatar_visible
+    Feed ("network="+$rejection+" thread=1`n") refused
+    Feed "network=remote_active thread=1`nvisual_test=network_bound value=1`n" refused
+    if($state.avatar){throw "Refusal $rejection resurrected an avatar"}
+    Feed "network=ready_guest thread=1`n" waiting_scene
+    Feed "visual_test=network_bound value=1`n" waiting_scene
+    Feed "network=remote_active thread=1`nvisual_test=network_bound value=2`n" avatar_visible
+}
+# A host refusing an incompatible newcomer must show the refusal, but accept a
+# later compatible handshake without requiring a relaunch or a stale pose.
+$state=New-CoopLiveState
+[IO.File]::WriteAllText($log,'')
+Feed "network=listening thread=1`nobserver=load_finished value=1`nnetwork=reject_compatibility thread=1`n" refused
+Feed "network=remote_active thread=1`nvisual_test=network_bound value=1`n" refused
+Feed "network=ready_host thread=1`nvisual_test=network_bound value=1`n" waiting_scene
+Feed "network=remote_active thread=1`nvisual_test=network_bound value=2`n" avatar_visible
+
+Write-Output 'PASS local refusal and fresh-handshake status boundaries'
+
 Write-Output 'PASS launch/loading/avatar/pause/expiry/reconnect/refusal/reload, partial lines, link validation and exit evidence'
 Write-Output 'PASS backlog catch-up and atomic line-limit refusal'
 Write-Output "Fixtures=$fixture"
