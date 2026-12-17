@@ -40,7 +40,10 @@ static void reset_peer(CoopSession *s) {
     if (s->role == COOP_GUEST) { s->session = 0; s->player_id = 0; }
 }
 static void reject(CoopSession *s, ENetPeer *peer, const char *reason) {
-    ++s->rejected; record(s, reason);
+    ++s->rejected;
+    /* Refusing a stray third endpoint does not disconnect the incumbent.
+       Do not let this unrelated event retire its launcher status either. */
+    record(s,s->peer && s->peer!=peer ? "foreign_peer_refused" : reason);
     enet_peer_disconnect_now(peer, COOP_DISCONNECT_REJECTED);
     if (s->peer == peer) {
         if(s->role==COOP_GUEST && s->config.auto_reconnect)
@@ -182,7 +185,9 @@ void CoopSessionTick(CoopSession *s) {
         } else if (event.type == ENET_EVENT_TYPE_RECEIVE) {
             receive(s, &event, now); enet_packet_destroy(event.packet);
         } else if (event.type == ENET_EVENT_TYPE_DISCONNECT && event.peer == s->peer) {
-            if(event.data==COOP_DISCONNECT_REJECTED && s->role==COOP_GUEST && s->config.auto_reconnect) {
+            if(event.data==COOP_DISCONNECT_HOST_CLOSED && s->role==COOP_GUEST && s->ready) {
+                record(s,"host_closed"); /* Still retry; the host may restart. */
+            } else if(event.data==COOP_DISCONNECT_REJECTED && s->role==COOP_GUEST && s->config.auto_reconnect) {
                 s->retry_blocked=1; record(s,"retry_refused");
             } else if(event.data==COOP_DISCONNECT_BUSY && s->role==COOP_GUEST && s->config.auto_reconnect) {
                 record(s,"retry_busy"); /* Existing two-second reconnect backoff. */
@@ -230,7 +235,8 @@ void CoopSessionTick(CoopSession *s) {
 }
 void CoopSessionStop(CoopSession *s) {
     if (!s->host) return;
-    if (s->peer) enet_peer_disconnect_now(s->peer, 0);
+    if (s->peer) enet_peer_disconnect_now(s->peer,
+        s->role==COOP_HOST && s->ready ? COOP_DISCONNECT_HOST_CLOSED : 0);
     reset_peer(s); enet_host_destroy(s->host); s->host = NULL;
     s->retry_pending=0;
     enet_deinitialize(); record(s, "stopped");

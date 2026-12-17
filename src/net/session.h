@@ -5,7 +5,8 @@
 enum { COOP_HOST = 1, COOP_GUEST = 2 };
 /* ENet control reason, not a new application packet/channel. Legacy hosts use
    REJECTED for both busy and incompatibility; never reinterpret that value. */
-enum { COOP_DISCONNECT_REJECTED=1, COOP_DISCONNECT_TIMEOUT=2, COOP_DISCONNECT_BUSY=3 };
+enum { COOP_DISCONNECT_REJECTED=1, COOP_DISCONNECT_TIMEOUT=2, COOP_DISCONNECT_BUSY=3,
+       COOP_DISCONNECT_HOST_CLOSED=4 };
 typedef struct {
     int role;
     const char *address;

@@ -18,16 +18,17 @@ function Feed([string]$text,[string]$expected) {
 }
 Feed "network=listening thread=1`n" waiting_guest
 Feed "network=ready_host thread=1`n" connected_loading
+Feed "visual_test=network_bound value=1`n" connected_loading
 Feed "observer=load_finished value=1`n" waiting_scene
 Feed 'visual_test=network_bound value=1' waiting_scene
 Feed "`n" avatar_visible
 Feed "observer=game_paused value=1`n" paused
 Feed "observer=game_unpaused value=1`nvisual_test=network_bound value=2`n" avatar_visible
-Feed "network=disconnected thread=1`nnetwork=retry_wait thread=1`n" reconnecting
+Feed "network=disconnected thread=1`n" guest_left
 Feed "network=ready_guest thread=1`n" waiting_scene
 Feed "visual_test=network_bound value=3`n" avatar_visible
 Feed "network=reject_busy thread=1`n" avatar_visible
-Feed "network=retry_busy thread=1`n" reconnecting
+Feed "network=retry_busy thread=1`n" host_busy
 Feed "network=ready_guest thread=1`nvisual_test=network_bound value=3`n" avatar_visible
 Feed "network=remote_expired thread=1`n" waiting_scene
 Feed "network=retry_refused thread=1`n" refused
@@ -41,6 +42,28 @@ Feed "visual_test=network_bound value=6`n" avatar_visible
 Feed "network=stopped thread=1`nobserver=game_paused value=1`n" stopped
 Feed "network=ready_guest thread=1`nobserver=game_unpaused value=1`n" waiting_scene
 Feed "network=ready_guest thread=1`nvisual_test=scene_approval_ended value=32`nvisual_test=network_bound value=4`n" scene_ended
+# Disconnect reasons survive the generic cleanup/backoff records. A new
+# handshake clears them; stale bind rows cannot claim a visible avatar.
+$state=New-CoopLiveState
+[IO.File]::WriteAllText($log,'')
+Feed "network=connecting thread=1`nnetwork=timeout thread=1`nnetwork=retry_wait thread=1`n" waiting_host
+Feed "network=retry_busy thread=1`nnetwork=disconnected thread=1`nnetwork=retry_wait thread=1`n" host_busy
+Feed "network=retry_connecting thread=1`nnetwork=ready_guest thread=1`n" connected_loading
+Feed "observer=game_paused value=1`nobserver=load_started value=1`n" loading_checkpoint
+Feed "observer=load_finished value=1`nobserver=game_unpaused value=1`n" waiting_scene
+Feed "visual_test=network_bound value=1`n" avatar_visible
+Feed "network=remote_inactive thread=1`nvisual_test=network_bound value=1`n" waiting_scene
+Feed "network=remote_active thread=1`nvisual_test=network_bound value=2`n" avatar_visible
+Feed "network=host_closed thread=1`nnetwork=disconnected thread=1`nnetwork=retry_wait thread=1`n" host_closed
+Feed "network=timeout thread=1`nvisual_test=network_bound value=2`n" host_closed
+Feed "network=ready_guest thread=1`n" waiting_scene
+Feed "network=timeout thread=1`nnetwork=retry_wait thread=1`n" reconnecting
+Feed "network=ready_host thread=1`nvisual_test=network_bound value=1`n" avatar_visible
+Feed "network=foreign_peer_refused thread=1`n" avatar_visible
+Feed "network=disconnected thread=1`nvisual_test=network_bound value=1`n" guest_left
+Feed "network=ready_host thread=1`n" waiting_scene
+Feed "network=build_unreadable thread=1`n" build_unreadable
+Feed "visual_test=scene_approval_ended value=32`n" scene_ended
 # A partial line cannot be acted on, and unrelated files are never discovered.
 if(!$state.scene_ended){throw 'Scene withdrawal lost'}
 $state=New-CoopLiveState

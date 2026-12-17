@@ -45,5 +45,6 @@ int wmain(int argc,wchar_t **argv) {
     CoopRemoteSnapshot stopped,zero={0}; memset(&stopped,0xaa,sizeof(stopped));
     if(CoopNetworkReadRemoteVisual(&stopped) || memcmp(&stopped,&zero,sizeof(zero))) return 7;
     printf("visual_bridge ready=%d seen=%d withdrawn=%d physical_refused=1 stable_receipt=1 stopped_zero=1\n",ready,seen,withdrawn);
+    if(expected==3) return !ready && !seen ? 0 : 8;
     return ready && seen==expected && (!expected || withdrawn) ? 0 : 8;
 }

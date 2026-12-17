@@ -46,5 +46,31 @@ foreach($match in @($true,$false)) {
     for($i=0;$i -lt 2;$i++) {Get-Content (Join-Path $caseRoot "$prefix-$i.txt")}
     $port++
 }
+# The synthetic bridge only reads its sibling's bytes; it never loads a DLL.
+# Missing bytes must refuse startup; a different runtime with the same nominal
+# module version, EXE and scene must fail HELLO, not merely hide the avatar.
+$other=Join-Path $caseRoot 'other'
+[void][IO.Directory]::CreateDirectory($other)
+$copy=Join-Path $other 'visual_bridge_host.exe'
+Copy-Item -LiteralPath $exe -Destination $copy
+$missing=New-VisualCase 'missing-runtime' 'guest' $key
+& $copy $missing 0 2
+if($LASTEXITCODE -or !(Select-String -LiteralPath $missing -Pattern '^network=build_unreadable ')){
+    throw 'Missing test module bytes not refused'
+}
+[IO.File]::WriteAllBytes((Join-Path $other 'coop_observer.dll'),[byte[]]@(1,2,3,4))
+$hostLog=New-VisualCase 'build-host' 'host' $key
+$guestLog=New-VisualCase 'build-guest' 'guest' $key
+$a=Start-Process -FilePath $exe -ArgumentList @(('"'+$hostLog+'"'),'3800','3') -WindowStyle Hidden -PassThru
+$b=Start-Process -FilePath $copy -ArgumentList @(('"'+$guestLog+'"'),'3300','3') -WindowStyle Hidden -PassThru
+foreach($process in @($a,$b)){
+    if(!$process.WaitForExit(9000) -or $process.ExitCode -ne 0){throw 'Different builds reached ready'}
+}
+if(!(Select-String -LiteralPath $hostLog -Pattern '^network=reject_compatibility ') -or
+   !(Select-String -LiteralPath $guestLog -Pattern '^network=retry_refused ') -or
+    (Select-String -LiteralPath $guestLog -Pattern '^network=(ready_guest|retry_connecting) ')){
+    throw 'Mismatched build rejection was not conclusive'
+}
+Write-Output 'PASS missing runtime fails closed and unequal runtime bytes reject before readiness'
 Write-Output 'PASS visual scene match/mismatch, withdrawal, physical authority isolation and stopped-zero'
 Write-Output 'Synthetic loopback fixtures only; no Mafia process or two-PC acceptance.'

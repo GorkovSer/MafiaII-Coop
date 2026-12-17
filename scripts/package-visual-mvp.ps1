@@ -67,7 +67,9 @@ Russian step-by-step instructions: docs/TWO_PC_TEST.md.
 
 Experimental fixed-scene preview: visible network model, movement and facing.
 No walk animation, collision, combat, vehicles or shared story progress yet.
-Two actual clients passed local movement/pause/disconnect/rejoin checks on one PC.
+An earlier build passed two-client movement/pause/rejoin checks on one PC.
+This new build still needs in-game acceptance. Both PCs must use the SAME ZIP:
+the visual handshake checks the observer bytes even for equal version numbers.
 Mission replay safely withdraws both models; restart the preview to reapprove.
 Real two-PC/Radmin and sustained quality/FPS acceptance remain pending.
 
@@ -89,7 +91,7 @@ Command-line alternative: open PowerShell in this folder.
 Host (use the Radmin IP assigned to the HOST computer):
   .\scripts\start-visual-session.ps1 -Role host -Address 26.X.X.X -GameDirectory 'C:\Games\Mafia II Classic'
 
-Wait for the host game window to open, then start the guest.
+The guest can start before the host or after the host loads the control save.
 Guest (use that SAME host Radmin IP):
   .\scripts\start-visual-session.ps1 -Role guest -Address 26.X.X.X -GameDirectory 'C:\Games\Mafia II Classic'
 

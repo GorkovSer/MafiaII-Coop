@@ -2,6 +2,7 @@
 #include <windows.h>
 #include "game_bridge.h"
 #include "session.h"
+#include "visual_build.h"
 #include <stdio.h>
 #include <string.h>
 #include <wchar.h>
@@ -149,7 +150,9 @@ int CoopNetworkStart(const wchar_t *log_path) {
     if(visual_mode) config.capabilities|=COOP_CAP_VISUAL_SCENE;
     config.auto_reconnect=visual_mode && config.role==COOP_GUEST;
     config.module_version=COOP_MODULE_VERSION;
-    memcpy(config.build, CoopGameBuild, 32);
+    if(visual_mode) {
+        if(!CoopVisualBuildToken(config.build)) {log_event(NULL,"build_unreadable");return 2;}
+    } else memcpy(config.build, CoopGameBuild, 32);
     int result = CoopSessionStart(&session, &config, log_event, NULL);
     if (result) {log_event(NULL, "start_failed"); return result;}
     memset(&latest, 0, sizeof(latest)); memset(&remote, 0, sizeof(remote));

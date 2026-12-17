@@ -3,6 +3,7 @@
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
 #include "../src/net/session.h"
+#include "../src/net/visual_build.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,7 +16,8 @@ int main(int argc,char **argv) {
     unsigned long port=strtoul(argv[3],NULL,10),duration=strtoul(argv[5],NULL,10);
     if(!port || port>65535 || duration<3000 || duration>600000) return 2;
     config.port=(uint16_t)port; config.capabilities=COOP_CAP_TELEMETRY|COOP_CAP_VISUAL_SCENE;
-    config.module_version=COOP_MODULE_VERSION; memcpy(config.build,CoopGameBuild,32);
+    config.module_version=COOP_MODULE_VERSION;
+    if(!CoopVisualBuildToken(config.build)) return 2;
     unsigned char key[32];
     for(unsigned int i=0;i<32;++i) {
         char pair[3]={argv[4][2*i],argv[4][2*i+1],0},*end;
