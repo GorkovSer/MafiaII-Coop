@@ -45,7 +45,7 @@ static void joe_bind(Endpoint *h,Endpoint *g,CoopJoeGrant *grant) {
     assert(CoopMissionBind(&h->state,&grant->scope));
     assert(CoopMissionBind(&g->state,&grant->scope) && !CoopMissionReady(&g->state));
 }
-static void joe_rejoin(Endpoint *h,Endpoint *g,ENetAddress *address) {
+static uint64_t joe_leave(Endpoint *h,Endpoint *g) {
     uint64_t nonce=g->state.accepted_baseline;
     h->retiring=g->retiring=1;
     /* Wait for the host to consume the guest's close before reusing its
@@ -58,9 +58,15 @@ static void joe_rejoin(Endpoint *h,Endpoint *g,ENetAddress *address) {
     }
     assert(h->peer->state==ENET_PEER_STATE_DISCONNECTED);
     h->peer=g->peer=NULL;
+    h->enabled=g->enabled=0;
+    assert(CoopMissionFencePublish(&h->fence,h->ticket));
+    assert(CoopMissionFencePublish(&g->fence,g->ticket));
     assert(CoopMissionPumpRetire(&h->pump,&h->state,h->ticket));
     assert(CoopMissionPumpRetire(&g->pump,&g->state,g->ticket));
     assert(!CoopMissionReady(&g->state) && CoopMissionReady(&h->state));
+    return nonce;
+}
+static void joe_rejoin(Endpoint *h,Endpoint *g,ENetAddress *address,uint64_t nonce) {
     ++h->scope.connection_id; ++h->scope.world_generation;
     g->scope=h->scope;++h->ticket;++g->ticket;
     assert(CoopMissionHostRebind(&h->state,&h->scope));
@@ -72,7 +78,7 @@ static void joe_rejoin(Endpoint *h,Endpoint *g,ENetAddress *address) {
         service(h);service(g);Sleep(1);
     }
     assert(h->peer && h->peer->state==ENET_PEER_STATE_CONNECTED && g->peer->state==ENET_PEER_STATE_CONNECTED);
-    h->retiring=g->retiring=0;
+    h->retiring=g->retiring=0;h->enabled=g->enabled=1;
     settle(h,g);
     assert(g->state.accepted_baseline>nonce);
 }
@@ -168,7 +174,8 @@ static void joe_loopback(Endpoint *h,Endpoint *g,ENetAddress *address,int replay
         g->state.state.objectives[0].status==COOP_OBJECTIVE_DONE && h->state.acknowledged_revision==2);
     assert(CoopJoeGuestStatus(&g->state,&view,&local,ms[2])==COOP_OBJECTIVE_DONE);
     assert(local.phase==COOP_CHAIN_ACTIVE); /* display != engine apply */
-    joe_rejoin(h,g,address);
+    uint64_t prior=joe_leave(h,g);
+    joe_rejoin(h,g,address,prior);
     assert(!CoopJoeGuestStatus(&g->state,&view,&local,ms[2])); /* old connection */
     view.scope=g->scope;
     assert(CoopJoeGuestStatus(&g->state,&view,&local,ms[2])==COOP_OBJECTIVE_DONE);
@@ -213,9 +220,74 @@ static void joe_loopback(Endpoint *h,Endpoint *g,ENetAddress *address,int replay
     assert(CoopJoeGuestStatus(&g->state,&view,&local,ms[2])==COOP_OBJECTIVE_FAILED);
     CoopChainEvent(&local,34);
     assert(!CoopJoeGuestStatus(&g->state,&view,&local,ms[2]));
+    /* Guest leaves while Joe is ACTIVE. The host completes the goal while
+       offline and independently confirms an optional next objective. Dropping
+       outbound queues must not discard the authoritative host snapshot. */
+    joe_load(&a,&r,1,3);
+    grant.scope=h->scope;grant.scope.host_epoch=a.last_attempt;
+    ++grant.scope.world_generation;grant.generation=r.generation;
+    joe_bind(h,g,&grant);
+    CoopChainSample(&r,ms[0],7,2,1,&q[0]);CoopChainSample(&r,ms[1],7,2,1,&q[1]);
+    assert(CoopJoeObserve(&a,&grant,ms[1],NULL)==COOP_MISSION_APPLIED);
+    settle(h,g);
+    guest_local_load(&local,q,ms);view.scope=g->scope;view.generation=local.generation;
+    assert(CoopJoeGuestStatus(&g->state,&view,&local,ms[1])==COOP_OBJECTIVE_ACTIVE);
+    uint64_t nonce=joe_leave(h,g);
+    assert(!CoopJoeGuestStatus(&g->state,&view,&local,ms[1]));
+    uint64_t sent=h->adapter.sent;
+    CoopChainSample(&r,ms[2],7,2,1,&q[2]);
+    assert(CoopJoeObserve(&a,&grant,ms[2],&next)==COOP_MISSION_APPLIED);
+    assert(CoopJoeObserve(&a,&grant,ms[2],&next)!=COOP_MISSION_APPLIED);
+    CoopMissionFencedPumpReport offline=CoopMissionPumpTickFenced(&h->fence,&h->pump,
+        &h->inbox,&h->state,0,&h->scope,CoopMissionOutboxSink,&h->outbox,1);
+    assert(offline.work.status==COOP_PUMP_WAIT_TRANSPORT && !offline.work.responses_queued &&
+           h->adapter.sent==sent && !h->pump.pending.present && h->state.state.revision==3 &&
+           h->state.acknowledged_revision==1 && g->state.state.revision==1);
+    joe_rejoin(h,g,address,nonce);
+    assert(!CoopJoeGuestStatus(&g->state,&view,&local,ms[2]));
+    view.scope=g->scope;
+    assert(CoopJoeGuestStatus(&g->state,&view,&local,ms[2])==COOP_OBJECTIVE_DONE);
+    assert(h->state.acknowledged_revision==3 && g->state.state.revision==3 &&
+           g->state.state.count==2 && g->state.state.objectives[1].id==next.id &&
+           g->state.state.objectives[1].status==COOP_OBJECTIVE_ACTIVE);
+    /* Another load of the same save starts with no connected guest. The
+       host gets its own test scope before the peer, never inherits a guest
+       revision, and must still be able to finish after late admission. */
+    nonce=joe_leave(h,g);
+    sent=h->adapter.sent;
+    joe_load(&a,&r,2,4);
+    grant.scope=h->scope;grant.scope.host_epoch=a.last_attempt;
+    ++grant.scope.world_generation;grant.generation=r.generation;
+    h->scope=grant.scope;
+    assert(CoopMissionBind(&h->state,&grant.scope));
+    CoopChainSample(&r,ms[0],7,2,1,&q[0]);CoopChainSample(&r,ms[1],7,2,1,&q[1]);
+    assert(CoopJoeObserve(&a,&grant,ms[1],NULL)==COOP_MISSION_APPLIED);
+    offline=CoopMissionPumpTickFenced(&h->fence,&h->pump,&h->inbox,&h->state,
+        0,&h->scope,CoopMissionOutboxSink,&h->outbox,1);
+    assert(offline.work.status==COOP_PUMP_WAIT_TRANSPORT && h->adapter.sent==sent &&
+           !h->pump.pending.present && h->state.state.revision==1 && !CoopMissionReady(&g->state));
+    joe_rejoin(h,g,address,nonce);
+    assert(!CoopJoeGuestStatus(&g->state,&view,&local,ms[1]));
+    guest_local_load(&local,q,ms);view.scope=g->scope;view.generation=local.generation;
+    assert(CoopJoeGuestStatus(&g->state,&view,&local,ms[1])==COOP_OBJECTIVE_ACTIVE);
+    assert(g->state.state.revision==1 && g->state.state.count==1);
+    /* The connection changed; first observe one fresh ACTIVE on this scope.
+       Rebase timestamps instead of inferring an unseen in-game frame. */
+    grant.scope=h->scope;
+    uint64_t resume=(uint64_t)ms[1]+100;
+    CoopChainSample(&r,resume,7,2,1,&q[1]);
+    CoopChainSample(&local,resume,93,2,1,&q[1]);
+    assert(CoopJoeObserve(&a,&grant,resume,NULL)==COOP_MISSION_UNCHANGED);
+    uint64_t finish=(uint64_t)ms[2]+100;
+    CoopChainSample(&r,finish,7,2,1,&q[2]);
+    assert(CoopJoeObserve(&a,&grant,finish,NULL)==COOP_MISSION_APPLIED);
+    settle(h,g);
+    CoopChainSample(&local,finish,93,2,1,&q[1]);
+    assert(CoopJoeGuestStatus(&g->state,&view,&local,finish)==COOP_OBJECTIVE_DONE);
+    assert(h->state.acknowledged_revision==2 && g->state.state.revision==2);
     CoopChainEvent(&r,11);
     assert(CoopJoeObserve(&a,&grant,r.transition.observed_ms,NULL)==COOP_MISSION_STALE && !h->state.bound);
     assert(CoopMissionPumpWithdraw(&g->pump,&g->state) && !CoopMissionReady(&g->state));
-    printf("PASS Joe frames=%s local UDP active->done once ACK=2 rejoin=done replay=active stale_refused=1 simulated_failure=1 scope=synthetic engine_apply=0\n",
+    printf("PASS Joe frames=%s local UDP active->done once ACK=2 rejoin=done replay=active stale_refused=1 simulated_failure=1 offline_done_next=1 late_admission=1 scope=synthetic engine_apply=0\n",
         replay ? "audited-stdin" : "synthetic");
 }

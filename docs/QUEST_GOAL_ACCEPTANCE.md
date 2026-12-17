@@ -42,6 +42,17 @@ are synthetic. x86 native build, test-probe, test-network and 196 Python tests
 passed. No profiles or raw rows included. The later load trace and historical
 goal were NOT from one run; do not report a verified physical checkpoint.
 
+The Joe fixture also closes both endpoint gates and retires their tickets
+on a real ENet guest disconnect. In one synthetic scenario, the host resolves
+Joe and an independently supplied next goal offline. No send or new ACK is
+possible then. Reconnecting with a new ticket, connection and baseline returns
+revision 3 (DONE + ACTIVE). In another, while disconnected the host starts a
+new simulated attempt on the same save. A late rejoin gets only the new
+revision 1, then a fresh active frame and completion on that connection
+advance to revision 2. The additional timing, next goal and guest loads are
+synthetic even with `--joe-frames`; the active-pose field is not authority.
+These scenarios passed O0/O2, not in-game.
+
 ### Same-window check for the next isolated run
 
 Use `python scripts/joe_attempt_audit.py <private-probe.log>` on one closed
