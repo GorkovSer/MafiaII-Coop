@@ -8,6 +8,7 @@ $pending=@(& git -C $root status --porcelain --untracked-files=normal)
 if($LASTEXITCODE -ne 0) {throw 'Cannot verify the source worktree'}
 if($pending.Count) {throw 'Commit source changes before packaging so the manifest identifies the exact source'}
 . (Join-Path $PSScriptRoot 'build-provenance.ps1')
+. (Join-Path $PSScriptRoot 'package-archive.ps1')
 $runtimeRecord=Assert-CoopBuildProvenance -Root $root -OutputDirectory (Join-Path $root $BuildDirectory) -Kind runtime -Artifacts @('probe_launcher.exe','coop_observer.dll')
 $frontendRecord=Assert-CoopBuildProvenance -Root $root -OutputDirectory (Join-Path $root $FrontendDirectory) -Kind frontend -Artifacts @('MafiaII-Coop.exe')
 $stamp=Get-Date -Format 'yyyyMMdd-HHmmss-fff'
@@ -22,9 +23,11 @@ $files=@('scripts/coop-launcher.ps1','scripts/launcher-session.ps1',
 $binaryDirectory='build/visual-network-20261124'
 $frontend=Join-Path (Join-Path $root $FrontendDirectory) 'MafiaII-Coop.exe'
 if(!(Test-Path -LiteralPath $frontend -PathType Leaf)){throw 'Build the GUI entry point with scripts/build-launcher.ps1 before packaging'}
+$expectedSource=@{}
 foreach($file in $files) {
     $source=Join-Path $root $file
     if(!(Test-Path -LiteralPath $source -PathType Leaf)) {throw "Missing package input: $file"}
+    $expectedSource[$file]=(Get-FileHash -LiteralPath $source).Hash.ToLowerInvariant()
 }
 foreach($name in @('probe_launcher.exe','coop_observer.dll')) {
     $source=Join-Path (Join-Path $root $BuildDirectory) $name
@@ -46,10 +49,12 @@ foreach($name in @('probe_launcher.exe','coop_observer.dll')) {
 }
 foreach($name in @('probe_launcher.exe','coop_observer.dll')) {
     $expected=@($runtimeRecord.artifacts | Where-Object {$_.name -ceq $name})[0].sha256
+    $expectedSource["$binaryDirectory/$name"]=$expected
     if((Get-FileHash -LiteralPath (Join-Path $stage "$binaryDirectory/$name")).Hash.ToLowerInvariant() -cne $expected) {
         throw 'Runtime artifact changed while copying; package not created'
     }
 }
+$expectedSource['MafiaII-Coop.exe']=$frontendRecord.artifacts[0].sha256
 if((Get-FileHash -LiteralPath (Join-Path $stage 'MafiaII-Coop.exe')).Hash.ToLowerInvariant() -cne $frontendRecord.artifacts[0].sha256) {
     throw 'Frontend artifact changed while copying; package not created'
 }
@@ -124,15 +129,25 @@ $finalPending=@(& git -C $root status --porcelain --untracked-files=normal)
 if($LASTEXITCODE -ne 0 -or $finalPending.Count){throw 'Source worktree changed while packaging'}
 $records=@(foreach($file in $files) {
     $path=Join-Path $stage $file
-    [pscustomobject]@{path=$file;sha256=(Get-FileHash -LiteralPath $path).Hash.ToLowerInvariant();bytes=(Get-Item -LiteralPath $path).Length}
+    $hash=(Get-FileHash -LiteralPath $path).Hash.ToLowerInvariant()
+    if($expectedSource.ContainsKey($file) -and $hash -cne $expectedSource[$file]) {
+        throw 'Staged payload differs from intended source; package not created'
+    }
+    [pscustomobject]@{path=$file;sha256=$hash;bytes=(Get-Item -LiteralPath $path).Length}
 })
 $manifest=[pscustomobject]@{schema=1;mode='visual-only-preview';module_version=6;protocol=3;
     build_directory=$binaryDirectory;source_commit=$commit;launcher_validation='unverified-user-test';files=$records}
-$manifest | ConvertTo-Json -Depth 4 | Set-Content -LiteralPath (Join-Path $stage 'visual-preview-manifest.json')
+# Include the manifest's own exact bytes as an out-of-band archive record.
+$manifestName='visual-preview-manifest.json'
+$manifestBytes=[Text.Encoding]::UTF8.GetBytes(($manifest | ConvertTo-Json -Depth 4)+[Environment]::NewLine)
+[IO.File]::WriteAllBytes((Join-Path $stage $manifestName),$manifestBytes)
+$digest=[Security.Cryptography.SHA256]::Create()
+try {$manifestHash=[BitConverter]::ToString($digest.ComputeHash($manifestBytes)).Replace('-','').ToLowerInvariant()}
+finally {$digest.Dispose()}
+$archiveRecords=$records+@([pscustomobject]@{path=$manifestName;sha256=$manifestHash;bytes=$manifestBytes.Length})
 $out=Join-Path $root $OutputDirectory
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 $zip=Join-Path $out "MafiaII-Coop-visual-preview-0.0.6-$stamp.zip"
-if(Test-Path -LiteralPath $zip) {throw 'Package already exists; no overwrite performed'}
-Compress-Archive -LiteralPath $stage -DestinationPath $zip
-[pscustomobject]@{archive=$zip;sha256=(Get-FileHash -LiteralPath $zip).Hash.ToLowerInvariant();
+$zipHash=New-CoopPreviewArchive $stage $zip $archiveRecords
+[pscustomobject]@{archive=$zip;sha256=$zipHash;
     stage=$stage;file_count=$records.Count;source_commit=$commit}

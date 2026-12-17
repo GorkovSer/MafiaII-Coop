@@ -98,6 +98,7 @@ def timeline(reader, role):
     network_thread = last_tick = 0
     opening = "listening" if role == "host" else "connecting"
     started = finished = stopped = ended = paused = False
+    guest_connecting = role == "guest"
     index = 0
 
     def flush():
@@ -128,6 +129,7 @@ def timeline(reader, role):
             require(role == "guest" or name != "host_closed", "invalid closure role")
             if name in ("ready_host", "ready_guest"):
                 require(name == "ready_"+role and (not live or live.closed), "unexpected peer")
+                guest_connecting = False
                 live = Episode(tick)
                 episodes.append(live)
             elif name == "remote_active":
@@ -141,7 +143,19 @@ def timeline(reader, role):
                     live.active = False
                     live.host_closed |= name == "host_closed"
                     live.closed |= name not in ("remote_inactive", "remote_expired")
+                if name not in ("remote_inactive", "remote_expired"):
+                    guest_connecting = role == "guest" and name == "retry_connecting"
                 stopped |= name == "stopped"
+            elif name == "pre_ready_state_ignored":
+                # A host pose reached this guest before WELCOME. No receipt, admission,
+                # active peer or fresh baseline can be inferred from a drop.
+                require(guest_connecting and (not live or live.closed), "pose drop outside guest connect")
+                continue
+            elif name in ("foreign_peer_refused", "reject_busy"):
+                # Only a known incumbent is in scope. These worker notices
+                # refer to someone else and do not interrupt its local sample.
+                require(role == "host" and live and not live.closed, "no known host incumbent")
+                continue
             elif name == "world_control":
                 continue
             else:

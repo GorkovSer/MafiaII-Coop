@@ -64,6 +64,45 @@ class JoePairTests(unittest.TestCase):
             with self.subTest(text=text[:52]), self.assertRaises(ValueError):
                 parse(text)
 
+    def test_benign_worker_events_leave_the_incumbent_pair_unchanged(self):
+        host = trace("host")
+        boundary = "quest_observation sample=2"
+        extra = net("foreign_peer_refused", 300551) + net("reject_busy", 300552)
+        host = host.replace(boundary, extra + boundary)
+        opening = net("ready_guest", 300000)
+        guest = self.text.replace(opening, net("pre_ready_state_ignored", 299999) + opening)
+        expected = compare(self.host, parse(self.text))
+        self.assertEqual(compare(parse(host, "host"), parse(guest)), expected)
+
+    def test_dropped_pre_welcome_state_is_not_readiness(self):
+        ready = net("ready_guest", 300000)
+        ignored = net("pre_ready_state_ignored", 300000)
+        # A timed-out connection may try again; only the actual WELCOME counts.
+        retry = (net("timeout", 299995) + net("retry_wait", 299996)
+                 + net("retry_connecting", 299997) + ignored + ready)
+        self.assertEqual(compare(self.host, parse(self.text.replace(ready, retry)))["paired"], 1)
+        for bad in (self.text.replace(ready, ignored),
+                    self.text.replace(ready, net("retry_wait", 299996) + ignored + ready),
+                    self.text.replace(ready, ready + ignored),
+                    self.text.replace(ready, ignored.replace("thread=78", "thread=77") + ready)):
+            with self.subTest(bad=bad[:70]), self.assertRaises(ValueError):
+                parse(bad)
+
+    def test_third_peer_or_refusal_cannot_admit_or_resurrect_a_pair(self):
+        host = trace("host")
+        ready = net("ready_host", 300000)
+        for name in ("foreign_peer_refused", "reject_busy"):
+            noise = net(name, 300000)
+            for role, bad in (("host", host.replace(ready, noise)),
+                              ("host", host.replace(ready, noise + ready)),
+                              ("guest", self.text.replace(net("ready_guest", 300000),
+                                                         net("ready_guest", 300000) + noise)),
+                              ("host", host.replace(net("remote_active", 300001),
+                                                    net("disconnected", 300000) + noise)),
+                              ("host", host.replace(ready, ready + net("reject_wire", 300000)))):
+                with self.subTest(role=role, name=name), self.assertRaises(ValueError):
+                    parse(bad, role)
+
     def test_never_bridge_context_loss_pause_peer_or_old_slot(self):
         mark = "quest_observation sample=2"
         for text in (self.text.replace("guid=12", "guid=9", 1),

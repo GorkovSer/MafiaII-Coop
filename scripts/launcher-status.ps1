@@ -124,7 +124,11 @@ function Get-CoopExitSummary($Evidence) {
         throw 'Game exit/profile verification failed; see session-report.json'
     }
     $created=$Evidence.visual_events.creation_registry_confirmed -gt 0
-    if($created -and $Evidence.model_lifetimes_balanced_after_exit -ne $true) {
+    # The report uses false for both an empty registry and unbalanced events.
+    # Only a truly empty lifetime is a legitimate no-avatar exit.
+    $seenLifetime=$created -or $Evidence.visual_events.release_requested -gt 0 -or
+        $Evidence.visual_events.release_returned -gt 0 -or $Evidence.visual_events.removal_registry_confirmed -gt 0
+    if($seenLifetime -and $Evidence.model_lifetimes_balanced_after_exit -ne $true) {
         throw 'Unbalanced avatar lifetime evidence; see session-report.json'
     }
     return @{child_exit_code=0;launcher_exit=0;original_profile_changed_files=0;avatar_created=$created}

@@ -123,6 +123,27 @@ $refused=$false;try {Get-CoopExitSummary $good | Out-Null} catch {$refused=$true
 if(!$refused){throw 'Leaked avatar evidence accepted'}
 $good.visual_events=@{}
 if((Get-CoopExitSummary $good).avatar_created){throw 'No-avatar exit invented a visual success'}
+# Exercise the real report -> launcher path. A deletion without a documented
+# creation is an incomplete lifetime, unlike a run that never had an avatar.
+Write-CoopRunJson (Join-Path $session 'launch-result.json') $good.launch_result
+foreach($case in @(
+    @{events=@();clean=$true;created=$false},
+    @{events=@('network_bound');clean=$true;created=$false},
+    @{events=@('release_requested');clean=$false},
+    @{events=@('release_returned');clean=$false},
+    @{events=@('removal_registry_confirmed');clean=$false},
+    @{events=@('creation_registry_confirmed','release_requested','release_returned','removal_registry_confirmed');clean=$true;created=$true}
+)) {
+    $rows=@(foreach($name in $case.events){"visual_test=$name value=52 ms=123 thread=1"})
+    [IO.File]::WriteAllText($log,($rows -join "`r`n")+"`r`n",[Text.Encoding]::ASCII)
+    $evidence=(& (Join-Path $PSScriptRoot 'visual-session-report.ps1') -SessionDirectory $session) | ConvertFrom-Json
+    $accepted=$true;$summary=$null
+    try {$summary=Get-CoopExitSummary $evidence} catch {$accepted=$false}
+    if($accepted -ne $case.clean -or ($accepted -and $summary.avatar_created -ne $case.created)) {
+        throw "Incorrect real report/launcher exit verdict: $($case.events -join ',')"
+    }
+}
+Write-Output 'PASS report -> launcher: no avatar, complete lifetime, unpaired teardown'
 function New-StatusCase([string]$Name,[string]$Text) {
     $caseRoot=Join-Path $fixture $Name
     $caseRun=Join-Path $caseRoot 'run'
