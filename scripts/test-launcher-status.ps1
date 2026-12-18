@@ -45,6 +45,22 @@ Feed "network=remote_active thread=1`nvisual_test=network_bound value=6`n" avata
 Feed "network=stopped thread=1`nobserver=game_paused value=1`n" stopped
 Feed "network=ready_guest thread=1`nobserver=game_unpaused value=1`n" waiting_scene
 Feed "network=ready_guest thread=1`nvisual_test=scene_approval_ended value=32`nvisual_test=network_bound value=4`n" scene_ended
+# A scene retry withdraws visual permission. That fact does not erase later
+# transport facts: the guest must know that the host left, even after replay.
+Feed "network=host_closed thread=1`nnetwork=disconnected thread=1`nnetwork=retry_wait thread=1`n" host_closed
+Feed "network=timeout thread=1`nnetwork=retry_connecting thread=1`n" host_closed
+Feed "network=ready_guest thread=1`nnetwork=remote_active thread=1`nvisual_test=network_bound value=5`n" scene_ended
+if(!$state.scene_ended -or $state.avatar){throw 'A replacement connection reopened the old visual scope'}
+Feed "network=disconnected thread=1`nnetwork=retry_wait thread=1`n" reconnecting
+Feed "network=retry_refused thread=1`nnetwork=disconnected thread=1`n" refused
+Feed "network=stopped thread=1`n" stopped
+$state=New-CoopLiveState
+[IO.File]::WriteAllText($log,'')
+Feed "network=ready_host thread=1`nvisual_test=scene_approval_ended value=32`n" scene_ended
+Feed "network=disconnected thread=1`n" guest_left
+Feed "network=ready_host thread=1`n" scene_ended
+if(!$state.scene_ended -or $state.avatar){throw 'Host reconnect reopened old visual scope'}
+Write-Output 'PASS after replay: host left, guest left, refusal/stop and healthy reconnect keep their distinct meanings'
 # Disconnect reasons survive the generic cleanup/backoff records. A new
 # handshake clears them; stale bind rows cannot claim a visible avatar.
 $state=New-CoopLiveState
@@ -69,7 +85,8 @@ Feed "network=disconnected thread=1`nvisual_test=network_bound value=1`n" guest_
 Feed "network=ready_host thread=1`n" waiting_scene
 Feed "visual_test=network_bound value=1`n" waiting_scene
 Feed "network=build_unreadable thread=1`n" build_unreadable
-Feed "visual_test=scene_approval_ended value=32`n" scene_ended
+Feed "visual_test=scene_approval_ended value=32`n" build_unreadable
+if(!$state.scene_ended -or $state.avatar){throw 'Network setup failure must not undo scene withdrawal'}
 # A local startup failure is not a peer/version rejection. Ordinary cleanup
 # and avatar rows must not replace it with a remote status or restore visibility.
 $state=New-CoopLiveState

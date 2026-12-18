@@ -227,7 +227,6 @@ function Get-CoopLiveCode([hashtable]$State) {
     # While reopening a long session, older events are not its current status.
     if($State.catching_up){return 'reading_log'}
     if($State.start_failed){return 'start_failed'}
-    if($State.scene_ended){return 'scene_ended'}
     if($State.network -eq 'stopped'){return 'stopped'}
     if($State.retry_blocked){return 'refused'}
     if($State.network -in @('refused','retry_refused')){return 'refused'}
@@ -238,6 +237,9 @@ function Get-CoopLiveCode([hashtable]$State) {
         if(!$State.ever_connected){return 'waiting_host'}
         return 'reconnecting'
     }
+    # The old visual lease is still closed, but transport exit/refusal/retry
+    # has a separate lifecycle and must not vanish behind that persistent flag.
+    if($State.scene_ended){return 'scene_ended'}
     if($State.loading){return 'loading_checkpoint'}
     if($State.paused){return 'paused'}
     if($State.avatar){return 'avatar_visible'}

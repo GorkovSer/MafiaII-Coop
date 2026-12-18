@@ -368,11 +368,14 @@ $timer.add_Tick({
                     'waiting_scene' {'Связь есть — ожидаем активную сцену второго игрока рядом с тобой.'}
                     'avatar_visible' {'Сетевой аватар создан. Можно проверять движение вместе с другом.'}
                     'paused' {'Игра на паузе или неактивна. Вернись в игру — аватар восстановится.'}
-                    'reconnecting' {'Связи с другом нет. Гость переподключается автоматически; перезапуск пока не нужен.'}
+                    'reconnecting' {'Связи с другом нет. Гость переподключается автоматически.'}
                     'refused' {'Подключение отклонено. Распакуйте один и тот же ZIP и сверьте версию игры.'}
-                    'scene_ended' {'Сцена перезапущена. Для коопа заново запустите preview у обоих игроков.'}
+                    'scene_ended' {'Сцена перезапущена. Чтобы снова видеть сетевые аватары, заново запустите preview у обоих игроков.'}
                     'stopped' {'Сетевой модуль завершён. Ожидаем обычного выхода игры.'}
                     default {'Запуск мода… Пропусти интро двумя Escape и выбери «Продолжить».'}
+                }
+                if($script:liveState.scene_ended -and $liveCode -in @('host_closed','guest_left','reconnecting','waiting_host','host_busy')) {
+                    $status.Text+=' После повтора сцены для сетевых аватаров нужен новый запуск preview у обоих.'
                 }
                 if(($joePreview.Checked -or $joeLocalPreview.Checked) -and $liveCode -in @('waiting_guest','waiting_scene','avatar_visible')) {
                     # On clock failure hide only the optional observations, never the connection status.
