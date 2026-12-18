@@ -1,4 +1,4 @@
-param([Parameter(Mandatory=$true)][string]$Toolchain, [string]$OutputDirectory = 'build/probe')
+param([Parameter(Mandatory=$true)][string]$Toolchain, [string]$OutputDirectory = 'build/probe', [switch]$KeepPrivateSymbols)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $cc = Join-Path $Toolchain 'bin/i686-w64-mingw32-clang.exe'
@@ -10,7 +10,10 @@ if ($LASTEXITCODE -ne 0 -or $version[0] -notmatch 'clang version 23\.1\.5') {
 $out = Join-Path $root $OutputDirectory
 New-Item -ItemType Directory -Path $out -Force | Out-Null
 . (Join-Path $PSScriptRoot 'build-provenance.ps1')
-$buildRecord=Start-CoopBuildProvenance -Root $root -OutputDirectory $out -Kind runtime
+$buildRecord=Start-CoopBuildProvenance -Root $root -OutputDirectory $out -Kind runtime -KeepPrivateSymbols:$KeepPrivateSymbols
+# Preserve optional developer symbols in a separate build folder; the shipped
+# files retain their import/export directories without private PE debug data.
+$playerLink=@(); if(!$KeepPrivateSymbols){$playerLink=@('-Wl,--strip-all','-Wl,--build-id=none')}
 # Do not use wall-clock build time as an input to PE/COFF runtime hashes.
 $common = @('-std=c11', '-O2', '-Wall', '-Wextra', '-Werror', '-static', '-Wl,--no-insert-timestamp')
 $missionSources=@(foreach($name in @('mission_state','mission_wire','mission_replica','mission_inbox','mission_pump','mission_outbox','mission_send_policy','mission_fence')) {
@@ -58,7 +61,7 @@ $netLink=@('-I',(Join-Path $root 'third_party/enet/include'),(Join-Path $out 'en
 if($LASTEXITCODE -ne 0){throw 'Mission ENet adapter fixture build failed'}
 & $cc @common -shared (Join-Path $root 'src/probe/probe.c') '-Wl,--kill-at' -o (Join-Path $out 'coop_probe.dll')
 if ($LASTEXITCODE -ne 0) { throw 'Probe DLL build failed' }
-& $cc @common -DCOOP_OBSERVER -shared (Join-Path $root 'src/probe/probe.c') (Join-Path $root 'src/probe/observer.c') $saveLoadSource $restoreSource $chainSource (Join-Path $root 'src/probe/instance_test.c') (Join-Path $root 'src/probe/background_test.c') (Join-Path $root 'src/probe/profile.c') (Join-Path $root 'src/game/telemetry.c') (Join-Path $root 'src/game/story_test.c') (Join-Path $root 'src/game/model_test.c') (Join-Path $root 'src/game/human_test.c') (Join-Path $root 'src/game/visual_test.c') $registrySource $entityMapSource $commandSource $progressSource $loadCycleSource $joeLocalSource $questSource $questNameSource $questTransitionSource $questDiagnosticsSource $actorSource $timelineSource $moveSource $aiSource $playerControlSource $scriptMoveSource $scriptStateSource (Join-Path $root 'src/net/game_bridge.c') $remoteSource @netSources '-Wl,--kill-at' -o (Join-Path $out 'coop_observer.dll') -ladvapi32 @netLink
+& $cc @common @playerLink -DCOOP_OBSERVER -shared (Join-Path $root 'src/probe/probe.c') (Join-Path $root 'src/probe/observer.c') $saveLoadSource $restoreSource $chainSource (Join-Path $root 'src/probe/instance_test.c') (Join-Path $root 'src/probe/background_test.c') (Join-Path $root 'src/probe/profile.c') (Join-Path $root 'src/game/telemetry.c') (Join-Path $root 'src/game/story_test.c') (Join-Path $root 'src/game/model_test.c') (Join-Path $root 'src/game/human_test.c') (Join-Path $root 'src/game/visual_test.c') $registrySource $entityMapSource $commandSource $progressSource $loadCycleSource $joeLocalSource $questSource $questNameSource $questTransitionSource $questDiagnosticsSource $actorSource $timelineSource $moveSource $aiSource $playerControlSource $scriptMoveSource $scriptStateSource (Join-Path $root 'src/net/game_bridge.c') $remoteSource @netSources '-Wl,--kill-at' -o (Join-Path $out 'coop_observer.dll') -ladvapi32 @netLink
 if ($LASTEXITCODE -ne 0) { throw 'Event observer DLL build failed' }
 & $cc @common (Join-Path $root 'tests/test_instance_test.c') -o (Join-Path $out 'test_instance_test.exe')
 if($LASTEXITCODE -ne 0){throw 'Instance import fixture build failed'}
@@ -66,7 +69,7 @@ if($LASTEXITCODE -ne 0){throw 'Instance import fixture build failed'}
 if ($LASTEXITCODE -ne 0) { throw 'Profile redirect test DLL build failed' }
 & $cc @common -mwindows (Join-Path $root 'tests/profile_host.c') -o (Join-Path $out 'profile_host.exe') -lshell32
 if ($LASTEXITCODE -ne 0) { throw 'Profile test host build failed' }
-& $cc @common -municode (Join-Path $root 'src/launcher/probe_launcher.c') (Join-Path $root 'src/launcher/window.c') (Join-Path $root 'src/launcher/user_process.c') -o (Join-Path $out 'probe_launcher.exe') -luser32 -lpsapi -ladvapi32
+& $cc @common @playerLink -municode (Join-Path $root 'src/launcher/probe_launcher.c') (Join-Path $root 'src/launcher/window.c') (Join-Path $root 'src/launcher/user_process.c') -o (Join-Path $out 'probe_launcher.exe') -luser32 -lpsapi -ladvapi32
 if ($LASTEXITCODE -ne 0) { throw 'Launcher build failed' }
 & $cc @common -mwindows (Join-Path $root 'tests/probe_host.c') -o (Join-Path $out 'probe_host.exe')
 if ($LASTEXITCODE -ne 0) { throw 'Probe test host build failed' }

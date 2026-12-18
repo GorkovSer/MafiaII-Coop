@@ -9,8 +9,16 @@ if($LASTEXITCODE -ne 0) {throw 'Cannot verify the source worktree'}
 if($pending.Count) {throw 'Commit source changes before packaging so the manifest identifies the exact source'}
 . (Join-Path $PSScriptRoot 'build-provenance.ps1')
 . (Join-Path $PSScriptRoot 'package-archive.ps1')
+. (Join-Path $PSScriptRoot 'check-player-native.ps1')
 $runtimeRecord=Assert-CoopBuildProvenance -Root $root -OutputDirectory (Join-Path $root $BuildDirectory) -Kind runtime -Artifacts @('probe_launcher.exe','coop_observer.dll')
 $frontendRecord=Assert-CoopBuildProvenance -Root $root -OutputDirectory (Join-Path $root $FrontendDirectory) -Kind frontend -Artifacts @('MafiaII-Coop.exe')
+if($runtimeRecord.symbol_policy -cne 'player-stripped' -or $frontendRecord.symbol_policy -cne 'player-stripped'){
+    throw 'Private diagnostic or unlabelled native build cannot be packaged; rebuild the player binaries without -KeepPrivateSymbols.'
+}
+foreach($name in @('coop_observer.dll','probe_launcher.exe')) {
+    Assert-CoopPlayerImage (Join-Path (Join-Path $root $BuildDirectory) $name)
+}
+Assert-CoopPlayerImage (Join-Path (Join-Path $root $FrontendDirectory) 'MafiaII-Coop.exe')
 $stamp=Get-Date -Format 'yyyyMMdd-HHmmss-fff'
 $stage=Join-Path $root "work/visual-package/$stamp/MafiaII-Coop-visual-preview"
 if(Test-Path -LiteralPath $stage) {throw 'Package staging already exists; no overwrite performed'}

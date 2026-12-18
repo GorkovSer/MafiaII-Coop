@@ -28,9 +28,10 @@ function Assert-CoopBuildInputs($Expected,$Actual) {
         }
     }
 }
-function Start-CoopBuildProvenance([string]$Root,[string]$OutputDirectory,[string]$Kind) {
+function Start-CoopBuildProvenance([string]$Root,[string]$OutputDirectory,[string]$Kind,[switch]$KeepPrivateSymbols) {
     $inputs=@(Get-CoopBuildInputs $Root $Kind)
-    $record=[pscustomobject]@{schema=1;kind=$Kind;complete=$false;inputs=$inputs;artifacts=@()}
+    $policy=if($KeepPrivateSymbols){'private-diagnostic'}else{'player-stripped'}
+    $record=[pscustomobject]@{schema=1;kind=$Kind;complete=$false;symbol_policy=$policy;inputs=$inputs;artifacts=@()}
     $record | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath (Join-Path $OutputDirectory 'build-provenance.json') -Encoding UTF8
     return $record
 }

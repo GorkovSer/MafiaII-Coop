@@ -4,6 +4,14 @@ $ErrorActionPreference='Stop'
 $repo=(Resolve-Path -LiteralPath $SourceRoot).Path
 $fixture=Join-Path ([IO.Path]::GetTempPath()) ('coop-preview-qa-'+[Guid]::NewGuid().ToString('N'))
 function Assert-True($Value,[string]$Reason) {if(!$Value) {throw $Reason}}
+# Minimal synthetic PE header only. No code or entry point; never executable.
+function New-QAImage([string]$Path,[string]$Tag) {
+    $b=New-Object byte[] 1024;$b[0]=0x4d;$b[1]=0x5a;$b[60]=128;$b[128]=80;$b[129]=69
+    $b[132]=76;$b[133]=1;$b[134]=1;$b[148]=224;$b[152]=11;$b[153]=1;$b[244]=16
+    [Array]::Copy([Text.Encoding]::ASCII.GetBytes('.fixture'),0,$b,376,8)
+    $marker=[Text.Encoding]::ASCII.GetBytes($Tag);[Array]::Copy($marker,0,$b,512,$marker.Length)
+    [IO.File]::WriteAllBytes($Path,$b)
+}
 function Invoke-WithStagingNoise([string]$Root,[switch]$Tamper) {
     # Deterministically simulate an unrelated file left by another local tool.
     function Copy-Item([string]$LiteralPath,[string]$Destination) {
@@ -23,7 +31,7 @@ try {
     Assert-True ($LASTEXITCODE -eq 0) 'Cannot create private fixture checkout'
     # Exercise working changes as well as committed source; the fixture's
     # private commit is necessary because the real packager requires clean Git.
-    foreach($file in @('scripts/package-visual-mvp.ps1','scripts/package-archive.ps1')) {
+    foreach($file in @('scripts/package-visual-mvp.ps1','scripts/package-archive.ps1','scripts/check-player-native.ps1')) {
         if(Test-Path -LiteralPath (Join-Path $repo $file)) {
             Copy-Item -LiteralPath (Join-Path $repo $file) -Destination (Join-Path $fixture $file)
             & git -C $fixture add -- $file
@@ -42,10 +50,36 @@ try {
         $out=Join-Path $fixture "build/qa-$kind"
         [void][IO.Directory]::CreateDirectory($out)
         $artifacts=if($kind -eq 'runtime') {@('probe_launcher.exe','coop_observer.dll')} else {@('MafiaII-Coop.exe')}
-        foreach($name in $artifacts) {[IO.File]::WriteAllText((Join-Path $out $name),"synthetic $name")}
+        foreach($name in $artifacts) {New-QAImage (Join-Path $out $name) "synthetic $name"}
         $record=Start-CoopBuildProvenance $fixture $out $kind
         Complete-CoopBuildProvenance $fixture $out $record @($artifacts)
     }
+    $diag=Join-Path $fixture 'build/qa-private-symbols';[void][IO.Directory]::CreateDirectory($diag)
+    [IO.File]::WriteAllText((Join-Path $diag 'MafiaII-Coop.exe'),'synthetic diagnostic not executable')
+    $record=Start-CoopBuildProvenance $fixture $diag frontend -KeepPrivateSymbols
+    Complete-CoopBuildProvenance $fixture $diag $record @('MafiaII-Coop.exe')
+    $refused=$false
+    try {& (Join-Path $fixture 'scripts/package-visual-mvp.ps1') -PrivateBuildOnly -BuildDirectory build/qa-runtime -FrontendDirectory build/qa-private-symbols | Out-Null}
+    catch {if($_.Exception.Message -notlike 'Private diagnostic or unlabelled*'){throw};$refused=$true}
+    Assert-True $refused 'Private diagnostic payload was accepted'
+    'PASS: archive refuses private diagnostic symbols even in build-only mode'
+    $bad=Join-Path $fixture 'build/qa-path-probe';[void][IO.Directory]::CreateDirectory($bad)
+    $badImage=Join-Path $bad 'MafiaII-Coop.exe'
+    foreach($kind in @('narrow','wide','symbols')) {
+        New-QAImage $badImage 'imaginary developer fixture'
+        $b=[IO.File]::ReadAllBytes($badImage)
+        if($kind -eq 'symbols') {$b[140]=1}
+        else {$encoding=if($kind -eq 'wide'){[Text.Encoding]::Unicode}else{[Text.Encoding]::ASCII}
+            $v=$encoding.GetBytes('Q:\fictional-build\test-source\unit.c');[array]::Copy($v,0,$b,731,$v.Length)}
+        [IO.File]::WriteAllBytes($badImage,$b)
+        $record=Start-CoopBuildProvenance $fixture $bad frontend
+        Complete-CoopBuildProvenance $fixture $bad $record @('MafiaII-Coop.exe')
+        $refused=$false
+        try {& (Join-Path $fixture 'scripts/package-visual-mvp.ps1') -PrivateBuildOnly -BuildDirectory build/qa-runtime -FrontendDirectory build/qa-path-probe | Out-Null}
+        catch {if($_.Exception.Message -notlike 'Player PE contains*'){throw};$refused=$true}
+        Assert-True $refused "Recorded but unsafe native data entered ZIP: $kind"
+    }
+    'PASS: actual native bytes reject narrow/unaligned UTF-16 build paths and COFF symbols even under clean provenance'
     $private=& (Join-Path $fixture 'scripts/package-visual-mvp.ps1') -PrivateBuildOnly -BuildDirectory build/qa-runtime -FrontendDirectory build/qa-frontend -OutputDirectory dist/private-check
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $archive=[IO.Compression.ZipFile]::OpenRead($private.archive)
