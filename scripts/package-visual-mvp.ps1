@@ -24,7 +24,7 @@ $stage=Join-Path $root "work/visual-package/$stamp/MafiaII-Coop-visual-preview"
 if(Test-Path -LiteralPath $stage) {throw 'Package staging already exists; no overwrite performed'}
 $files=@('scripts/coop-launcher.ps1','scripts/launcher-session.ps1',
     'scripts/launcher-diagnostics.ps1','scripts/launcher-status.ps1','scripts/launcher-game.ps1','scripts/launcher-guard.ps1','scripts/launcher-files.ps1',
-    'scripts/start-visual-session.ps1','scripts/start-probe.ps1',
+    'scripts/start-visual-session.ps1','scripts/start-probe.ps1','scripts/host-checkpoint.ps1','scripts/prepare-host-continuation.ps1',
     'scripts/install-test-save.ps1','scripts/launch-result.ps1','scripts/visual-session-report.ps1',
     'testdata/story-save.zip','testdata/story-save.json',
     'third_party/enet/LICENSE','docs/VISUAL_MVP.md','docs/LAUNCHER.md','docs/TWO_PC_TEST.md')

@@ -69,6 +69,7 @@ $launch=@{GameDirectory=$GameDirectory;Observer=$true;WaitForExit=$true;
 # pinned isolated profile as visual preview. No restore hooks or guest writes.
 $joeOptions=Get-CoopJoeLaunchArguments ([bool]$ObserveLocalJoe) ([bool]$EnableHostJoeSpectator)
 foreach($key in $joeOptions.Keys){$launch[$key]=$joeOptions[$key]}
+$launch.RequireApprovedCheckpointInputs=$true
 $launch.AvatarInterpolation=$AvatarInterpolation.ToLowerInvariant()
 $plan=[pscustomobject]@{schema=1;role=$Role;address=$Address;port=$Port;
     scene='classic-alley-mvp-v1';test_profile_from=$seed[0];game_started=$false;

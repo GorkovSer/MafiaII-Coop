@@ -1,5 +1,5 @@
 param([Parameter(Mandatory=$true)][string]$GameDirectory, [switch]$WaitForExit,
-      [switch]$Observer, [switch]$BackgroundVisualTest, [string]$BuildDirectory = 'build/probe', [switch]$SecondScreen, [switch]$Windowed,
+      [switch]$Observer, [switch]$RequireApprovedCheckpointInputs, [switch]$BackgroundVisualTest, [string]$BuildDirectory = 'build/probe', [switch]$SecondScreen, [switch]$Windowed,
       [ValidateSet('off','host','guest')][string]$NetworkRole='off',
       [string]$Address='127.0.0.1', [ValidateRange(1,65535)][int]$Port=28960,
       [ValidatePattern('^\d{8}-\d{6}-\d{3}$')][string]$TestProfileFrom,
@@ -53,6 +53,9 @@ if($RestoreObservation -and (!$Observer -or !$TestProfileFrom -or $NetworkRole -
     $BackgroundVisualTest -or $ContinueMainStory -or $TestModelClone -or $TestHuman -or
     $TestScriptMove -or $TestVisualAvatar -or $VisualNetwork -or $ConcurrentHostSession)) {
     throw 'Restore observation requires isolated observer with networking and native tests off; no game started'
+}
+if($RequireApprovedCheckpointInputs -and (!$VisualNetwork -or !$Observer -or !$TestProfileFrom)) {
+    throw 'Approved checkpoint staging requires an isolated visual control profile'
 }
 $root = Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'launch-result.ps1')
@@ -165,12 +168,15 @@ $profileBefore | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $local 'or
 if ($Observer) {
     $profileRoot = Join-Path $local 'profile-localappdata'
     $profileParent = Join-Path $profileRoot '2K Games'
-    New-Item -ItemType Directory -Path $profileParent -Force | Out-Null
+    if(!$RequireApprovedCheckpointInputs){New-Item -ItemType Directory -Path $profileParent -Force | Out-Null}
     $profileSource=if($TestProfileFrom) {
         Join-Path $root "work/probe-sessions/$TestProfileFrom/profile-localappdata/2K Games/Mafia II"
     } else {$candidates[0]}
-    if($TestProfileFrom -and !(Test-Path -LiteralPath $profileSource)){throw 'Earlier test profile not found'}
-    if (Test-Path -LiteralPath $profileSource) {
+    if(!$RequireApprovedCheckpointInputs -and $TestProfileFrom -and !(Test-Path -LiteralPath $profileSource)){throw 'Earlier test profile not found'}
+    if($RequireApprovedCheckpointInputs) {
+        $controlSet=Get-CoopApprovedControlSet $root
+        Copy-CoopApprovedControl $root $TestProfileFrom $stamp $controlSet
+    } elseif (Test-Path -LiteralPath $profileSource) {
         Copy-Item -LiteralPath $profileSource -Destination (Join-Path $profileParent 'Mafia II') -Recurse
     }
     if ($SecondScreen -or $Windowed) {
@@ -197,6 +203,17 @@ if ($WaitForExit) { $extra += '--wait' }
 if ($Observer) { $extra += '--early' }
 if ($SecondScreen) { $extra += '--monitor2' }
 Write-CoopSessionPhase $SessionInfoPath 'game_starting' $stamp
+if($RequireApprovedCheckpointInputs) {
+    $deployed=Get-CoopDeployedControlProfile $root $stamp
+    Test-CoopControlTree $deployed $controlSet -WindowAdjusted
+    $receiptText=ConvertTo-Json -InputObject ([ordered]@{schema=1;approved_checkpoint_inputs_verified=$true;
+        verified_nonvideo_files=6;engine_load_verified=$false;shared_attempt_verified=$false})
+    $receiptFile=[IO.File]::Open((Join-Path $local 'checkpoint-input.json'),[IO.FileMode]::CreateNew,
+                                 [IO.FileAccess]::Write,[IO.FileShare]::None)
+    try {
+        $receiptBytes=[Text.Encoding]::UTF8.GetBytes($receiptText);$receiptFile.Write($receiptBytes,0,$receiptBytes.Length)
+    } finally {$receiptFile.Dispose()}
+}
 & $launcher $exe $dll $log @extra | ForEach-Object {
     if($_ -match '^probe_loaded pid=\d+ log_written=1$') {
         Write-CoopSessionPhase $SessionInfoPath 'game_running' $stamp
@@ -219,6 +236,19 @@ Get-CoopLaunchResult -LauncherOutput $launcherText -LauncherExit $launchExit `
 if ($profileChanges.Count) { throw (New-CoopSessionFailure 'original_profile_changed' "Original profile changed; inspect private backups in $local. No automatic restore performed.") }
 if ($launchExit -ne 0) { throw (New-CoopSessionFailure 'game_launch_or_exit_failed' "Probe failed; private evidence in $local") }
 if (!(Test-Path -LiteralPath $log)) { throw 'Launcher succeeded without probe log' }
+# A regular host may close after the game has written progress beyond the
+# fixed control seed. Preserve only its own, closed, redirected checkpoint.
+# An unsupported layout (or no checkpoint) must not fail an otherwise clean
+# visual launch and must never be represented as a saved/loaded campaign.
+if($RequireApprovedCheckpointInputs -and $WaitForExit -and $NetworkRole -ceq 'host') {
+    try {
+        . (Join-Path $PSScriptRoot 'host-checkpoint.ps1')
+        $hostCheckpoint=Save-CoopHostCheckpoint $root $stamp $controlSet
+    } catch {$hostCheckpoint='not_preserved'}
+    try {Write-CoopRunJson (Join-Path $local 'host-continuation-status.json') ([ordered]@{
+        schema=1;status=$hostCheckpoint;shared_with_guest=$false;game_load_verified=$false})} catch {}
+    Write-Output "Private host checkpoint: $hostCheckpoint. No guest transfer or game-load verification."
+}
 Get-Content -LiteralPath $log -Tail 25
 Write-Output "Private evidence: $local"
 Write-Output 'Diagnostic code only. A log entry must prove each callback; no co-op support is implied.'
