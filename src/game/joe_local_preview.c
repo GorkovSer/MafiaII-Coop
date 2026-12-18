@@ -1,4 +1,5 @@
 #include "joe_local_preview.h"
+#include <stdio.h>
 
 void CoopJoeLocalDrop(CoopJoeLocalPreview *s) {
     s->player=0;s->last_ms=0;s->status=COOP_JOE_LOCAL_HIDDEN;
@@ -56,4 +57,20 @@ void CoopJoeLocalSample(CoopJoeLocalPreview *s,uint64_t now,uint32_t player,
         s->status=q==1 ? COOP_JOE_LOCAL_DONE : COOP_JOE_LOCAL_FAILED;
     }
     s->player=player;s->last_ms=now;
+}
+
+int CoopJoeLocalFormatRows(char *out,size_t cap,CoopJoeLocalStatus status,
+                           uint32_t load,uint64_t ms,uint32_t sample,uint32_t epoch,uint32_t actor) {
+    const char *label=status==COOP_JOE_LOCAL_ACTIVE ? "active" :
+        status==COOP_JOE_LOCAL_DONE ? "done" : status==COOP_JOE_LOCAL_FAILED ? "failed" : "withdrawn";
+    if(!out || !cap || (unsigned)status>(unsigned)COOP_JOE_LOCAL_FAILED) return 0;
+    int n=snprintf(out,cap,
+        "joe_local_observation status=%s load_starts=%lu observer_only=1 shared_attempt_verified=0 guest_applied=0 ms=%llu\r\n",
+        label,(unsigned long)load,(unsigned long long)ms);
+    if(n<=0 || (size_t)n>=cap) return 0;
+    if(status==COOP_JOE_LOCAL_HIDDEN || !ms || !load || !sample || sample>1200 || !epoch || !actor) return n;
+    int k=snprintf(out+n,cap-(size_t)n,
+        "joe_frame_link sample=%lu ms=%llu load_starts=%lu epoch=%lu actor=%lu status=%s local_only=1\r\n",
+        (unsigned long)sample,(unsigned long long)ms,(unsigned long)load,(unsigned long)epoch,(unsigned long)actor,label);
+    return k>0 && (size_t)k<cap-(size_t)n ? n+k : 0;
 }

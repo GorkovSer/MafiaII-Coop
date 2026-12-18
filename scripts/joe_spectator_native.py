@@ -5,11 +5,16 @@ game or contact anyone. Coordinates, timestamps, player and quest keys and
 native frame text are never returned.
 """
 from bisect import bisect_left, bisect_right
+import re
 
-from joe_attempt_audit import PROGRESS, follow_garage
+from joe_attempt_audit import CONTROL, PLAYER, PROGRESS, follow_garage
 from joe_replay_frames import extract_samples
 from restore_call_audit import TRACE
 import quest_event_audit as quest
+
+FRAME = re.compile(r"joe_frame_link sample=([1-9][0-9]{0,3}) ms=([1-9][0-9]{0,19}) "
+                   r"load_starts=([1-9][0-9]{0,9}) epoch=([1-9][0-9]{0,9}) actor=([1-9][0-9]{0,9}) "
+                   r"status=(active|done|failed) local_only=1")
 
 
 def need(value):
@@ -22,6 +27,7 @@ class NativeRows:
         self.records, self.numbers, self.size = [], [], 0
         self.available = True
         self.requests = []
+        self.links, self.link_nums = [], []
 
     def collect(self, n, line, byte_size):
         if not self.available:
@@ -33,14 +39,21 @@ class NativeRows:
         trace = TRACE.fullmatch(line) if is_attempt else None
         barrier = line.startswith(("restore_request", "save_load_call", "restore_call")) or (
             is_attempt and (not trace or trace[2] not in ("7", "8", "9")))
-        if not barrier and not line.startswith(quest.ROW_PREFIXES + ("script_progress", "player_")):
+        is_link = line.startswith("joe_frame_link")
+        if not barrier and not is_link and not line.startswith(quest.ROW_PREFIXES + ("script_progress", "player_")):
             return
         self.size += byte_size
-        if self.size > 10*1024*1024 or len(self.records)+len(self.requests) >= 50000:
+        if self.size > 10*1024*1024 or len(self.records)+len(self.requests)+len(self.links) >= 50000:
             self.available = False
             self.records.clear()
             self.numbers.clear()
             self.requests.clear()
+            self.links.clear()
+            self.link_nums.clear()
+            return
+        if is_link:
+            self.links.append(line)
+            self.link_nums.append(n)
             return
         if barrier:
             self.requests.append(n)
@@ -97,19 +110,36 @@ class NativeRows:
         need(len(starts) == len(ends) == len(times) and times)
 
         def bind(local_row):
-            # Native telemetry emits its local status in the ordinary callback,
-            # after the completed quest sample and progress, before the player
-            # control/sample pair. A same-numbered frame elsewhere cannot bind.
+            # For legacy captures keep the exact previously supported ordering.
+            # A new producer binds the same-tick actor/load directly in one
+            # private write. Never infer it from the nearest timestamp alone:
+            # the periodic progress/pose evidence can belong to a later tick.
             n, ms, local_load, status = local_row
             i = bisect_left(times, ms)
             need(i < len(times) and times[i] == ms)
             stop = starts[i+1] if i+1 < len(starts) else len(lines)
             insert = bisect_right(nums, n)
-            need(ends[i] < insert < stop and insert >= 1)
-            p = PROGRESS.fullmatch(lines[insert-1])
-            need(p and int(p[3]) == local_load == load and
-                 lines[insert].startswith("player_control ") and
+            need(ends[i] < insert < stop and insert >= 1 and local_load == load and
                  samples[i].get("named", {}).get("state") == (1 if status == "done" else 0))
+            if not self.links:
+                p = PROGRESS.fullmatch(lines[insert-1])
+                need(p and int(p[3]) == load and lines[insert].startswith("player_control "))
+                return i
+            lo = bisect_right(self.link_nums, nums[ends[i]])
+            hi = bisect_left(self.link_nums, nums[stop]) if stop < len(nums) else len(self.links)
+            need(hi == lo+1 and self.link_nums[lo] == n+1)
+            link = FRAME.fullmatch(self.links[lo])
+            need(link and int(link[1]) == samples[i]["sample"] and int(link[2]) == ms and
+                 int(link[3]) == load and link[6] == status)
+            positions = [j for j in range(ends[i]+1, stop)
+                         if lines[j].startswith(("script_progress", "player_"))]
+            need(len(positions) == 3 and insert <= positions[1])
+            p = PROGRESS.fullmatch(lines[positions[0]])
+            control = CONTROL.fullmatch(lines[positions[1]])
+            player = PLAYER.fullmatch(lines[positions[2]])
+            need(p and control and player and int(p[3]) == load and
+                 p[2] == player[2] == link[4] and player[3] == link[5] and
+                 ms <= int(p[1]) <= int(player[1]) <= ms+250)
             return i
 
         hit = bind(local[mark])

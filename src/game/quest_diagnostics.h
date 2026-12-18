@@ -11,6 +11,7 @@ int CoopQuestDiagnosticsJoeConfigured(void);
 void CoopQuestDiagnosticsEvent(unsigned int event_id);
 typedef struct {
     int owner, gap, sampled, last, state; /* state=-1 when a sampled history was ambiguous. */
+    uint32_t index; /* local bounded row number, not an engine or mission identity */
     uint64_t ms;
 } CoopQuestJoeFrame;
 /* Optional copied scalars only from THIS ordinary owner callback and key 2.

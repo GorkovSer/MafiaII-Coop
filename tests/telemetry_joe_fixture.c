@@ -82,9 +82,11 @@ int CoopTelemetryFixtureJoe(void) {
     tick(1000);CHECK(count_rows(log,"joe_local_observation")==0);
     CHECK(CoopTelemetryJoeMatches(0,0,0));tick(1500);CHECK(CoopTelemetryJoeMatches(1500,1,1));
     CHECK(count_rows(log,"status=active load_starts=1 observer_only=1 shared_attempt_verified=0 guest_applied=0 ms=1500\r\n")==1);
+    CHECK(count_rows(log,"ms=1500\r\njoe_frame_link sample=2 ms=1500 load_starts=1 epoch=1 actor=1 status=active local_only=1\r\n")==1);
     set(&local_quest,0x6500,12,1);tick(2000);
     CHECK(count_rows(log,"status=done load_starts=1 observer_only=1 shared_attempt_verified=0 guest_applied=0 ms=2000\r\n")==1);
     CHECK(CoopTelemetryJoeMatches(2000,1,2));
+    CHECK(count_rows(log,"ms=2000\r\njoe_frame_link sample=3 ms=2000 load_starts=1 epoch=1 actor=1 status=done local_only=1\r\n")==1);
     CoopTelemetryTestSetNow(2001);CoopTelemetryEvent(34);CoopTelemetryEvent(35);
     CHECK(count_rows(log,"status=withdrawn load_starts=1")==1);
     CHECK(CoopTelemetryJoeMatches(2001,1,0));
@@ -102,6 +104,7 @@ int CoopTelemetryFixtureJoe(void) {
     CHECK(count_rows(log,"status=withdrawn load_starts=3")==1); /* budget */
     CHECK(CoopTelemetryJoeMatches(5000,3,0));
     tick(5500);CHECK(count_rows(log,"status=failed load_starts=3")==1);
+    CHECK(count_rows(log,"status=withdrawn local_only=1")==0);
     CoopTelemetryEvent(39);
     CHECK(DeleteFileW(log) && DeleteFileW(ini) && RemoveDirectoryW(dir));
     puts("PASS Win32 local Joe telemetry to log: two owner frames, DONE/FAILED, reload, foreign pause, bounded budget (fixture only)");

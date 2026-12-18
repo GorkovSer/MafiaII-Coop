@@ -1,5 +1,8 @@
 """Entirely generated, not a game run. No private inputs or game files."""
 import io
+import ctypes
+import re
+import shutil
 import json
 from pathlib import Path
 import sys
@@ -133,6 +136,79 @@ class NativeSuccessor(unittest.TestCase):
                     with self.subTest(role=role,where=where,marker=marker.split()[0]):
                         self.assertEqual(v[role],expected)
                         self.assertEqual(v["guest" if role=="host" else "host"],"garage_active_observed")
+
+    @unittest.skipUnless(shutil.which("gcc"), "native local formatter requires GCC")
+    def test_phased_callbacks_need_actual_same_frame_actor_binding(self):
+        lib = self.d/"private-formatter.so"
+        subprocess.run(["gcc", "-std=c11", "-O2", "-Wall", "-Wextra", "-Werror", "-shared", "-fPIC",
+                        str(ROOT/"src/game/joe_local_preview.c"), "-o", str(lib)], check=True)
+        write = ctypes.CDLL(str(lib)).CoopJoeLocalFormatRows
+        write.argtypes = [ctypes.c_char_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_uint32,
+                          ctypes.c_uint64, ctypes.c_uint32, ctypes.c_uint32, ctypes.c_uint32]
+        write.restype = ctypes.c_int
+        def emitted(status, load, ms, sample, epoch=8, actor=29):
+            buf=ctypes.create_string_buffer(400)
+            size=write(buf,len(buf),{"withdrawn":0,"active":1,"done":2,"failed":3}[status],
+                       load,ms,sample,epoch,actor)
+            self.assertEqual(size,len(buf.value))
+            return buf.value.decode("ascii").splitlines()
+        self.assertEqual(len(emitted("withdrawn",1,1000,2)),1)
+        for metadata in ((0,8,29),(1201,8,29),(2,0,29),(2,8,0)):
+            self.assertEqual(len(emitted("active",1,1000,*metadata)),1)
+        def shifted(src, include=True):
+            out=[];sample=0
+            for row in src:
+                header=re.match(r"quest_observation sample=(\d+) ",row)
+                if header:sample=int(header[1])
+                if row.startswith("joe_local_observation "):
+                    m=pair.LOCAL.fullmatch(row)
+                    state,ld,ms=m[1],int(m[2]),int(m[3])
+                    # Actual sampled emission precedes a separately due progress
+                    # and pose log. The raw Joe tick is unchanged.
+                    preceding=out.pop()
+                    self.assertTrue(preceding.startswith("script_progress "))
+                    rows=emitted(state,ld,ms,sample)
+                    self.assertEqual(rows[0],row)
+                    out.extend(rows if include else rows[:1])
+                    out.append(re.sub(r"ms=\d+",f"ms={ms+36}",preceding,count=1))
+                elif row.startswith("player_sample "):
+                    out.append(re.sub(r"ms=(\d+)",lambda m:f"ms={int(m[1])+40}",row,count=1))
+                else:out.append(row)
+            return out
+        gh=shifted(self.h);gg=shifted(self.g)
+        self.assertEqual(self.verdict(h=gh,g=gg),
+                         {"host":"garage_active_observed","guest":"garage_active_observed"})
+        self.assertEqual(self.verdict(g=shifted(self.g,False))["guest"],"not_verified")
+        # Verify actual user entry point and that local binding data is not exported.
+        hostfile,guestfile=self.d/"host-p",self.d/"guest-p"
+        hostfile.write_text("\n".join(gh)+"\n");guestfile.write_text("\n".join(gg)+"\n")
+        run=subprocess.run([sys.executable,str(ROOT/"scripts/joe_spectator_acceptance.py"),
+            str(hostfile),str(guestfile),str(self.pkg),"--archive-sha256",self.sha,"--native-successor"],
+            capture_output=True,text=True,check=True)
+        result=json.loads(run.stdout)
+        self.assertEqual(result["native_successor"]["guest"],"garage_active_observed")
+        self.assertFalse(result["guest_engine_apply_verified"] or result["shared_physical_attempt_verified"])
+        self.assertNotIn("actor=",run.stdout+run.stderr)
+        self.assertNotIn("joe_frame_link",run.stdout+run.stderr)
+        target=next(i for i,s in enumerate(gg) if s.startswith("joe_frame_link sample=4 "))
+        for old,new in (("sample=4 ","sample=2 "),("ms=12100 ","ms=12101 "),
+                        ("load_starts=97 ","load_starts=6 "),("epoch=8 ","epoch=3 "),
+                        ("actor=29 ","actor=28 "),("status=done ","status=active "),("local_only=1","local_only=0")):
+            g=gg.copy();g[target]=g[target].replace(old,new)
+            with self.subTest(field=old):
+                self.assertNotEqual(g,gg)
+                self.assertEqual(self.verdict(g=g)["guest"],"not_verified")
+        for added in (["some unrelated row"],[gg[target]]):
+            g=gg[:target]+added+gg[target:]
+            self.assertEqual(self.verdict(g=g)["guest"],"not_verified")
+        g=gg.copy();del g[target];self.assertEqual(self.verdict(g=g)["guest"],"not_verified")
+        # The same-sample row cannot authorize late or otherwise inconsistent context,
+        # including a changed actor after the guest received the spectator status.
+        for old,new in (("player_sample ms=12141","player_sample ms=12351"),
+                        ("script_progress ms=12136","script_progress ms=12144"),
+                        ("player_sample ms=12141 epoch=8 guid=29","player_sample ms=12141 epoch=8 guid=28")):
+            g=[v.replace(old,new) for v in gg];self.assertNotEqual(g,gg)
+            with self.subTest(context=old):self.assertEqual(self.verdict(g=g)["guest"],"not_verified")
 
     def test_guest_cannot_substitute_another_actor_while_waiting(self):
         # Guest keeps standing for several seconds after receipt and then progresses.

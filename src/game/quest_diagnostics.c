@@ -160,7 +160,7 @@ void CoopQuestDiagnosticsFrame(unsigned int event_id,CoopQuestJoeFrame *out) {
     CoopQuestObservationStatus status=CoopObserveQuest(READER,NULL,key,&observation);
     ++samples;
     if(out && key==2 && event_id==3) {
-        out->sampled=1;out->ms=now;out->last=samples==sample_limit;
+        out->sampled=1;out->index=samples;out->ms=now;out->last=samples==sample_limit;
         out->state=status==COOP_QUEST_OBSERVATION_OBSERVED &&
             CoopQuestJoeControlHistory(&observation) ? (int)observation.children[5].state : -1;
     }

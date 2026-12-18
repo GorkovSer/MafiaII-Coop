@@ -1,6 +1,7 @@
 #ifndef COOP_JOE_LOCAL_PREVIEW_H
 #define COOP_JOE_LOCAL_PREVIEW_H
 #include <stdint.h>
+#include <stddef.h>
 
 /* Local, read-only display telemetry for an explicitly enabled key-2 probe.
    None of these numbers identify a shared checkpoint, grant or mission.
@@ -22,4 +23,9 @@ void CoopJoeLocalExpire(CoopJoeLocalPreview *s,uint64_t now);
    slot 5 state (0/1/2). Require two adjacent ACTIVE samples before a terminal. */
 void CoopJoeLocalSample(CoopJoeLocalPreview *s,uint64_t now,uint32_t player,
                         uint32_t chapter,uint32_t part,int quest_state);
+/* Local log only. If complete, append the exact scalar sample binding to
+   the compatible UI row in a single write. No pointers, coordinates or
+   guest data. No decoder in a network or gameplay path consumes this row. */
+int CoopJoeLocalFormatRows(char *out,size_t cap,CoopJoeLocalStatus status,
+                           uint32_t load,uint64_t ms,uint32_t sample,uint32_t epoch,uint32_t actor);
 #endif

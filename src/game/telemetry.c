@@ -129,17 +129,17 @@ static void log_player_control(uint32_t guid) {
 
 /* joe_local_preview and the additive spectator schema are intentionally distinct from
    mission journal status codes. Avoid passing enum ordinals across that boundary. */
-static void joe_row(CoopJoeLocalStatus status,uint32_t load,uint64_t now) {
-    const char *label=status==COOP_JOE_LOCAL_ACTIVE ? "active" :
-        status==COOP_JOE_LOCAL_DONE ? "done" : status==COOP_JOE_LOCAL_FAILED ? "failed" : "withdrawn";
+static void joe_row_frame(CoopJoeLocalStatus status,uint32_t load,uint64_t now,
+                          uint32_t sample,uint32_t local_epoch,uint32_t actor) {
     uint32_t display=status==COOP_JOE_LOCAL_ACTIVE ? 1u : status==COOP_JOE_LOCAL_DONE ? 2u :
                      status==COOP_JOE_LOCAL_FAILED ? 3u : 0u;
-    CoopNetworkPublishHostJoe(now,load,display);
-    char line[200];
-    int size=snprintf(line,sizeof(line),
-        "joe_local_observation status=%s load_starts=%lu observer_only=1 shared_attempt_verified=0 guest_applied=0 ms=%llu\r\n",
-        label,(unsigned long)load,(unsigned long long)now);
-    append(line,size);
+    CoopNetworkPublishHostJoe(now,load,display); /* wire unchanged; never publishes the local binding */
+    char line[400];
+    int size=CoopJoeLocalFormatRows(line,sizeof(line),status,load,now,sample,local_epoch,actor);
+    append(line,size); /* together: an interleaved worker cannot split the two local rows */
+}
+static void joe_row(CoopJoeLocalStatus status,uint32_t load,uint64_t now) {
+    joe_row_frame(status,load,now,0,0,0);
 }
 static void drop_joe(uint64_t now) {
     if(joe_preview.status) joe_row(COOP_JOE_LOCAL_HIDDEN,joe_preview.load_starts,now);
@@ -243,7 +243,8 @@ void CoopTelemetryEvent(unsigned int event_id) {
             joe_progress.mission_number,joe_progress.mission_part,quest.state);
         /* Heartbeats bound the lifetime of a visible row even if the owner
            stops ticking altogether. Do not emit a terminal on first sight. */
-        if(joe_preview.status || before) joe_row(joe_preview.status,joe_preview.load_starts,quest.ms);
+        if(joe_preview.status || before)
+            joe_row_frame(joe_preview.status,joe_preview.load_starts,quest.ms,quest.index,snapshot.epoch,snapshot.local_guid);
         if(quest.last) drop_joe(read_at);
     }
     if(!pose_due) return; /* A diagnostic frame never changes pose/restore cadence. */
