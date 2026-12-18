@@ -6,11 +6,12 @@ $code=Split-Path $PSScriptRoot -Parent
 . (Join-Path $PSScriptRoot 'host-checkpoint.ps1')
 function Check([bool]$ok,[string]$msg){if(!$ok){throw $msg}}
 function Refuse([scriptblock]$action,[string]$msg){$fail=$false;try{& $action|Out-Null}catch{$fail=$true};Check $fail $msg}
-function Envelope([int]$variant) {
+function Envelope([int]$variant,[uint32]$saveSlot=1) {
     [byte[]]$b=New-Object byte[] 96
     [Array]::Copy([Text.Encoding]::ASCII.GetBytes('GSAV'),$b,4)
     [Array]::Copy([BitConverter]::GetBytes([uint32]24),0,$b,4,4)
     for($i=8;$i -lt 88;$i++){$b[$i]=[byte](($i*27+$variant) -band 255)}
+    [Array]::Copy([BitConverter]::GetBytes($saveSlot),0,$b,40,4)
     $h=[long]5381
     for($i=0;$i -lt 88;$i++){
         $byte=[int]$b[$i];if($byte -ge 128){$byte-=256}
@@ -27,7 +28,7 @@ $root=Join-Path ([IO.Path]::GetTempPath()) ('coop-test-host-only-'+[guid]::NewGu
 try {
     $id='20000101-000000-001';$target='20000101-000000-011';$slot='100000000000000001'
     $sr=Join-Path $root 'scripts';[IO.Directory]::CreateDirectory($sr)|Out-Null
-    foreach($f in @('launcher-files.ps1','launch-result.ps1','host-checkpoint.ps1','prepare-host-continuation.ps1')){
+    foreach($f in @('launcher-files.ps1','launch-result.ps1','host-checkpoint.ps1','prepare-host-continuation.ps1','start-probe.ps1')){
         Copy-Item -LiteralPath (Join-Path $PSScriptRoot $f) -Destination $sr
     }
     $runs=Join-Path $root 'work/probe-sessions';$local=Join-Path $runs $id
@@ -35,7 +36,7 @@ try {
     $bytes=@{'Data/vfs.bin'=[byte[]](11,22,33);'Saves/last.dat'=[Text.Encoding]::ASCII.GetBytes($slot);
        'Saves/videoconfig.cfg'=[Text.Encoding]::ASCII.GetBytes('0 0 800 600 0 0 1 0')}
     $bytes["Saves/$slot/profile.dat"]=[byte[]](2,7,11)
-    foreach($n in @(1,100,200)){$bytes["Saves/$slot/sav$n.dat"]=Envelope $n}
+    foreach($n in @(1,100,200)){$bytes["Saves/$slot/sav$n.dat"]=Envelope $n $n}
     $data=Join-Path $root 'testdata';[IO.Directory]::CreateDirectory($data)|Out-Null
     $zip=Join-Path $data 'story-save.zip';Add-Type -AssemblyName System.IO.Compression
     $file=[IO.File]::Open($zip,[IO.FileMode]::CreateNew)
@@ -86,6 +87,8 @@ try {
     [IO.File]::WriteAllText($log,$header)
     $broken=[byte[]]$advanced.Clone();$broken[50]=$broken[50] -bxor 1;Put $src $rel $broken
     Refuse {Save-CoopHostCheckpoint $root $id $controlSet} 'An unsupported/truncated/corrupt checkpoint was captured'
+    Put $src $rel (Envelope 241 100)
+    Refuse {Save-CoopHostCheckpoint $root $id $controlSet} 'Valid file for another checkpoint slot was preserved as the host main slot'
     Put $src $rel $advanced;Put $src 'Saves/extra.dat' ([byte[]](4))
     Refuse {Save-CoopHostCheckpoint $root $id $controlSet} 'Unknown extra game file accepted'
     [IO.File]::Delete((Join-Path $src 'Saves/extra.dat'))
@@ -94,7 +97,7 @@ try {
     $t=$e=$null;$ast=[Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'start-probe.ps1'),[ref]$t,[ref]$e)
     Check (!$e.Count) 'Launcher parse failed'
     $branch=@($ast.FindAll({param($n)$n -is [Management.Automation.Language.IfStatementAst] -and
-        $n.Extent.Text.StartsWith('if($RequireApprovedCheckpointInputs -and $WaitForExit -and $NetworkRole') -and $n.Extent.Text.Contains('Save-CoopHostCheckpoint')},$true))
+        $n.Extent.Text.StartsWith('if($WaitForExit -and (($RequireApprovedCheckpointInputs') -and $n.Extent.Text.Contains('Save-CoopHostCheckpoint')},$true))
     Check ($branch.Count -eq 1) 'Regular host exit is not wired to preservation'
     $text=$branch[0].Extent.Text.Replace('$PSScriptRoot','$sr')
     $RequireApprovedCheckpointInputs=$true;$WaitForExit=$true;$NetworkRole='guest';$stamp=$id
@@ -112,6 +115,154 @@ try {
     Check ((Get-CoopControlDigest ([IO.File]::ReadAllBytes((Join-Path $copy $rel)))) -ceq (Get-CoopControlDigest $advanced)) 'Staged bytes are not the earlier host checkpoint'
     $ready=Read-CoopRunJson (Join-Path (Get-CoopControlRun $root $runId) 'host-continuation-ready.json')
     Check ($ready.isolated_files_verified -eq 7 -and !$ready.network_admitted -and !$ready.game_started -and !$ready.game_load_verified) 'Prepared output makes an unverified loaded/network claim'
+    # Build a synthetic package with the actual shipped scripts and non-executable
+    # fake binaries. Test only the genuine staging/prelaunch logic up to the OS
+    # boundary; the stand-in never starts Mafia or sends a packet.
+    $build='build/fixture-pack'
+    Put $root ($build+'/probe_launcher.exe') ([byte[]](1,2,3))
+    Put $root ($build+'/coop_observer.dll') ([byte[]](4,5,6))
+    $names=@('scripts/start-probe.ps1','scripts/launcher-files.ps1','scripts/host-checkpoint.ps1','scripts/launch-result.ps1',
+        'scripts/prepare-host-continuation.ps1','testdata/story-save.json','testdata/story-save.zip',
+        ($build+'/probe_launcher.exe'),($build+'/coop_observer.dll'))
+    $records=@(foreach($k in $names){
+        $member=Get-Item -LiteralPath (Join-Path $root $k)
+        @{path=$k;bytes=$member.Length;sha256=(Get-FileHash $member.FullName).Hash.ToLowerInvariant()}
+    })
+    $packageManifest=Join-Path $root 'visual-preview-manifest.json'
+    Write-CoopRunJson $packageManifest ([ordered]@{schema=1;protocol=3;module_version=6;mode='visual-only-preview';
+        source_commit=('1'*40);build_directory=$build;files=$records})
+    $pkg=Get-CoopOfflinePackage $root
+    Refuse {Confirm-CoopHostOriginBuild $root $id $pkg} 'Unpinned previous host was admitted to launch'
+    # Execute the original regular-host prelaunch branch to capture exact package identity.
+    $pin=@($ast.FindAll({param($node)$node -is [Management.Automation.Language.IfStatementAst] -and
+       $node.Extent.Text.StartsWith('if($RequireApprovedCheckpointInputs -and $NetworkRole') -and
+       $node.Extent.Text.Contains("'host-origin-build.json'")},$true))
+    Check ($pin.Count -eq 1) 'Missing host provenance producer'
+    $BuildDirectory=$build;$NetworkRole='host';$RequireApprovedCheckpointInputs=$true;$local=Join-Path $runs $id
+    . ([scriptblock]::Create($pin[0].Extent.Text.Replace('$PSScriptRoot','$sr')))
+    Confirm-CoopHostOriginBuild $root $id $pkg
+    # Separately test the protection for a clean account on synthetic roots.
+    $candidates=@((Join-Path $root 'empty/a'),(Join-Path $root 'empty/b'),(Join-Path $root 'empty/c'))
+    Assert-CoopOfflineOriginalsAbsent $candidates
+    [IO.Directory]::CreateDirectory($candidates[1])|Out-Null
+    Refuse {Assert-CoopOfflineOriginalsAbsent $candidates} 'Test account with a personal profile would be opened'
+    [IO.Directory]::Delete($candidates[1])
+    # Controlled metadata only; do not create or follow any real redirection.
+    # The guard must stop at the first redirected component, even when its leaf
+    # would appear absent. Any attempt to query a child fails the test.
+    & {
+        $gate=[IO.Path]::Combine($root,'private-or-redirected')
+        $child=[IO.Path]::Combine($gate,'child')
+        $fake=@([IO.Path]::Combine($child,'Mafia II'),$candidates[1],$candidates[2])
+        $visited=New-Object 'System.Collections.Generic.List[string]'
+        function Get-CoopOfflinePathState([string]$Path) {
+            $visited.Add($Path)
+            if($Path -ceq $gate){return $gateKind}
+            if($Path.StartsWith($gate+[IO.Path]::DirectorySeparatorChar,[StringComparison]::Ordinal)){
+                throw 'Fixture: the protected descendant was queried'
+            }
+            return 'directory'
+        }
+        foreach($gateKind in @('redirected','file','unknown')) {
+            $visited.Clear();$why=$null
+            try {Assert-CoopOfflineOriginalsAbsent $fake} catch {$why=$_.Exception.Message}
+            Check ($why -like 'Offline test refuses*' -and $visited.Count -gt 0 -and
+                $visited[$visited.Count-1] -ceq $gate) 'A non-ordinary ancestor was followed or treated as absent'
+        }
+    }
+    if([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT){
+        Refuse {& (Join-Path $sr 'prepare-host-continuation.ps1') -FromRun $id -StartOffline -GameDirectory 'not-a-real-game'} 'Linux was allowed to launch the Windows-only game'
+    }
+    foreach($option in @(@{NetworkRole='host';VisualNetwork=$true},@{NetworkRole='guest'},@{ContinueMainStory=$true},@{SaveLoadObservation=$true})) {
+        $badArgs=@{GameDirectory='fixture-never-launched';Observer=$true;WaitForExit=$true;RequireClosedHostCheckpoint=$true;TestProfileFrom=$id}
+        foreach($key in $option.Keys){$badArgs[$key]=$option[$key]}
+        $why=$null;try {& (Join-Path $sr 'start-probe.ps1') @badArgs|Out-Null} catch {$why=$_.Exception.Message}
+        Check ($why -like 'Closed-host continuation is strictly offline*') 'Unsafe raw mixed mode did not reject before looking up the game'
+    }
+    $prepAst=[Management.Automation.Language.Parser]::ParseFile((Join-Path $sr 'prepare-host-continuation.ps1'),[ref]$t,[ref]$e)
+    $argStatement=@($prepAst.FindAll({param($node)$node -is [Management.Automation.Language.AssignmentStatementAst] -and
+        $node.Left.Extent.Text -ceq '$argsForGame'},$true))
+    Check ($argStatement.Count -eq 1 -and $prepAst.Extent.Text.Contains("& (Join-Path `$PSScriptRoot 'start-probe.ps1') @argsForGame")) 'Actual explicit start handoff missing'
+    $GameDirectory='fixture-installed-game';$FromRun=$id;$SecondScreen=$true
+    . ([scriptblock]::Create($argStatement[0].Extent.Text))
+    Check ($argsForGame.NetworkRole -ceq 'off' -and $argsForGame.RequireClosedHostCheckpoint -and $argsForGame.WaitForExit -and
+           $argsForGame.Observer -and $argsForGame.TestProfileFrom -ceq $id -and $argsForGame.BuildDirectory -ceq $build -and
+           $argsForGame.GameDirectory -ceq $GameDirectory -and $argsForGame.Windowed -and $argsForGame.SecondScreen -and
+           !$argsForGame.ContainsKey('VisualNetwork') -and !$argsForGame.ContainsKey('ContinueMainStory')) 'Wrong handoff to normal launcher'
+    $copyClause=@($ast.FindAll({param($node)$node -is [Management.Automation.Language.IfStatementAst] -and
+         $node.Extent.Text.StartsWith('if($RequireApprovedCheckpointInputs)') -and $node.Extent.Text.Contains('Copy-CoopClosedHostCheckpoint $root')},$true))
+    $boundary=@($ast.FindAll({param($node)$node -is [Management.Automation.Language.IfStatementAst] -and
+         $node.Extent.Text.StartsWith('if($RequireClosedHostCheckpoint)') -and $node.Extent.Text.Contains("'offline-host-launch.json'")},$true))
+    Check ($copyClause.Count -eq 1 -and $boundary.Count -eq 1) 'Staging or prelaunch branch absent'
+    Check ($ast.Extent.Text.IndexOf($boundary[0].Extent.Text) -lt $ast.Extent.Text.IndexOf('& $launcher $exe $dll $log @extra')) 'Validation occurs after child launch'
+    $expectedMain=(Get-CoopControlDigest $advanced);$testDirId='20000101-000000-017';$local=Join-Path $runs $testDirId
+    [IO.Directory]::CreateDirectory($local)|Out-Null
+    $RequireApprovedCheckpointInputs=$false;$RequireClosedHostCheckpoint=$true;$TestProfileFrom=$id;$stamp=$testDirId;$NetworkRole='off'
+    . ([scriptblock]::Create($copyClause[0].Extent.Text))
+    $main=Join-Path (Get-CoopDeployedControlProfile $root $stamp) $rel
+    Check ((Get-CoopControlDigest ([IO.File]::ReadAllBytes($main))) -ceq $expectedMain) 'Actual game staging did not get previous host progress'
+    # Use the production prelaunch check verbatim on the synthetic paths.
+    $offlineOriginals=$candidates
+    $testBoundary=[scriptblock]::Create($boundary[0].Extent.Text)
+    $profiles=@($ast.FindAll({param($node)$node -is [Management.Automation.Language.IfStatementAst] -and
+        $node.Extent.Text.StartsWith('if($RequireClosedHostCheckpoint)') -and
+        $node.Extent.Text.Contains('$saveState=@(foreach($p in $candidates)')},$true))
+    Check ($profiles.Count -eq 1) 'Clean test account falls through to ordinary personal-profile discovery'
+    & {
+        function Test-Path {throw 'Offline branch must not query the full personal path'}
+        function Copy-Item {throw 'Offline branch must never enter profile backup'}
+        . ([scriptblock]::Create($profiles[0].Extent.Text))
+        Check ($saveState.Count -eq 3 -and @($saveState|Where-Object Present).Count -eq 0 -and
+           $saveState[2].Path -ceq $offlineOriginals[2]) 'Offline branch did not preserve the original clean-account snapshot'
+    }
+    $probeNet=Join-Path $local 'coop-session.ini';[IO.File]::WriteAllText($probeNet,'[network]')
+    Refuse {. $testBoundary} 'Network-enabled host continuation would reach launch'
+    [IO.File]::Delete($probeNet)
+    Put (Get-CoopDeployedControlProfile $root $stamp) $rel (Envelope 18)
+    Refuse {. $testBoundary} 'Game could start after last-minute changed host input'
+    Put (Get-CoopDeployedControlProfile $root $stamp) $rel $advanced
+    [IO.Directory]::CreateDirectory($candidates[0])|Out-Null
+    Refuse {. $testBoundary} 'Personal profile appeared just before game invocation'
+    [IO.Directory]::Delete($candidates[0])
+    $dll=Join-Path $root ($build+'/coop_observer.dll');[IO.File]::WriteAllBytes($dll,[byte[]](4,5,7))
+    Refuse {. $testBoundary} 'Changed packaged runtime could start'
+    [IO.File]::WriteAllBytes($dll,[byte[]](4,5,6))
+    . $testBoundary
+    $outbound=Read-CoopRunJson (Join-Path $local 'offline-host-launch.json')
+    Check ($outbound.from_run -ceq $id -and $outbound.role -ceq 'isolated-host-offline' -and !$outbound.network_admitted -and
+           !$outbound.game_load_verified -and $outbound.verified_nonvideo_files -eq 6) 'Prelaunch handoff claims an unobserved engine outcome'
+    # Second ordinary close and third fresh input. The synthetic child owns a
+    # different creation identity and had no network configuration or worker.
+    $nextMeta=$meta.Clone();$nextMeta.child_identity=@{pid=45;creation='209'}
+    Write-CoopRunJson (Join-Path $local 'launch-result.json') $nextMeta
+    [IO.File]::WriteAllText((Join-Path $local 'launcher-output.txt'),$stdout.Replace('pid=31','pid=45').Replace('creation=51','creation=209'))
+    [IO.File]::WriteAllText((Join-Path $local 'probe.log'),"process_id=45`r`nprofile_local_appdata_redirected=1`r`n")
+    $unchanged=Save-CoopHostCheckpoint $root $testDirId $controlSet
+    Check ($unchanged -ceq 'no_changed_save' -and !(Test-Path (Join-Path $local 'closed-host-checkpoint'))) 'Existing progress counted as a new checkpoint'
+    $nextBytes=Envelope 242;Put (Get-CoopDeployedControlProfile $root $testDirId) $rel $nextBytes
+    $ancestor=Join-Path $final 'manifest.json';$originalAncestor=[IO.File]::ReadAllText($ancestor)
+    [IO.File]::WriteAllText($ancestor,($originalAncestor+" "))
+    Refuse {Save-CoopHostCheckpoint $root $testDirId $controlSet} 'A different predecessor was silently substituted'
+    [IO.File]::WriteAllText($ancestor,$originalAncestor)
+    $offlineReceipt=Join-Path $local 'offline-host-launch.json'
+    $realReceipt=[IO.File]::ReadAllText($offlineReceipt);$loop=Read-CoopRunJson $offlineReceipt;$loop.from_run=$testDirId
+    Write-CoopRunJson $offlineReceipt $loop
+    Refuse {Save-CoopHostCheckpoint $root $testDirId $controlSet} 'Ancestor cycle did not close the branch'
+    [IO.File]::WriteAllText($offlineReceipt,$realReceipt)
+    [IO.File]::WriteAllText((Join-Path $local 'coop-session.ini'),'[network]')
+    Refuse {Save-CoopHostCheckpoint $root $testDirId $controlSet} 'Resumed guest/network session became a host ancestor'
+    [IO.File]::Delete((Join-Path $local 'coop-session.ini'))
+    . ([scriptblock]::Create($text))|Out-Null
+    $checkpoint2=Read-CoopRunJson (Join-Path $local 'host-continuation-status.json')
+    Check ($checkpoint2.status -ceq 'preserved' -and !$checkpoint2.game_load_verified -and !$checkpoint2.shared_with_guest) 'Resumed progress did not get an independent clean closure'
+    $third='20000101-000000-018';[IO.Directory]::CreateDirectory((Join-Path $runs $third))|Out-Null
+    $thirdSet=Copy-CoopClosedHostCheckpoint $root $testDirId $third $controlSet
+    $thirdSaved=Join-Path (Get-CoopDeployedControlProfile $root $third) $rel
+    Check ((Get-CoopControlDigest ([IO.File]::ReadAllBytes($thirdSaved))) -ceq (Get-CoopControlDigest $nextBytes) -and
+        $thirdSet.source_manifest_sha256 -ceq (Get-CoopFrozenManifestHash $root $testDirId)) 'Third launch would fall back to the first host or fixed seed'
+    # Parent remains unchanged.
+    Check ((Get-CoopControlDigest ([IO.File]::ReadAllBytes((Join-Path $src $rel)))) -ceq $expectedMain) 'A later host rewrote the preceding isolated run'
+    $local=Join-Path $runs $id
     Refuse {Copy-CoopClosedHostCheckpoint $root $id $runId $controlSet} 'Existing guest/user/host destination could be overwritten'
     Refuse {Copy-CoopClosedHostCheckpoint $root '../external' $runId $controlSet} 'Arbitrary input path accepted'
     $fresh=Join-Path $runs $target;[IO.Directory]::CreateDirectory($fresh)|Out-Null
@@ -127,5 +278,5 @@ try {
     Refuse {Copy-CoopClosedHostCheckpoint $root $id $target $controlSet} 'Manifest selected a path'
     Check (!(Test-Path (Join-Path $fresh 'profile-localappdata/2K Games/Mafia II'))) 'Failed resume exposed unfinished data'
     Check ((Get-CoopControlDigest ([IO.File]::ReadAllBytes((Join-Path $src $rel)))) -ceq (Get-CoopControlDigest $advanced)) 'Source host checkpoint was mutated'
-    Write-Output 'PASS closed owned host -> immutable local checkpoint -> verified fresh isolated inputs; no network, game, original profiles or mission-load proof'
+    Write-Output 'PASS clean owned host -> frozen checkpoint -> verified fresh inputs -> packaged offline launch boundary; no live game, network, original profiles or mission-load proof'
 } finally {if(Test-Path $root){Remove-Item -LiteralPath $root -Force -Recurse}}
