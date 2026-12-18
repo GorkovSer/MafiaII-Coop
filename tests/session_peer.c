@@ -32,7 +32,7 @@ int main(int argc,char **argv) {
     ULONGLONG start=GetTickCount64(), duration=(ULONGLONG)strtoul(argv[4],NULL,10);
     if(duration>30000) {CoopSessionStop(&session);return 2;}
     int cleared=0, remote_fixture_seen=0, expired_while_ready=0;
-    int world_seen=0, world_withdrawn=0, world_recovered=0;
+    int world_seen=0, world_withdrawn=0, world_recovered=0, scene_published=0;
     while(GetTickCount64()-start<duration) {
         ULONGLONG elapsed = GetTickCount64()-start;
         if (mode == 5) {
@@ -44,6 +44,10 @@ int main(int argc,char **argv) {
             } else if (elapsed >= 2*duration/3 && config.role == COOP_GUEST) epoch = 92;
             CoopSessionWorld(&session, epoch, key);
             CoopSessionPublishPose(&session, epoch, xyz,&heading);
+            if(!scene_published) {
+                scene_published=1;
+                puts("fixture_scene_published=1"); fflush(stdout);
+            }
         } else if(mode==4 && elapsed>1000) {
             /* Service ENet/control traffic but deliberately send no more app state. */
             session.next_send=enet_time_get()+60000;

@@ -5,7 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { ACTIVE_SEND_MS=50, IDLE_SEND_MS=500 };
+enum { ACTIVE_SEND_MS=50, IDLE_SEND_MS=500, HOST_CLOSE_GRACE_MS=500, HOST_CLOSE_POLL_MS=10 };
 
 static void record(CoopSession *s, const char *event) { if (s->log) s->log(s->log_context, event); }
 static int ipv4(const char *text, enet_uint32 *result) {
@@ -327,10 +327,31 @@ void CoopSessionTick(CoopSession *s) {
         enet_host_flush(s->host);
     }
 }
+/* Give an established guest an acknowledged close on the same ENet peer.
+   An unsequenced disconnect_now is a one-shot UDP datagram. Do not pump
+   game messages during shutdown or wait indefinitely for the guest. */
+static void close_linked_host(CoopSession *s) {
+    ENetPeer *peer=s->peer;
+    uint64_t started=GetTickCount64();
+    enet_peer_disconnect(peer,COOP_DISCONNECT_HOST_CLOSED);
+    enet_host_flush(s->host);
+    while(peer->state==ENET_PEER_STATE_DISCONNECTING) {
+        uint64_t elapsed=GetTickCount64()-started;
+        if(elapsed>=HOST_CLOSE_GRACE_MS) break;
+        uint32_t left=(uint32_t)(HOST_CLOSE_GRACE_MS-elapsed);
+        ENetEvent event;
+        /* A short service interval also advances ENet retransmissions when
+           no inbound datagram wakes the socket. Fits the worker's 1 s stop. */
+        int n=enet_host_service(s->host,&event,left<HOST_CLOSE_POLL_MS ? left : HOST_CLOSE_POLL_MS);
+        if(n<0)break;
+        if(n>0 && event.type==ENET_EVENT_TYPE_RECEIVE)enet_packet_destroy(event.packet);
+        if(n>0 && event.type==ENET_EVENT_TYPE_DISCONNECT && event.peer==peer)break;
+    }
+}
 void CoopSessionStop(CoopSession *s) {
     if (!s->host) return;
-    if (s->peer) enet_peer_disconnect_now(s->peer,
-        s->role==COOP_HOST && s->ready ? COOP_DISCONNECT_HOST_CLOSED : 0);
+    if(s->peer && s->role==COOP_HOST && s->ready)close_linked_host(s);
+    else if(s->peer)enet_peer_disconnect_now(s->peer,0);
     reset_peer(s); enet_host_destroy(s->host); s->host = NULL;
     s->retry_pending=0;
     enet_deinitialize(); record(s, "stopped");
