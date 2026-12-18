@@ -53,11 +53,11 @@ PLAYER = re.compile(r"player_sample ms=([1-9][0-9]{0,19}) epoch=([1-9][0-9]{0,9}
                     rf"xyz={VEC} model_valid=1 model={VEC} heading_valid=[01] heading=-?[0-9]{{1,2}}\.[0-9]{{6}}")
 
 
-def check_route_context(lines, starts, ends, samples, hit, last):
+def check_route_context(lines, starts, ends, samples, hit, last, *, first=None):
     """Strict for the two pinned control traces, not a general cutscene parser."""
     identity = previous = None
     locked = returned = False
-    for i in range(hit-2, last+1):
+    for i in range(hit-2 if first is None else first, last+1):
         stop = starts[i+1] if i+1 < len(starts) else len(lines)
         context = [(pos, lines[pos]) for pos in range(starts[i], stop)
                    if lines[pos].startswith(("script_progress", "player_"))]
@@ -86,7 +86,8 @@ def check_route_context(lines, starts, ends, samples, hit, last):
     return context[-1][0]
 
 
-def follow_garage(samples, hit, lines, starts, ends, events, invalidations, owner, terminal):
+def follow_garage(samples, hit, lines, starts, ends, events, invalidations, owner, terminal, *,
+                  first=None, emit_frames=True):
     """Session-local history, not an independent checkpoint or identity key.
 
     Keep every intermediate observation, including the idle interval in the
@@ -94,10 +95,12 @@ def follow_garage(samples, hit, lines, starts, ends, events, invalidations, owne
     """
     first_garage = None
     rows = []
-    base = samples[hit-2]["ms"]
+    first = hit-2 if first is None else first
+    require(0 <= first <= hit-2, "invalid beginning of local objective history")
+    base = samples[first]["ms"]
     previous = None
     ids = [251010001, 251010037, 251010002, 251010003, 251010032, 251010003]
-    for i in range(hit-2, min(len(samples), hit-2+1200)):
+    for i in range(first, min(len(samples), first+1200)):
         row = samples[i]
         children = row["objectives"]
         count = row["children"]
@@ -117,19 +120,23 @@ def follow_garage(samples, hit, lines, starts, ends, events, invalidations, owne
         if previous is not None:
             require(0 < row["ms"] - previous <= 1000, "gap during follow-up")
         previous = row["ms"]
+        if i < hit:
+            require(row["transition"]["kind"] in ((1, 2) if i == first else (2,)),
+                    "interrupted local active history before Joe")
         if i > hit:
             require(row["transition"]["kind"] == (1 if i == first_garage else 2),
                     "follow-up transition discontinuity")
-        words = [100 + row["ms"] - base, row["key"], row["kind"], row["state"], count]
-        for child in children:
-            words.extend(child[k] for k in ("slot", "text_id", "state", "name0", "name1"))
-        rows.append(" ".join(map(str, words)))
+        if emit_frames:
+            words = [100 + row["ms"] - base, row["key"], row["kind"], row["state"], count]
+            for child in children:
+                words.extend(child[k] for k in ("slot", "text_id", "state", "name0", "name1"))
+            rows.append(" ".join(map(str, words)))
         if garage and i == first_garage+1:
             break
     require(first_garage is not None and first_garage > hit and i == first_garage+1,
             "missing two successive active garage samples")
-    left = starts[hit-2]
-    right = check_route_context(lines, starts, ends, samples, hit, i)
+    left = starts[first]
+    right = check_route_context(lines, starts, ends, samples, hit, i, first=first)
     require(not any(terminal < pos <= right for _, pos in events) and
             not any(left <= pos <= right and lines[pos].startswith("observer=")
                     for pos in invalidations), "load, pause or teardown during follow-up")
@@ -137,8 +144,8 @@ def follow_garage(samples, hit, lines, starts, ends, events, invalidations, owne
                                   "save_load_hook restored=")) for line in lines[:right+1])
     detail = {"garage_active_candidate": True, "restore_covered_garage": not closed,
               "garage_delay_ms": samples[first_garage]["ms"] - samples[hit]["ms"],
-              "route_sample_count": len(rows)}
-    return detail, str(len(rows)) + "\n" + "\n".join(rows) if not closed else None
+              "route_sample_count": i-first+1}
+    return detail, str(len(rows)) + "\n" + "\n".join(rows) if emit_frames and not closed else None
 
 
 def audit(source, followup=False):

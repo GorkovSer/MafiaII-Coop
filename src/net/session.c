@@ -33,6 +33,14 @@ static int send_message(CoopSession *s, CoopMessage *message, unsigned char chan
     if (enet_peer_send(s->peer, channel, packet) < 0) { enet_packet_destroy(packet); return 0; }
     return 1;
 }
+static void pair_receipt(CoopSession *s) {
+    if(!s->view.paired) {s->view.paired=1;record(s,"host_view_pair");}
+}
+static void delivery_receipt(CoopSession *s,const CoopMessage *m) {
+    if(m->view_status!=COOP_VIEW_DONE && m->view_status!=COOP_VIEW_FAILED)return;
+    s->view.delivery_load=m->view_load;s->view.delivery_status=m->view_status;
+    record(s,"host_view_delivery");
+}
 static void hide_view(CoopSession *s) {
     if(s->view.status) {s->view.status=0;s->view.deadline=0;record(s,"host_view_row");}
 }
@@ -66,23 +74,25 @@ static void receive_view(CoopSession *s,const CoopMessage *m,unsigned channel,ui
             reply.view_load=s->host_observed.load;reply.view_status=s->host_observed.status;
             reply.view_age=(uint32_t)(now-s->host_observed.at);
         }
-        send_message(s,&reply,0,1);
+        if(send_message(s,&reply,0,1)) {
+            pair_receipt(s);delivery_receipt(s,&reply); /* Only means queued on host. */
+        }
         return;
     }
     if(m->type!=COOP_VIEW_SAMPLE || s->role!=COOP_GUEST || !s->config.request_host_view ||
        !s->view.waiting || m->view_nonce!=s->view.nonce || m->view_request!=s->view.request)return;
     s->view.waiting=0;
     if(now<s->view.request_at || now-s->view.request_at>=COOP_VIEW_TTL ||
-       !m->view_status || m->view_age>=COOP_VIEW_TTL-(now-s->view.request_at)) {
-        hide_view(s);return;
-    }
+       m->view_age>=COOP_VIEW_TTL-(now-s->view.request_at)) {hide_view(s);return;}
+    pair_receipt(s); /* A corresponding host actually replied within this guest poll. */
+    if(!m->view_status) {hide_view(s);return;}
     if(m->view_load<s->view.load_floor ||
        (m->view_load==s->view.load_floor && s->view.terminal_floor &&
         m->view_status!=s->view.terminal_floor)) {hide_view(s);return;}
     if(m->view_load>s->view.load_floor) {s->view.load_floor=m->view_load;s->view.terminal_floor=0;}
     if(m->view_status==COOP_VIEW_DONE || m->view_status==COOP_VIEW_FAILED)s->view.terminal_floor=m->view_status;
     s->view.status=m->view_status;s->view.deadline=s->view.request_at+(COOP_VIEW_TTL-m->view_age);
-    record(s,"host_view_row");
+    delivery_receipt(s,m);record(s,"host_view_row");
 }
 static void poll_view(CoopSession *s,uint64_t now) {
     if(!s->ready || s->role!=COOP_GUEST || !s->config.request_host_view ||

@@ -10,9 +10,17 @@
 #include <stdlib.h>
 
 typedef struct {ENetHost *server;ENetPeer *peer;CoopSession guest;uint64_t session;
-    CoopMessage query;uint32_t scopes,rows,withdrawals; char row[256],scope[160];} Pair;
+    CoopMessage query;uint32_t scopes,rows,withdrawals,pairs,delivered; char row[256],scope[160];} Pair;
 static void event(void *context,const char *name) {
     Pair *p=context;
+    if(!strcmp(name,"host_view_pair")) {
+        char line[256];if(CoopHostViewFormatPair(line,sizeof(line),"guest",p->guest.session,p->guest.view.nonce,
+            p->guest.connections,p->guest.config.build,GetTickCount64()))++p->pairs;
+    }
+    if(!strcmp(name,"host_view_delivery")) {
+        char line[160];if(CoopHostViewFormatDelivery(line,sizeof(line),"guest",p->guest.view.request,
+            p->guest.view.delivery_load,p->guest.view.delivery_status,GetTickCount64()))++p->delivered;
+    }
     if(!strcmp(name,"host_view_scope")) {
         if(CoopHostViewFormatScope(p->scope,sizeof(p->scope),p->guest.session,p->guest.connections,
                                   GetTickCount64()))++p->scopes;
@@ -101,9 +109,9 @@ int main(int argc,char **argv) {
     m.view_nonce^=0x55;REQUIRE(transmit(&p,&m,0),"other connection nonce");m=a1;m.session++;
     REQUIRE(transmit(&p,&m,0),"old session");m=a1;m.view_request++;
     REQUIRE(transmit(&p,&m,0) && transmit(&p,&a1,1),"other poll or channel");pump(&p,40);
-    REQUIRE(!p.rows && p.guest.view.waiting && !p.guest.world.ready,"nothing unrelated displayed");
+    REQUIRE(!p.rows && !p.pairs && !p.delivered && p.guest.view.waiting && !p.guest.world.ready,"nothing unrelated displayed");
     REQUIRE(transmit(&p,&a1,0),"current active");pump(&p,40);
-    REQUIRE(p.rows==1 && p.guest.view.status==1 && p.guest.view.load_floor==7 &&
+    REQUIRE(p.rows==1 && p.pairs==1 && !p.delivered && p.guest.view.status==1 && p.guest.view.load_floor==7 &&
         p.guest.view.deadline==p.guest.view.request_at+990,"only current active; host relative age deducted");
     REQUIRE(strstr(p.row,"joe_host_observation status=active load_starts=7 session_id=0102030405060708 connection_generation=1 spectator_only=1 shared_attempt_verified=0 guest_applied=0"),
             "visible row explicitly distinguishes host from guest apply");
@@ -112,7 +120,7 @@ int main(int argc,char **argv) {
     REQUIRE(p.rows==1 && p.guest.view.deadline==deadline,"duplicate cannot extend freshness");
     REQUIRE(next_query(&p,req,1300),"next poll");m=snapshot(&p,7,2,0);req=m.view_request;
     REQUIRE(transmit(&p,&m,0),"done");pump(&p,40);
-    REQUIRE(p.guest.view.status==2 && p.guest.view.terminal_floor==2,"same-load terminal");
+    REQUIRE(p.delivered==1 && p.guest.view.status==2 && p.guest.view.terminal_floor==2,"same-load terminal");
     REQUIRE(next_query(&p,req,1300),"terminal rollback");m=snapshot(&p,7,1,0);req=m.view_request;
     REQUIRE(transmit(&p,&m,0),"late active");pump(&p,40);
     REQUIRE(!p.guest.view.status && p.guest.view.terminal_floor==2,"old active cannot replace done");
@@ -127,7 +135,7 @@ int main(int argc,char **argv) {
     REQUIRE(!p.guest.view.status && !p.guest.view.terminal_floor,"host age plus whole guest poll age exceeds TTL");
     REQUIRE(next_query(&p,req,1300),"fresh later terminal");m=snapshot(&p,8,3,0);req=m.view_request;
     REQUIRE(transmit(&p,&m,0),"failed");pump(&p,35);
-    REQUIRE(p.guest.view.status==3 && !p.guest.world.ready,"no physical authority");
+    REQUIRE(p.delivered==2 && p.guest.view.status==3 && !p.guest.world.ready,"no physical authority");
     pump(&p,1020);REQUIRE(!p.guest.view.status && p.guest.ready,"missing reply expires display without hang");
     uint64_t old_nonce=m.view_nonce;
     enet_peer_disconnect_now(p.peer,COOP_DISCONNECT_HOST_CLOSED);enet_host_flush(p.server);p.peer=NULL;
@@ -139,7 +147,7 @@ int main(int argc,char **argv) {
     REQUIRE(transmit(&p,&m,0),"earlier connection ID1");pump(&p,35);
     REQUIRE(!p.guest.view.status && p.guest.view.waiting,"reused request sequence needs the fresh nonce");
     REQUIRE(transmit(&p,&current,0),"current after reconnect");pump(&p,35);
-    REQUIRE(p.guest.view.status==1 && p.guest.view.load_floor==1 && !p.guest.world.ready,"fresh in new scope");
+    REQUIRE(p.pairs==2 && p.delivered==2 && p.guest.view.status==1 && p.guest.view.load_floor==1 && !p.guest.world.ready,"fresh in new scope");
     req=p.query.view_request;REQUIRE(next_query(&p,req,1300),"withdraw poll");m=snapshot(&p,0,0,0);
     REQUIRE(transmit(&p,&m,0),"host withdraw");pump(&p,30);
     REQUIRE(!p.guest.view.status && p.withdrawals>=3 && p.guest.ready && !p.guest.world.ready,

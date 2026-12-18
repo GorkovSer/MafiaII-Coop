@@ -35,6 +35,7 @@ typedef struct {
     struct {
         uint64_t nonce,opened,request_at,deadline,next_poll;
         uint32_t request,waiting,load_floor,terminal_floor,status;
+        uint32_t paired,delivery_load,delivery_status; /* private reception receipts only */
     } view; /* worker-owned and cleared across every peer change */
     CoopSessionConfig config;
     char address[16];

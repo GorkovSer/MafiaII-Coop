@@ -43,7 +43,14 @@ static void log_event(void *context, const char *event) {
     char line[256];
     int size;
     uint64_t now=GetTickCount64();
-    if(!strcmp(event,"host_view_scope")) {
+    const char *role=session.role==COOP_HOST ? "host" : "guest";
+    if(!strcmp(event,"host_view_pair")) {
+        size=CoopHostViewFormatPair(line,sizeof(line),role,session.session,session.view.nonce,
+                                   session.connections,session.config.build,now);
+    } else if(!strcmp(event,"host_view_delivery")) {
+        size=CoopHostViewFormatDelivery(line,sizeof(line),role,session.view.request,
+                                        session.view.delivery_load,session.view.delivery_status,now);
+    } else if(!strcmp(event,"host_view_scope")) {
         size=CoopHostViewFormatScope(line,sizeof(line),session.session,session.connections,now);
     } else if(!strcmp(event,"host_view_row")) {
         size=CoopHostViewFormatRow(line,sizeof(line),session.session,session.connections,now,
