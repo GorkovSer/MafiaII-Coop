@@ -65,12 +65,28 @@ try {
     'PASS: archive refuses private diagnostic symbols even in build-only mode'
     $bad=Join-Path $fixture 'build/qa-path-probe';[void][IO.Directory]::CreateDirectory($bad)
     $badImage=Join-Path $bad 'MafiaII-Coop.exe'
-    foreach($kind in @('narrow','wide','symbols')) {
+    # Use code points so this fixture is reliable in Windows PowerShell 5, too.
+    $example=-join [char[]]@(0x041C,0x0430,0x043A,0x0435,0x0442)
+    . (Join-Path $fixture 'scripts/check-player-native.ps1')
+    New-QAImage $badImage 'imaginary developer fixture'
+    $control=[IO.File]::ReadAllBytes($badImage);$device=[Text.Encoding]::Unicode.GetBytes('\\.\DISPLAY2')
+    [array]::Copy($device,0,$control,732,$device.Length);[IO.File]::WriteAllBytes($badImage,$control)
+    Assert-CoopPlayerImage $badImage
+    foreach($kind in @('narrow','wide','wide-local','utf8-local','unc','spaces','symbols')) {
         New-QAImage $badImage 'imaginary developer fixture'
         $b=[IO.File]::ReadAllBytes($badImage)
         if($kind -eq 'symbols') {$b[140]=1}
-        else {$encoding=if($kind -eq 'wide'){[Text.Encoding]::Unicode}else{[Text.Encoding]::ASCII}
-            $v=$encoding.GetBytes('Q:\fictional-build\test-source\unit.c');[array]::Copy($v,0,$b,731,$v.Length)}
+        else {
+            $encoding=if($kind -like 'wide*'){[Text.Encoding]::Unicode}else{[Text.Encoding]::UTF8}
+            $marker=switch($kind){
+                'wide-local' {('Q:\{0}\{0}.c' -f $example)}
+                'utf8-local' {('/{0}/{0}.c' -f $example)}
+                'unc' {'\\fixture-node\imaginary-share\unit.c'}
+                'spaces' {'Q:\Space Root\unit.c'}
+                default {'Q:\fictional-build\test-source\unit.c'}
+            }
+            $v=$encoding.GetBytes($marker);[array]::Copy($v,0,$b,731,$v.Length)
+        }
         [IO.File]::WriteAllBytes($badImage,$b)
         $record=Start-CoopBuildProvenance $fixture $bad frontend
         Complete-CoopBuildProvenance $fixture $bad $record @('MafiaII-Coop.exe')
@@ -79,7 +95,7 @@ try {
         catch {if($_.Exception.Message -notlike 'Player PE contains*'){throw};$refused=$true}
         Assert-True $refused "Recorded but unsafe native data entered ZIP: $kind"
     }
-    'PASS: actual native bytes reject narrow/unaligned UTF-16 build paths and COFF symbols even under clean provenance'
+    'PASS: actual native bytes reject localized/UNC/space-bearing UTF-8 and unaligned UTF-16 paths, and COFF symbols even under clean provenance'
     $private=& (Join-Path $fixture 'scripts/package-visual-mvp.ps1') -PrivateBuildOnly -BuildDirectory build/qa-runtime -FrontendDirectory build/qa-frontend -OutputDirectory dist/private-check
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $archive=[IO.Compression.ZipFile]::OpenRead($private.archive)
@@ -95,6 +111,16 @@ try {
         Assert-True ($null -ne $archive.GetEntry($prefix+'MafiaII-Coop.exe')) 'Private GUI missing'
     } finally {$archive.Dispose()}
     'PASS: private build-only ZIP contains the GUI but no bundled save, nested archive, raw log or dump'
+    # Both outputs are from the same exact revision; only their destination changes.
+    $repack=& (Join-Path $fixture 'scripts/package-visual-mvp.ps1') -PrivateBuildOnly -BuildDirectory build/qa-runtime -FrontendDirectory build/qa-frontend -OutputDirectory dist/stable-check
+    Assert-True ($repack.archive -cne $private.archive -and $repack.sha256 -ceq $private.sha256) 'Identical inputs changed archive identity'
+    $identity=[IO.Compression.ZipFile]::OpenRead($repack.archive)
+    try {
+        foreach($entry in $identity.Entries) {
+            Assert-True ($entry.LastWriteTime.DateTime -eq [datetime]::new(1980,1,1,0,0,0) -and $entry.ExternalAttributes -eq 0) 'Nondeterministic ZIP member metadata'
+        }
+    } finally {$identity.Dispose()}
+    'PASS: repeated packaging of one exact revision and payload has identical full ZIP bytes'
     $package=Invoke-WithStagingNoise $fixture
     Assert-True (Test-Path -LiteralPath (Join-Path $package.stage 'unexpected-qa-note.txt')) 'Missing negative control'
     Assert-True ($package.source_commit -ceq $commit) 'Package source mismatch'

@@ -24,8 +24,14 @@ function Assert-CoopPlayerImage([string]$Path) {
     }
     # Flag pathname-shaped absolute strings; arbitrary relocations such as H:\
     # are not paths. Check narrow bytes and both alignments of UTF-16LE strings.
-    $pathPattern='(?i)(?:^|[\x00\s"''=(])(?:[a-z]:[\\/]|/)(?:[A-Za-z0-9._-]+[\\/])+[A-Za-z0-9._-]+'
-    if([Text.Encoding]::ASCII.GetString($b) -match $pathPattern){throw 'Player PE contains an absolute build path'}
+    # Restrict path components to readable Latin/Cyrillic names. Treating every
+    # Unicode letter in a decoded binary as text matches random instruction bytes.
+    $atom='[A-Za-z0-9\u00C0-\u024F\u0400-\u052F._-]+'
+    $component=$atom+'(?: '+$atom+')*'
+    $pathPattern='(?i)(?:^|[\x00\s"''=(])(?:[a-z]:[\\/]|/|\\\\(?![.?][\\/]))(?:'+$component+'[\\/])+'+$component
+    # Device identifiers for a monitor (the dot/device namespace) are not paths.
+    # UTF-8 includes ASCII; also catch localized directory names and UNC roots.
+    if([Text.Encoding]::UTF8.GetString($b) -match $pathPattern){throw 'Player PE contains an absolute build path'}
     foreach($start in @(0,1)) {
         $len=$b.Length-$start;$len-=$len%2
         if([Text.Encoding]::Unicode.GetString($b,$start,$len) -match $pathPattern){throw 'Player PE contains an absolute build path'}

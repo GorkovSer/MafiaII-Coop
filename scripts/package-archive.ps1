@@ -1,6 +1,10 @@
 # Build-side helper. The players still only extract one ZIP; no extra runtime.
 function New-CoopPreviewArchive([string]$Stage,[string]$Destination,[object[]]$Records) {
     Add-Type -AssemblyName System.IO.Compression
+    # ZIP DOS timestamps do not carry a timezone. Use a literal representable
+    # value for all members; the filename/output folder can remain time-stamped.
+    # Pin permissions as well: these Windows programs do not need UNIX mode bits.
+    $memberTime=[DateTimeOffset]::new(1980,1,1,0,0,0,[TimeSpan]::Zero)
     $prefix='MafiaII-Coop-visual-preview/'
     $expected=[Collections.Generic.Dictionary[string,object]]::new([StringComparer]::OrdinalIgnoreCase)
     foreach($record in $Records) {
@@ -28,6 +32,8 @@ function New-CoopPreviewArchive([string]$Stage,[string]$Destination,[object[]]$R
                 # Never recurse over staging: only the explicit reviewed inputs may enter the ZIP.
                 foreach($record in $Records) {
                     $entry=$writer.CreateEntry($prefix+$record.path,[IO.Compression.CompressionLevel]::Optimal)
+                    $entry.LastWriteTime=$memberTime
+                    $entry.ExternalAttributes=0
                     $inputFile=[IO.File]::OpenRead((Join-Path $Stage $record.path))
                     try {
                         $output=$entry.Open()
