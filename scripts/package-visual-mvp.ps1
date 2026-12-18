@@ -1,5 +1,5 @@
 param([string]$BuildDirectory='build/visual-network-20261124', [string]$OutputDirectory='dist',
-      [string]$FrontendDirectory='build/launcher')
+      [string]$FrontendDirectory='build/launcher', [switch]$PrivateBuildOnly)
 $ErrorActionPreference='Stop'
 $root=Split-Path $PSScriptRoot -Parent
 $commit=(& git -C $root rev-parse HEAD).Trim()
@@ -20,6 +20,12 @@ $files=@('scripts/coop-launcher.ps1','scripts/launcher-session.ps1',
     'scripts/install-test-save.ps1','scripts/launch-result.ps1','scripts/visual-session-report.ps1',
     'testdata/story-save.zip','testdata/story-save.json',
     'third_party/enet/LICENSE','docs/VISUAL_MVP.md','docs/LAUNCHER.md','docs/TWO_PC_TEST.md')
+if($PrivateBuildOnly) {
+    # A build-verification archive, not a public release or a portable control save.
+    # Keep only the public hash policy for a separately held, authorized test seed.
+    $files=@($files | Where-Object {$_ -ne 'testdata/story-save.zip' -and $_ -notlike 'docs/*'})
+    $files+='docs/JOE_PREVIEW_STATUS.md'
+}
 $binaryDirectory='build/visual-network-20261124'
 $frontend=Join-Path (Join-Path $root $FrontendDirectory) 'MafiaII-Coop.exe'
 if(!(Test-Path -LiteralPath $frontend -PathType Leaf)){throw 'Build the GUI entry point with scripts/build-launcher.ps1 before packaging'}
@@ -119,6 +125,17 @@ After closing the game, summarize a session without starting the game:
   .\scripts\visual-session-report.ps1 -SessionDirectory .\work\probe-sessions\SESSION_ID
 The report summarizes evidence; an active session has no exit/save verdict.
 '@
+if($PrivateBuildOnly) {
+    $readme=@'
+MafiaII-Coop - private native build-verification preview only. Do not distribute.
+This archive contains the actual x86 GUI entry point, observer runtime and launcher scripts.
+It contains no game executable/assets, save archive, profile, raw log or dump.
+It does not establish Windows gameplay, two-PC operation, shared objectives or a completed campaign.
+Do not point the installer at a personal save. Running the controlled game scenario requires
+an operator to supply the separately authorized, hash-matching test seed on the isolated test machine.
+Without that seed this archive is for build/entry inspection, not for user gameplay.
+'@
+}
 [IO.File]::WriteAllText((Join-Path $stage 'README.txt'),$readme,[Text.Encoding]::UTF8)
 $files+='README.txt'
 Assert-CoopBuildInputs $runtimeRecord.inputs @(Get-CoopBuildInputs $root runtime)
@@ -137,6 +154,10 @@ $records=@(foreach($file in $files) {
 })
 $manifest=[pscustomobject]@{schema=1;mode='visual-only-preview';module_version=6;protocol=3;
     build_directory=$binaryDirectory;source_commit=$commit;launcher_validation='unverified-user-test';files=$records}
+if($PrivateBuildOnly) {
+    $manifest.launcher_validation='private-build-only'
+    $manifest | Add-Member -NotePropertyName test_profile_included -NotePropertyValue $false
+}
 # Include the manifest's own exact bytes as an out-of-band archive record.
 $manifestName='visual-preview-manifest.json'
 $manifestBytes=[Text.Encoding]::UTF8.GetBytes(($manifest | ConvertTo-Json -Depth 4)+[Environment]::NewLine)
@@ -147,7 +168,8 @@ finally {$digest.Dispose()}
 $archiveRecords=$records+@([pscustomobject]@{path=$manifestName;sha256=$manifestHash;bytes=$manifestBytes.Length})
 $out=Join-Path $root $OutputDirectory
 New-Item -ItemType Directory -Path $out -Force | Out-Null
-$zip=Join-Path $out "MafiaII-Coop-visual-preview-0.0.6-$stamp.zip"
+$flavor=if($PrivateBuildOnly){'private-build-only'}else{'visual-preview'}
+$zip=Join-Path $out "MafiaII-Coop-$flavor-0.0.6-$stamp.zip"
 $zipHash=New-CoopPreviewArchive $stage $zip $archiveRecords
 [pscustomobject]@{archive=$zip;sha256=$zipHash;
     stage=$stage;file_count=$records.Count;source_commit=$commit}

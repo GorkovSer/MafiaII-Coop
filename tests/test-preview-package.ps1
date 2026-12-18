@@ -30,6 +30,10 @@ try {
             Assert-True ($LASTEXITCODE -eq 0) 'Cannot stage fixture script'
         }
     }
+    # No real test profile is needed to exercise archive selection or manifest hashes.
+    [IO.File]::WriteAllText((Join-Path $fixture 'testdata/story-save.zip'),'synthetic seed placeholder; not a profile')
+    & git -C $fixture add -- testdata/story-save.zip
+    Assert-True ($LASTEXITCODE -eq 0) 'Cannot stage synthetic seed'
     & git -C $fixture -c user.name=Fixture -c user.email=fixture@example.invalid commit --allow-empty --quiet -m 'Private QA fixture'
     Assert-True ($LASTEXITCODE -eq 0) 'Cannot seal fixture source'
     $commit=(& git -C $fixture rev-parse HEAD).Trim()
@@ -42,6 +46,21 @@ try {
         $record=Start-CoopBuildProvenance $fixture $out $kind
         Complete-CoopBuildProvenance $fixture $out $record @($artifacts)
     }
+    $private=& (Join-Path $fixture 'scripts/package-visual-mvp.ps1') -PrivateBuildOnly -BuildDirectory build/qa-runtime -FrontendDirectory build/qa-frontend -OutputDirectory dist/private-check
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $archive=[IO.Compression.ZipFile]::OpenRead($private.archive)
+    try {
+        $prefix='MafiaII-Coop-visual-preview/'
+        $manifestName=$prefix+'visual-preview-manifest.json'
+        $reader=[IO.StreamReader]::new($archive.GetEntry($manifestName).Open())
+        try {$privateManifest=$reader.ReadToEnd()|ConvertFrom-Json}finally{$reader.Dispose()}
+        Assert-True (($null -ne $privateManifest.PSObject.Properties['test_profile_included']) -and
+            $privateManifest.test_profile_included -ceq $false -and $privateManifest.launcher_validation -ceq 'private-build-only') 'Unmarked private archive'
+        Assert-True ($null -eq $archive.GetEntry($prefix+'testdata/story-save.zip') -and
+            @($archive.Entries|Where-Object {$_.FullName -match '\.(zip|dat|dmp|log)$'}).Count -eq 0) 'Private archive included profile or run data'
+        Assert-True ($null -ne $archive.GetEntry($prefix+'MafiaII-Coop.exe')) 'Private GUI missing'
+    } finally {$archive.Dispose()}
+    'PASS: private build-only ZIP contains the GUI but no bundled save, nested archive, raw log or dump'
     $package=Invoke-WithStagingNoise $fixture
     Assert-True (Test-Path -LiteralPath (Join-Path $package.stage 'unexpected-qa-note.txt')) 'Missing negative control'
     Assert-True ($package.source_commit -ceq $commit) 'Package source mismatch'

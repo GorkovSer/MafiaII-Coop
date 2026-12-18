@@ -15,7 +15,7 @@ function Get-CoopBuildInputs([string]$Root,[ValidateSet('runtime','frontend')][s
     })
     $paths+='scripts/build-provenance.ps1'
     if($Kind -eq 'runtime') {$paths+=@('scripts/build-probe.ps1','scripts/build-enet.ps1')}
-    else {$paths+='scripts/build-launcher.ps1'}
+    else {$paths+=@('scripts/build-launcher.ps1','scripts/launcher-icon.cs')}
     return @(foreach($path in @($paths|Sort-Object -Unique)) {
         [pscustomobject]@{path=$path;sha256=(Get-FileHash -LiteralPath (Join-Path $Root $path)).Hash.ToLowerInvariant()}
     })

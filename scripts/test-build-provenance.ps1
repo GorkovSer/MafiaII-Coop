@@ -7,7 +7,7 @@ foreach($directory in @('src/net','src/launcher','third_party/enet/include','scr
     [void][IO.Directory]::CreateDirectory((Join-Path $fixture $directory))
 }
 foreach($file in @('src/net/example.c','src/launcher/frontend.c','src/launcher/probe_launcher.c','third_party/enet/include/example.h',
-    'scripts/build-provenance.ps1','scripts/build-probe.ps1','scripts/build-enet.ps1','scripts/build-launcher.ps1')) {
+    'scripts/build-provenance.ps1','scripts/build-probe.ps1','scripts/build-enet.ps1','scripts/build-launcher.ps1','scripts/launcher-icon.cs')) {
     [IO.File]::WriteAllText((Join-Path $fixture $file),'fixture; not executed')
 }
 $artifact=Join-Path $out 'fixture.dll'
@@ -52,3 +52,9 @@ Complete-CoopBuildProvenance $fixture $out $record @('fixture.dll')
 Refuse {Assert-CoopBuildProvenance $fixture $out runtime @('fixture.dll')} 'changed build script'
 Write-Output 'PASS runtime excludes frontend and binds its actual build scripts'
 Write-Output "Fixtures=$fixture"
+
+$fresh=Start-CoopBuildProvenance $fixture $out frontend
+Complete-CoopBuildProvenance $fixture $out $fresh @('fixture.dll')
+[IO.File]::AppendAllText((Join-Path $fixture 'scripts/launcher-icon.cs'),'changed original mark')
+Refuse {Assert-CoopBuildProvenance $fixture $out frontend @('fixture.dll')} 'frontend icon renderer changed'
+Write-Output 'PASS changed build-time icon renderer invalidates frontend provenance'
